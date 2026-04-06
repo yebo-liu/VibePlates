@@ -27,6 +27,7 @@
 #include "ColourScheme.h"
 #include "DrawStyleAdapters.h"
 #include "DrawStyleManager.h"
+#include "KinematicConsistencyColourScheme.h"
 #include "api/PyFeature.h"
 #include "api/PythonUtils.h"
 #include "utils/Profile.h"
@@ -295,4 +296,91 @@ GPlatesGui::ColourStyleAdapter::get_style(
 		ds.colour = *c;
 	}
 	return ds;
+}
+
+
+GPlatesGui::KinematicConsistencyStyleAdapter::KinematicConsistencyStyleAdapter(
+		GPlatesAppLogic::ApplicationState &application_state,
+		const StyleCategory &cata,
+		const QString &s_name) :
+	StyleAdapter(cata),
+	d_application_state(application_state)
+{
+	d_name = s_name;
+
+	// Set up configurable colour items.
+	{
+		GPlatesApi::PythonInterpreterLocker interpreter_locker;
+		d_cfg.set("Convergent Violation", new PythonCfgColor("Convergent Violation", "red"));
+		d_cfg.set("Divergent Violation", new PythonCfgColor("Divergent Violation", "blue"));
+		d_cfg.set("No Violation", new PythonCfgColor("No Violation", "gray"));
+	}
+
+	rebuild_scheme();
+}
+
+
+const GPlatesGui::DrawStyle
+GPlatesGui::KinematicConsistencyStyleAdapter::get_style(
+		GPlatesModel::FeatureHandle::weak_ref f) const
+{
+	if (d_cfg_dirty)
+	{
+		rebuild_scheme();
+		d_cfg_dirty = false;
+	}
+
+	DrawStyle ds;
+	if (d_scheme)
+	{
+		boost::optional<Colour> c = d_scheme->get_colour(*f);
+		if (c)
+		{
+			ds.colour = *c;
+		}
+	}
+	return ds;
+}
+
+
+GPlatesGui::StyleAdapter*
+GPlatesGui::KinematicConsistencyStyleAdapter::deep_clone() const
+{
+	KinematicConsistencyStyleAdapter *clone =
+			new KinematicConsistencyStyleAdapter(d_application_state, d_catagory, d_name);
+
+	// Copy config values from this adapter to the clone.
+	GPlatesApi::PythonInterpreterLocker interpreter_locker;
+
+	const ConfigurationItem *conv_item = d_cfg.get("Convergent Violation");
+	const ConfigurationItem *div_item = d_cfg.get("Divergent Violation");
+	const ConfigurationItem *def_item = d_cfg.get("No Violation");
+
+	if (conv_item) clone->configuration().get("Convergent Violation")->set_value(conv_item->value());
+	if (div_item) clone->configuration().get("Divergent Violation")->set_value(div_item->value());
+	if (def_item) clone->configuration().get("No Violation")->set_value(def_item->value());
+
+	clone->rebuild_scheme();
+	return clone;
+}
+
+
+void
+GPlatesGui::KinematicConsistencyStyleAdapter::rebuild_scheme() const
+{
+	// Read colours from configuration.
+	const ConfigurationItem *conv_item = d_cfg.get("Convergent Violation");
+	const ConfigurationItem *div_item = d_cfg.get("Divergent Violation");
+	const ConfigurationItem *def_item = d_cfg.get("No Violation");
+
+	Colour conv_colour = conv_item ? Colour(QColor(conv_item->value().toString())) : Colour(1.0f, 0.0f, 0.0f);
+	Colour div_colour = div_item ? Colour(QColor(div_item->value().toString())) : Colour(0.0f, 0.0f, 1.0f);
+	Colour def_colour = def_item ? Colour(QColor(def_item->value().toString())) : Colour(0.7f, 0.7f, 0.7f);
+
+	d_scheme.reset(
+			new KinematicConsistencyColourScheme(
+					d_application_state,
+					conv_colour,
+					div_colour,
+					def_colour));
 }

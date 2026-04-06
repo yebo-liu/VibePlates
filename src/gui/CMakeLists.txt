@@ -217,6 +217,8 @@ set(srcs
     SessionMenu.h
     SimpleGlobeOrientation.cc
     SimpleGlobeOrientation.h
+    KinematicConsistencyColourScheme.cc
+    KinematicConsistencyColourScheme.h
     SingleColourScheme.cc
     SingleColourScheme.h
     SmallCircleCanvasToolWorkflow.cc

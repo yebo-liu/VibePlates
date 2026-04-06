@@ -637,7 +637,20 @@ GPlatesQtWidgets::DrawStyleDialog::init_dlg()
 	//blank_pixmap.fill(*GPlatesGui::HTMLColourNames::instance().get_colour("slategray"));
 	d_blank_icon = QIcon(blank_pixmap);
 	d_style_mgr = GPlatesGui::DrawStyleManager::instance();
-	
+
+	// Register the Kinematic Consistency built-in style if not already registered.
+	{
+		const GPlatesGui::StyleCategory *kc_cat = d_style_mgr->get_catagory("KinematicConsistency");
+		if (kc_cat && d_style_mgr->get_styles(*kc_cat).empty())
+		{
+			GPlatesAppLogic::ApplicationState &app_state =
+					d_view_state.get_application_state();
+			d_style_mgr->register_style(
+					new GPlatesGui::KinematicConsistencyStyleAdapter(app_state, *kc_cat, "Default"),
+					true /*built_in*/);
+		}
+	}
+
 	//init_category_table();
 	make_signal_slot_connections();
 	

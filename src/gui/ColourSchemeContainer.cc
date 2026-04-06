@@ -30,6 +30,7 @@
 #include "FeatureTypeColourPalette.h"
 #include "GenericColourScheme.h"
 #include "HTMLColourNames.h"
+#include "KinematicConsistencyColourScheme.h"
 #include "PlateIdColourPalettes.h"
 #include "SingleColourScheme.h"
 
@@ -81,6 +82,9 @@ GPlatesGui::ColourSchemeCategory::get_description(
 
 		case FEATURE_TYPE:
 			return "Feature Type";
+
+		case KINEMATIC_CONSISTENCY:
+			return "Kinematic Consistency";
 
 		default:
 			return QString();
@@ -225,6 +229,20 @@ GPlatesGui::ColourSchemeContainer::create_built_in_colour_schemes(
 					GPlatesAppLogic::FeatureTypePropertyExtractor()),
 				"Default",
 				"Colour geometries by feature type",
+				true));
+
+	// Kinematic Consistency colour schemes:
+	add(
+			ColourSchemeCategory::KINEMATIC_CONSISTENCY,
+			ColourSchemeInfo(
+				make_kinematic_consistency_colour_scheme(
+					application_state,
+					Colour(1.0f, 0.0f, 0.0f),   // Red for convergent violation (subduction zone diverging)
+					Colour(0.0f, 0.0f, 1.0f),    // Blue for divergent violation (ridge converging)
+					Colour(0.7f, 0.7f, 0.7f)),    // Grey for no violation
+				"Default",
+				"Highlight plates whose motion contradicts their boundary type "
+				"(red = should converge but diverges, blue = should diverge but converges)",
 				true));
 }
 

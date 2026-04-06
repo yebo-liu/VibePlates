@@ -89,6 +89,8 @@ set(srcs
     PartitionFeatureTask.h
     PartitionFeatureUtils.cc
     PartitionFeatureUtils.h
+    KinematicViolationDetector.cc
+    KinematicViolationDetector.h
     PlateBoundaryStats.cc
     PlateBoundaryStats.h
     PlateVelocityUtils.cc

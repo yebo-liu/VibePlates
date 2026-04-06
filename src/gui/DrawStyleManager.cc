@@ -62,6 +62,7 @@ GPlatesGui::DrawStyleManager::DrawStyleManager(
 	register_style_catagory("SingleColour");
 	register_style_catagory("FeatureAge");
 	register_style_catagory("FeatureType");
+	register_style_catagory("KinematicConsistency");
 }
 
 

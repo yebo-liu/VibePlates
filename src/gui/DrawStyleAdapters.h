@@ -47,6 +47,11 @@
 #include "PlateIdColourPalettes.h"
 #include "PythonConfiguration.h"
 
+namespace GPlatesAppLogic
+{
+	class ApplicationState;
+}
+
 namespace GPlatesGui
 {
 	class DrawStyleManager;
@@ -247,6 +252,35 @@ namespace GPlatesGui
 
 	private:
 		const boost::shared_ptr<const ColourScheme> d_scheme;
+	};
+
+
+	/**
+	 * StyleAdapter for the Kinematic Consistency colour scheme with configurable colours.
+	 */
+	class KinematicConsistencyStyleAdapter :
+		public StyleAdapter
+	{
+	public:
+		KinematicConsistencyStyleAdapter(
+				GPlatesAppLogic::ApplicationState &application_state,
+				const StyleCategory &cata,
+				const QString &s_name = QString());
+
+		const DrawStyle
+		get_style(
+				GPlatesModel::FeatureHandle::weak_ref f) const;
+
+		StyleAdapter*
+		deep_clone() const;
+
+	private:
+
+		void
+		rebuild_scheme() const;
+
+		GPlatesAppLogic::ApplicationState &d_application_state;
+		mutable boost::shared_ptr<const ColourScheme> d_scheme;
 	};
 }
 

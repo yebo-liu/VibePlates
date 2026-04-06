@@ -54,6 +54,7 @@ namespace GPlatesGui
 			SINGLE_COLOUR,
 			FEATURE_AGE,
 			FEATURE_TYPE,
+			KINEMATIC_CONSISTENCY,
 
 			NUM_CATEGORIES // Must be the last one.
 		};
