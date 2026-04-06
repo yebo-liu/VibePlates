@@ -159,8 +159,9 @@ GPlatesAppLogic::detect_kinematic_violations(
 	}
 
 	// Calculate plate boundary statistics at uniformly-spaced points.
-	// Using ~5 degree spacing (0.087 radians) for performance.
-	static const double UNIFORM_POINT_SPACING = 0.087; // ~5 degrees
+	// Using ~10 degree spacing (0.175 radians) for performance.
+	// One violation point per sub-segment is enough to flag a plate.
+	static const double UNIFORM_POINT_SPACING = 0.175; // ~10 degrees
 
 	std::map<ResolvedTopologicalSharedSubSegment::non_null_ptr_type, std::vector<PlateBoundaryStat>> boundary_stats;
 	calculate_plate_boundary_stats(

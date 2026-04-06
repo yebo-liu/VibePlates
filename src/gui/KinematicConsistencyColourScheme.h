@@ -80,6 +80,7 @@ namespace GPlatesGui
 		// Cached violation results.
 		mutable boost::optional<double> d_cached_reconstruction_time;
 		mutable GPlatesAppLogic::KinematicViolationResult d_cached_violations;
+		mutable bool d_computing; // guard against re-entrant computation
 	};
 
 

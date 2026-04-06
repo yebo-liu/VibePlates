@@ -33,7 +33,8 @@ GPlatesGui::KinematicConsistencyColourScheme::KinematicConsistencyColourScheme(
 	d_application_state(application_state),
 	d_convergent_violation_colour(convergent_violation_colour),
 	d_divergent_violation_colour(divergent_violation_colour),
-	d_default_colour(default_colour)
+	d_default_colour(default_colour),
+	d_computing(false)
 {
 }
 
@@ -111,14 +112,28 @@ GPlatesGui::KinematicConsistencyColourScheme::update_violation_cache() const
 {
 	const double current_time = d_application_state.get_current_reconstruction_time();
 
-	if (d_cached_reconstruction_time && *d_cached_reconstruction_time == current_time)
+	// Use bit-exact comparison — reconstruction times in GPlates are set to exact values,
+	// not computed via floating-point arithmetic, so this is safe.
+	if (d_cached_reconstruction_time &&
+		d_cached_reconstruction_time.get() == current_time)
 	{
 		return; // Cache is still valid.
 	}
 
+	// Guard against re-entrant calls. detect_kinematic_violations() queries the
+	// reconstruction which can trigger rendering callbacks.
+	if (d_computing)
+	{
+		return;
+	}
+
+	d_computing = true;
+
 	// Recompute violations at the current reconstruction time.
 	d_cached_violations = GPlatesAppLogic::detect_kinematic_violations(d_application_state);
 	d_cached_reconstruction_time = current_time;
+
+	d_computing = false;
 }
 
 
