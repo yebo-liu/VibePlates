@@ -97,6 +97,7 @@ namespace GPlatesViewOperations
 namespace GPlatesQtWidgets
 {
 	class CanvasToolBarDockWidget;
+	class AbsoluteFrameStatsDock;
 	class DockWidget;
 	class GlobeCanvas;
 	class MapView;
@@ -577,6 +578,12 @@ namespace GPlatesQtWidgets
 		 * A tabbed toolbar for the canvas tools.
 		 */
 		QPointer<CanvasToolBarDockWidget> d_canvas_tools_dock_ptr;
+
+		/**
+		 * Dock panel showing global absolute-frame plate-model diagnostics
+		 * (net rotation, surface RMS velocity, ...).
+		 */
+		QPointer<AbsoluteFrameStatsDock> d_absolute_frame_stats_dock_ptr;
 
 		/**
 		 * The central widget in the main window containing everything except the menubar,

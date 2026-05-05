@@ -1,0 +1,141 @@
+/**
+ * Copyright (C) 2026 The University of Sydney, Australia
+ *
+ * This file is part of GPlates.
+ *
+ * GPlates is free software; you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License, version 2, as published by
+ * the Free Software Foundation.
+ *
+ * GPlates is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * for more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with this program; if not, write to Free Software Foundation, Inc.,
+ * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ */
+
+#ifndef GPLATES_QT_WIDGETS_ABSOLUTEFRAMESTATSDOCK_H
+#define GPLATES_QT_WIDGETS_ABSOLUTEFRAMESTATSDOCK_H
+
+#include <vector>
+#include <boost/optional.hpp>
+#include <boost/weak_ptr.hpp>
+#include <QComboBox>
+#include <QLabel>
+#include <QTableWidget>
+
+#include "DockWidget.h"
+
+#include "app-logic/AbsoluteFrameStats.h"
+
+#include "model/types.h"
+
+
+namespace GPlatesAppLogic
+{
+	class ApplicationState;
+}
+
+namespace GPlatesPresentation
+{
+	class ViewState;
+	class VisualLayer;
+}
+
+
+namespace GPlatesQtWidgets
+{
+	class ViewportWindow;
+
+	/**
+	 * Dock panel that displays global absolute-frame plate-model diagnostics
+	 * (net rotation magnitude, surface RMS velocity, ...) at the current
+	 * reconstruction time. Recomputes whenever ApplicationState emits its
+	 * @c reconstructed signal; results are cached per (time, anchor) so
+	 * scrubbing the time slider back and forth does not re-do work.
+	 */
+	class AbsoluteFrameStatsDock :
+			public DockWidget
+	{
+		Q_OBJECT
+
+	public:
+
+		explicit
+		AbsoluteFrameStatsDock(
+				GPlatesGui::DockState &dock_state,
+				GPlatesAppLogic::ApplicationState &application_state,
+				GPlatesPresentation::ViewState &view_state,
+				ViewportWindow &main_window);
+
+	private Q_SLOTS:
+
+		void
+		handle_reconstructed(
+				GPlatesAppLogic::ApplicationState &application_state);
+
+		// Triggered whenever the visual-layer set or ordering changes; we just
+		// rebuild the dropdown contents.
+		void
+		rebuild_layer_combo();
+
+		// User picked a different layer in the dropdown.
+		void
+		handle_layer_combo_changed(
+				int index);
+
+		// User clicked a row in the per-plate table.
+		void
+		handle_table_cell_clicked(
+				int row,
+				int column);
+
+	private:
+
+		void
+		set_up_ui();
+
+		void
+		refresh_now();
+
+		void
+		update_display(
+				const GPlatesAppLogic::AbsoluteFrameStatsResult &stats);
+
+
+		GPlatesAppLogic::ApplicationState &d_application_state;
+		GPlatesPresentation::ViewState &d_view_state;
+
+		QLabel *d_header_label;
+		QLabel *d_nr_value_label;
+		QLabel *d_pv_value_label;
+
+		// Per-plate breakdown: Plate ID, Area %, |omega| (deg/Myr), v_RMS (cm/yr),
+		// share % of global RMS-squared. Sorted by share descending.
+		QTableWidget *d_plate_table;
+
+		// Dropdown listing every visual layer (mirrors the Layers panel). When the
+		// user clicks a plate row in the table, we look up matching features in
+		// the chosen layer's input feature collections.
+		QComboBox *d_layer_combo;
+		// Parallel to @a d_layer_combo's items: the visual-layer pointer for each
+		// dropdown entry, in the same order. We rebuild this whenever VisualLayers
+		// emits add/remove/reorder/modify.
+		std::vector<boost::weak_ptr<GPlatesPresentation::VisualLayer> > d_combo_layers;
+
+		// Last-computed stats. Stored so update_display() has something to read
+		// from; we recompute on every ApplicationState::reconstructed signal
+		// because rotation/topology edits at the same time/anchor would
+		// otherwise not be picked up.
+		GPlatesAppLogic::AbsoluteFrameStatsResult d_cached_stats;
+
+		// Re-entrancy guard: compute() queries the resolved topologies which
+		// can in principle trigger callbacks back into this slot.
+		bool d_computing;
+	};
+}
+
+#endif // GPLATES_QT_WIDGETS_ABSOLUTEFRAMESTATSDOCK_H

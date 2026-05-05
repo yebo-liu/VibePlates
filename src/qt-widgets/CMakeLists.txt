@@ -45,6 +45,8 @@ set(srcs
     CalculateReconstructionPoleDialog.cc
     CalculateReconstructionPoleDialog.h
     CalculateReconstructionPoleDialogUi.ui
+    AbsoluteFrameStatsDock.cc
+    AbsoluteFrameStatsDock.h
     CanvasToolBarDockWidget.cc
     CanvasToolBarDockWidget.h
     CanvasToolBarDockWidgetUi.ui

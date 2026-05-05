@@ -77,8 +77,41 @@ Highlights plates whose motion contradicts their boundary type:
 - **Divergent violation** (blue): MidOceanRidge/ContinentalRift boundaries where plates converge
 - Files: `src/app-logic/KinematicViolationDetector.h/.cc`, `src/gui/KinematicConsistencyColourScheme.h/.cc`
 - Integrated into `ColourSchemeContainer` as category `KINEMATIC_CONSISTENCY`
-- Uses `PlateBoundaryStats` at ~5-degree spacing for convergence detection
+- Uses `PlateBoundaryStats` at ~10-degree spacing for convergence detection
 - Caches results per reconstruction time for performance
+
+#### Polarity-aware convergence check (SubductionZone)
+For `gpml:SubductionZone` sub-segments the detector now uses the feature's
+`gpml:subductionPolarity` property to identify the overriding plate, instead of assuming
+the overriding plate is on the left of the polyline:
+
+- `subductionPolarity = "Left"`  → overriding = left plate, subducting = right plate, n_overriding = +n_left
+- `subductionPolarity = "Right"` → overriding = right plate, subducting = left plate, n_overriding = -n_left
+- `subductionPolarity = "Unknown"` or absent → emits a one-shot console warning and falls back to the
+  legacy "left plate is overriding" check (gated by `USE_LEFT_IS_OVERRIDING_FALLBACK`)
+
+Per-sample residual: `r = max(0, -(v_subducting - v_overriding) . n_overriding)`. A plate polygon is
+flagged red if any sample on any of its subduction sub-segments has `r > 0` (i.e. the subducting plate
+is moving away from the overriding plate). This matches vibeplate's convergence convention and removes
+the spurious red flagging seen when a subduction polyline is authored "going the wrong way" around the
+overriding plate. Other convergent/divergent feature types (OrogenicBelt, MidOceanRidge, ContinentalRift)
+continue to use the polyline-direction-based `convergence_velocity_orthogonal` test.
+
+### Absolute Frame Stats Dock (Phase 1)
+Live, in-GUI display of global plate-model diagnostics that update on every reconstruction
+resolve. Phase 1 ships two metrics; phases 2 and 3 will add the rest.
+
+- **Net rotation magnitude** (°/Myr) — area-weighted lithosphere angular velocity at the
+  session's anchor frame. Computed via the existing `NetRotationCalculator` over a 90×180
+  lat/lon grid, networks excluded.
+- **Surface RMS velocity** (mm/yr) — `sqrt(∫|v|² dA / ∫dA)` over every resolved
+  `ResolvedTopologicalBoundary`. Cells outside any resolved boundary are skipped.
+- Velocity finite-difference: 1 Myr, `T_PLUS_DELTA_T_TO_T` (matches PlateBoundaryStats).
+- Files: `src/app-logic/AbsoluteFrameStats.h/.cc`, `src/qt-widgets/AbsoluteFrameStatsDock.h/.cc`.
+- Cache: per-`(reconstruction_time, anchor_plate_id)` in the dock; re-entrancy guard.
+- UI: hidden by default. View → "Show Absolute Frame Stats". Docks right.
+- Phase 2 will add trench-orthogonal absolute migration (TM⊥) over `gpml:SubductionZone`
+  sub-segments and median spreading rate over `gpml:MidOceanRidge` sub-segments.
 
 ## Conventions
 - Smart pointers: GPlatesUtils::non_null_intrusive_ptr extensively used

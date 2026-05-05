@@ -77,6 +77,7 @@
 #include "ReadErrorAccumulationDialog.h"
 #include "ReconstructionViewWidget.h"
 #include "SaveFileDialog.h"
+#include "AbsoluteFrameStatsDock.h"
 #include "SearchResultsDockWidget.h"
 #include "TaskPanel.h"
 #include "VisualLayersDialog.h"
@@ -236,6 +237,7 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 				this)),
 	d_search_results_dock_ptr(NULL),
 	d_canvas_tools_dock_ptr(NULL),
+	d_absolute_frame_stats_dock_ptr(NULL),
 	d_reconstruction_view_widget_ptr(
 			new ReconstructionViewWidget(
 				*this,
@@ -280,6 +282,16 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 			canvas_tool_workflows(),
 			*this);
 	d_canvas_tools_dock_ptr->dock_at_left();
+
+	// Create the absolute-frame stats dock (NR, surface RMS velocity, ...).
+	// Hidden by default; shown via Window menu.
+	d_absolute_frame_stats_dock_ptr = new AbsoluteFrameStatsDock(
+			*d_dock_state_ptr,
+			get_application_state(),
+			get_view_state(),
+			*this);
+	d_absolute_frame_stats_dock_ptr->dock_at_right();
+	d_absolute_frame_stats_dock_ptr->hide();
 
 	// Specify which dock widget area should occupy the bottom left corner of the main window.
 	//
@@ -926,6 +938,12 @@ GPlatesQtWidgets::ViewportWindow::connect_window_menu_actions()
 	action_show_bottom_panel->setObjectName("action_Show_Bottom_Panel");
 	menu_Window->insertAction(action_Show_Bottom_Panel_Placeholder, action_show_bottom_panel);
 	menu_Window->removeAction(action_Show_Bottom_Panel_Placeholder);
+
+	// Show / hide the absolute-frame stats dock.
+	QAction *action_show_abs_frame_stats = d_absolute_frame_stats_dock_ptr->toggleViewAction();
+	action_show_abs_frame_stats->setText(tr("Show &Absolute Frame Stats"));
+	action_show_abs_frame_stats->setObjectName("action_Show_Absolute_Frame_Stats");
+	menu_Window->addAction(action_show_abs_frame_stats);
 
 	QObject::connect(action_Log_Dialog, SIGNAL(triggered()),
 			&dialogs(), SLOT(pop_up_log_dialog()));
