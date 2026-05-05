@@ -73,3 +73,14 @@ __pycache__/
 /pygplates/wheel/*.bz2
 /pygplates/wheel/*.gz
 /pygplates/wheel/*.xz
+
+#
+# macOS
+#
+.DS_Store
+
+#
+# Intermediate working directory used by `iconutil` to build
+# cmake/distribution/gplates_desktop_icon.icns (which IS tracked).
+#
+/cmake/distribution/gplates_desktop_icon.iconset/
