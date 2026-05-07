@@ -23,6 +23,7 @@
 #include <vector>
 #include <boost/optional.hpp>
 #include <boost/weak_ptr.hpp>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QLabel>
 #include <QTableWidget>
@@ -30,8 +31,11 @@
 #include "DockWidget.h"
 
 #include "app-logic/AbsoluteFrameStats.h"
+#include "app-logic/PlateOptimisationGradient.h"
 
 #include "model/types.h"
+
+#include "view-operations/RenderedGeometryCollection.h"
 
 
 namespace GPlatesAppLogic
@@ -93,6 +97,11 @@ namespace GPlatesQtWidgets
 				int row,
 				int column);
 
+		// User toggled the optimisation-arrows checkbox.
+		void
+		handle_arrows_toggled(
+				bool checked);
+
 	private:
 
 		void
@@ -105,6 +114,12 @@ namespace GPlatesQtWidgets
 		update_display(
 				const GPlatesAppLogic::AbsoluteFrameStatsResult &stats);
 
+		// Repopulate the optimisation-arrow layer from the cached gradient
+		// result. Safe to call any time; if the layer's contents were wiped
+		// by some other rendering code path, this restores them.
+		void
+		render_arrows();
+
 
 		GPlatesAppLogic::ApplicationState &d_application_state;
 		GPlatesPresentation::ViewState &d_view_state;
@@ -116,6 +131,23 @@ namespace GPlatesQtWidgets
 		// Per-plate breakdown: Plate ID, Area %, |omega| (deg/Myr), v_RMS (cm/yr),
 		// share % of global RMS-squared. Sorted by share descending.
 		QTableWidget *d_plate_table;
+
+		// Per-oceanic-plate optimisation-gradient table: Plate ID, RMS violation
+		// (cm/yr), suggested correction direction (azimuth in degrees clockwise
+		// from north), # active samples. Sorted by RMS violation descending.
+		// Phase 1: subduction convergence rule only.
+		QTableWidget *d_optgrad_table;
+
+		// Toggles the optimisation-gradient arrows on the globe.
+		QCheckBox *d_arrows_checkbox;
+
+		// Rendered-geometry layer holding the optimisation arrows. This is the
+		// embedded default layer of RECONSTRUCTION_LAYER (chosen because the
+		// painter for that layer filters child layers through VisualLayers, but
+		// the embedded default is always visited and is unused by anyone else).
+		// Owned by the RenderedGeometryCollection; we just hold a non-owning
+		// pointer.
+		GPlatesViewOperations::RenderedGeometryLayer *d_arrows_layer;
 
 		// Dropdown listing every visual layer (mirrors the Layers panel). When the
 		// user clicks a plate row in the table, we look up matching features in
@@ -131,6 +163,10 @@ namespace GPlatesQtWidgets
 		// because rotation/topology edits at the same time/anchor would
 		// otherwise not be picked up.
 		GPlatesAppLogic::AbsoluteFrameStatsResult d_cached_stats;
+
+		// Last-computed gradients, kept so render_arrows() can repopulate the
+		// arrow layer on toggle without recomputing.
+		GPlatesAppLogic::OptimisationGradientResult d_cached_gradients;
 
 		// Re-entrancy guard: compute() queries the resolved topologies which
 		// can in principle trigger callbacks back into this slot.

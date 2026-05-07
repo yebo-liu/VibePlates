@@ -18,11 +18,14 @@
  */
 
 #include <cmath>
+#include <vector>
+#include <QDebug>
 #include <QFont>
 #include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QScrollArea>
 #include <QSizePolicy>
 #include <QTableWidgetItem>
 #include <QVBoxLayout>
@@ -33,8 +36,23 @@
 
 #include "app-logic/ApplicationState.h"
 #include "app-logic/Layer.h"
+#include "app-logic/ReconstructLayerProxy.h"
+#include "app-logic/ReconstructedFeatureGeometry.h"
+#include "app-logic/ReconstructionGeometryUtils.h"
+#include "app-logic/ResolvedTopologicalBoundary.h"
+#include "app-logic/ResolvedTopologicalLine.h"
+#include "app-logic/ResolvedTopologicalNetwork.h"
+#include "app-logic/TopologyGeometryResolverLayerProxy.h"
+#include "app-logic/TopologyNetworkResolverLayerProxy.h"
 
+#include "gui/Colour.h"
 #include "gui/FeatureFocus.h"
+
+#include "maths/MathsUtils.h"
+#include "maths/PointOnSphere.h"
+#include "maths/PolylineOnSphere.h"
+#include "maths/UnitVector3D.h"
+#include "maths/Vector3D.h"
 
 #include "model/FeatureCollectionHandle.h"
 #include "model/FeatureHandle.h"
@@ -44,6 +62,10 @@
 #include "presentation/VisualLayers.h"
 
 #include "utils/FeatureUtils.h"
+
+#include "view-operations/RenderedGeometryFactory.h"
+#include "view-operations/RenderedGeometryLayer.h"
+#include "view-operations/RenderedGeometryParameters.h"
 
 
 namespace
@@ -75,9 +97,21 @@ GPlatesQtWidgets::AbsoluteFrameStatsDock::AbsoluteFrameStatsDock(
 	d_nr_value_label(NULL),
 	d_pv_value_label(NULL),
 	d_plate_table(NULL),
+	d_optgrad_table(NULL),
+	d_arrows_checkbox(NULL),
 	d_layer_combo(NULL),
 	d_computing(false)
 {
+	// Use the embedded default RenderedGeometryLayer of RECONSTRUCTION_LAYER for
+	// our arrows. The painter for RECONSTRUCTION_LAYER filters child layers
+	// through VisualLayers (so any ad-hoc child we create gets skipped), but
+	// the embedded default is always visited and is unused by anything else.
+	d_arrows_layer =
+			d_view_state.get_rendered_geometry_collection()
+					.get_main_rendered_layer(
+							GPlatesViewOperations::RenderedGeometryCollection::RECONSTRUCTION_LAYER);
+	d_arrows_layer->set_active(false);
+
 	set_up_ui();
 
 	QObject::connect(
@@ -102,6 +136,9 @@ GPlatesQtWidgets::AbsoluteFrameStatsDock::AbsoluteFrameStatsDock(
 	// in the chosen layer.
 	QObject::connect(d_plate_table, SIGNAL(cellClicked(int, int)),
 			this, SLOT(handle_table_cell_clicked(int, int)));
+
+	QObject::connect(d_arrows_checkbox, SIGNAL(toggled(bool)),
+			this, SLOT(handle_arrows_toggled(bool)));
 
 	rebuild_layer_combo();
 
@@ -136,6 +173,28 @@ GPlatesQtWidgets::AbsoluteFrameStatsDock::set_up_ui()
 		layer_row->addWidget(d_layer_combo, /*stretch*/ 1);
 
 		outer->addLayout(layer_row);
+	}
+
+	// Optimisation-arrows toggle. Off by default — turning on makes the
+	// optimisation-direction arrows appear over each oceanic plate.
+	d_arrows_checkbox = new QCheckBox(tr("Show optimisation arrows on globe"), container);
+	d_arrows_checkbox->setChecked(false);
+	outer->addWidget(d_arrows_checkbox);
+
+	// Heatmap legend — rich-text label with coloured filled squares so the
+	// swatches render reliably regardless of Qt build / stylesheet support.
+	{
+		QLabel *legend = new QLabel(container);
+		legend->setTextFormat(Qt::RichText);
+		legend->setText(
+				tr("Arrow colour: ")
+				+ tr("<span style='color:#00b000;font-size:18px;'>■</span> &lt; 0.5  ")
+				+ tr("<span style='color:#c8a000;font-size:18px;'>■</span> 0.5–3  ")
+				+ tr("<span style='color:#cc0000;font-size:18px;'>■</span> &gt; 3 cm/yr"));
+		legend->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+		legend->setMinimumWidth(0);
+		legend->setStyleSheet("color: #888; padding-left: 20px;");
+		outer->addWidget(legend);
 	}
 
 	d_header_label = new QLabel(tr("at t = — Ma   anchor = —"), container);
@@ -227,7 +286,65 @@ GPlatesQtWidgets::AbsoluteFrameStatsDock::set_up_ui()
 
 	outer->addWidget(d_plate_table, /*stretch*/ 1);
 
-	setWidget(container);
+	// Optimisation gradient section.
+	{
+		QFrame *sep2 = new QFrame(container);
+		sep2->setFrameShape(QFrame::HLine);
+		sep2->setFrameShadow(QFrame::Sunken);
+		outer->addWidget(sep2);
+
+		QLabel *opt_caption = new QLabel(
+				tr("Optimisation gradient (oceanic plates, subduction rule)"),
+				container);
+		QFont caption_font = opt_caption->font();
+		caption_font.setBold(true);
+		opt_caption->setFont(caption_font);
+		opt_caption->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+		opt_caption->setMinimumWidth(0);
+		outer->addWidget(opt_caption);
+
+		d_optgrad_table = new QTableWidget(container);
+		d_optgrad_table->setColumnCount(4);
+		QStringList opt_headers;
+		opt_headers << tr("Plate") << tr("RMS viol. (cm/yr)")
+				<< tr("Direction") << tr("Active samples");
+		d_optgrad_table->setHorizontalHeaderLabels(opt_headers);
+		d_optgrad_table->verticalHeader()->setVisible(false);
+		d_optgrad_table->setSelectionBehavior(QAbstractItemView::SelectRows);
+		d_optgrad_table->setSelectionMode(QAbstractItemView::SingleSelection);
+		d_optgrad_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+		d_optgrad_table->setAlternatingRowColors(true);
+		d_optgrad_table->setSortingEnabled(false);
+		d_optgrad_table->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+		d_optgrad_table->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+		d_optgrad_table->setMinimumHeight(120);
+		d_optgrad_table->setMinimumWidth(0);
+
+		QHeaderView *oh = d_optgrad_table->horizontalHeader();
+		oh->setSectionResizeMode(QHeaderView::Interactive);
+		oh->setStretchLastSection(false);
+		oh->resizeSection(0, 60);   // Plate
+		oh->resizeSection(1, 110);  // RMS violation
+		oh->resizeSection(2, 110);  // Direction
+		oh->resizeSection(3, 90);   // Active samples
+
+		outer->addWidget(d_optgrad_table, /*stretch*/ 1);
+	}
+
+	// Wrap everything in a scroll area so the dock can be shrunk arbitrarily
+	// narrow without truncating: a horizontal (or vertical) scrollbar appears
+	// when the inner content's preferred size exceeds the dock's actual size.
+	QScrollArea *scroll = new QScrollArea(this);
+	scroll->setWidget(container);
+	scroll->setWidgetResizable(true);
+	scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+	scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+	scroll->setFrameShape(QFrame::NoFrame);
+	setWidget(scroll);
+
+	// Sensible initial width so the user doesn't immediately need to drag the
+	// dock wider on first show. They can still resize freely after that.
+	resize(420, height());
 }
 
 
@@ -319,6 +436,199 @@ GPlatesQtWidgets::AbsoluteFrameStatsDock::update_display(
 		share_item->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
 		d_plate_table->setItem(row, 4, share_item);
 	}
+
+	// Optimisation gradient table — recomputed inline because it shares the
+	// same cache lifecycle as the rest of the dock (recompute on every resolve).
+	d_cached_gradients = GPlatesAppLogic::compute_optimisation_gradients(d_application_state);
+
+	d_optgrad_table->clearContents();
+	d_optgrad_table->setRowCount(static_cast<int>(d_cached_gradients.per_plate.size()));
+
+	for (int row = 0; row < static_cast<int>(d_cached_gradients.per_plate.size()); ++row)
+	{
+		const GPlatesAppLogic::OptimisationGradientPerPlate &g = d_cached_gradients.per_plate[row];
+
+		QTableWidgetItem *id_item = new QTableWidgetItem(QString::number(g.plate_id));
+		id_item->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+		d_optgrad_table->setItem(row, 0, id_item);
+
+		QTableWidgetItem *rms_item = new QTableWidgetItem(
+				QString::number(g.rms_violation_cm_per_yr, 'f', 2));
+		rms_item->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+		d_optgrad_table->setItem(row, 1, rms_item);
+
+		// Direction: format azimuth as geographer-style "N 35° E" / "S 12° W".
+		QString dir_text;
+		if (std::isnan(g.gradient_azimuth_deg))
+		{
+			dir_text = tr("—");
+		}
+		else
+		{
+			const double az = g.gradient_azimuth_deg;  // [0, 360)
+			if (az < 90.0)
+			{
+				dir_text = tr("N %1° E").arg(QString::number(az, 'f', 0));
+			}
+			else if (az < 180.0)
+			{
+				dir_text = tr("S %1° E").arg(QString::number(180.0 - az, 'f', 0));
+			}
+			else if (az < 270.0)
+			{
+				dir_text = tr("S %1° W").arg(QString::number(az - 180.0, 'f', 0));
+			}
+			else
+			{
+				dir_text = tr("N %1° W").arg(QString::number(360.0 - az, 'f', 0));
+			}
+		}
+		QTableWidgetItem *dir_item = new QTableWidgetItem(dir_text);
+		dir_item->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+		d_optgrad_table->setItem(row, 2, dir_item);
+
+		QTableWidgetItem *n_item = new QTableWidgetItem(QString::number(g.n_active_samples));
+		n_item->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+		d_optgrad_table->setItem(row, 3, n_item);
+	}
+
+	// Hand off to render_arrows() which uses d_cached_gradients. Same code path
+	// is invoked from handle_arrows_toggled so that flicking the checkbox off→on
+	// always restores the arrows even if some other rendering path wiped the
+	// embedded RECONSTRUCTION_LAYER (which can happen when toggling other
+	// geometry visibility).
+	if (d_arrows_checkbox && d_arrows_checkbox->isChecked())
+	{
+		render_arrows();
+	}
+}
+
+
+void
+GPlatesQtWidgets::AbsoluteFrameStatsDock::render_arrows()
+{
+	GPlatesViewOperations::RenderedGeometryCollection::UpdateGuard update_guard;
+
+	d_arrows_layer->clear_rendered_geometries();
+
+	// Arrow length scaling: linear in rms_violation_cm_per_yr (clearer ranking
+	// than sqrt — small RMS plates get small arrows, big RMS plates get big
+	// arrows). Ratio is "arrow length / globe radius (when globe fills viewport)".
+	const double arrow_length_k = 0.012;
+	const double arrow_min_ratio = 0.015;        // floor for nearly-compliant plates
+	const double arrow_max_ratio = 0.30;         // clip cap
+
+	int arrows_added = 0;
+
+	for (const GPlatesAppLogic::OptimisationGradientPerPlate &g : d_cached_gradients.per_plate)
+	{
+		if (g.n_active_samples == 0 || std::isnan(g.gradient_azimuth_deg))
+		{
+			continue;
+		}
+		if (g.rms_violation_cm_per_yr <= 0.0)
+		{
+			continue;
+		}
+
+		// Centroid xyz unit vector.
+		const double lat_rad = GPlatesMaths::convert_deg_to_rad(g.centroid_lat_deg);
+		const double lon_rad = GPlatesMaths::convert_deg_to_rad(g.centroid_lon_deg);
+		const double cos_lat = std::cos(lat_rad);
+		const double sin_lat = std::sin(lat_rad);
+		const double cos_lon = std::cos(lon_rad);
+		const double sin_lon = std::sin(lon_rad);
+
+		const GPlatesMaths::Vector3D centroid_xyz(
+				cos_lat * cos_lon,
+				cos_lat * sin_lon,
+				sin_lat);
+
+		// Local east + north tangent unit vectors at centroid.
+		const GPlatesMaths::Vector3D north_unit(
+				-sin_lat * cos_lon,
+				-sin_lat * sin_lon,
+				cos_lat);
+		const GPlatesMaths::Vector3D east_unit(
+				-sin_lon,
+				cos_lon,
+				0.0);
+
+		// Compass azimuth (clockwise from north): tangent = sin(az)*east + cos(az)*north.
+		const double az_rad = GPlatesMaths::convert_deg_to_rad(g.gradient_azimuth_deg);
+		const GPlatesMaths::Vector3D tangent_unit =
+				std::sin(az_rad) * east_unit + std::cos(az_rad) * north_unit;
+
+		// Arrow length as a fraction of globe radius (linear in RMS).
+		double length_ratio = arrow_length_k * g.rms_violation_cm_per_yr;
+		if (length_ratio < arrow_min_ratio) length_ratio = arrow_min_ratio;
+		if (length_ratio > arrow_max_ratio) length_ratio = arrow_max_ratio;
+
+		try
+		{
+			const GPlatesMaths::PointOnSphere start_point((centroid_xyz).get_normalisation());
+
+			// Heatmap colour by RMS violation magnitude.
+			const GPlatesGui::Colour arrow_colour =
+					(g.rms_violation_cm_per_yr < 0.5) ? GPlatesGui::Colour::get_green() :
+					(g.rms_violation_cm_per_yr < 3.0) ? GPlatesGui::Colour::get_yellow() :
+														 GPlatesGui::Colour::get_red();
+
+			// create_rendered_tangential_arrow draws a proper arrow tangent to the
+			// sphere with a real arrowhead that auto-scales with viewport zoom.
+			// Length = magnitude(arrow_direction) * ratio_to_globe_radius.
+			const GPlatesViewOperations::RenderedGeometry rg =
+					GPlatesViewOperations::RenderedGeometryFactory::create_rendered_tangential_arrow(
+							start_point,
+							tangent_unit,                            // unit tangent at centroid
+							static_cast<float>(length_ratio),        // length / globe radius
+							arrow_colour);
+			d_arrows_layer->add_rendered_geometry(rg);
+			++arrows_added;
+			qDebug() << "  arrow plate=" << g.plate_id
+					<< "rms=" << g.rms_violation_cm_per_yr
+					<< "length_ratio=" << length_ratio
+					<< "centroid_lat=" << g.centroid_lat_deg
+					<< "lon=" << g.centroid_lon_deg;
+		}
+		catch (...)
+		{
+			// Skip if the start point or direction is degenerate.
+		}
+	}
+
+	qDebug() << "AbsoluteFrameStatsDock: arrows added =" << arrows_added
+			<< "; layer active =" << d_arrows_layer->is_active()
+			<< "; checkbox =" << (d_arrows_checkbox && d_arrows_checkbox->isChecked());
+}
+
+
+void
+GPlatesQtWidgets::AbsoluteFrameStatsDock::handle_arrows_toggled(
+		bool checked)
+{
+	// Wrap in an UpdateGuard so the canvas redraws when the guard goes out
+	// of scope.
+	GPlatesViewOperations::RenderedGeometryCollection::UpdateGuard guard;
+
+	if (checked)
+	{
+		// Always re-render — the embedded RECONSTRUCTION_LAYER's contents can
+		// be wiped by other rendering paths (e.g. toggling reconstructed
+		// velocity-arrow visibility). Re-rendering on every check guarantees
+		// the user can recover by flicking the checkbox off→on.
+		render_arrows();
+		d_arrows_layer->set_active(true);
+	}
+	else
+	{
+		d_arrows_layer->set_active(false);
+		d_arrows_layer->clear_rendered_geometries();
+	}
+
+	qDebug() << "AbsoluteFrameStatsDock: handle_arrows_toggled checked=" << checked
+			<< "; geom count =" << d_arrows_layer->get_num_rendered_geometries()
+			<< "; layer active =" << d_arrows_layer->is_active();
 }
 
 
@@ -392,6 +702,44 @@ GPlatesQtWidgets::AbsoluteFrameStatsDock::handle_layer_combo_changed(
 }
 
 
+namespace
+{
+	// Try each candidate ReconstructionGeometry in turn — if its plate id matches
+	// @a target_plate_id, focus its source feature WITH the geometry attached, and
+	// return true. Passing the geometry is essential: set_focus(feature_ref) alone
+	// fails for topological features (gpml:TopologicalPolygon isn't a regular
+	// geometry property and the no-geometry overload silently degrades to unset).
+	template <typename RGType>
+	bool
+	try_focus_match(
+			const std::vector<typename RGType::non_null_ptr_type> &candidates,
+			GPlatesModel::integer_plate_id_type target_plate_id,
+			GPlatesGui::FeatureFocus &feature_focus)
+	{
+		for (const auto &rg : candidates)
+		{
+			boost::optional<GPlatesModel::integer_plate_id_type> pid =
+					GPlatesAppLogic::ReconstructionGeometryUtils::get_plate_id(rg.get());
+			if (!pid || pid.get() != target_plate_id)
+			{
+				continue;
+			}
+			boost::optional<GPlatesModel::FeatureHandle::weak_ref> feature_ref =
+					GPlatesAppLogic::ReconstructionGeometryUtils::get_feature_ref(rg.get());
+			if (!feature_ref || !feature_ref->is_valid())
+			{
+				continue;
+			}
+			feature_focus.set_focus(
+					feature_ref.get(),
+					GPlatesAppLogic::ReconstructionGeometry::non_null_ptr_to_const_type(rg));
+			return true;
+		}
+		return false;
+	}
+}
+
+
 void
 GPlatesQtWidgets::AbsoluteFrameStatsDock::handle_table_cell_clicked(
 		int row,
@@ -434,43 +782,52 @@ GPlatesQtWidgets::AbsoluteFrameStatsDock::handle_table_cell_clicked(
 		return;
 	}
 
-	// Walk the layer's input feature collections and focus the first feature
-	// whose gpml:reconstructionPlateId matches the clicked plate id.
-	const std::vector<GPlatesAppLogic::Layer::InputConnection> inputs = layer.get_all_inputs();
-	BOOST_FOREACH(const GPlatesAppLogic::Layer::InputConnection &conn, inputs)
+	GPlatesGui::FeatureFocus &feature_focus = d_view_state.get_feature_focus();
+
+	// Query the layer's output proxy for whatever reconstruction geometries it
+	// produces (recon feature geoms, resolved boundaries, lines, networks) and
+	// hunt for the first one whose plate id matches.
+	if (boost::optional<GPlatesAppLogic::ReconstructLayerProxy::non_null_ptr_type> proxy =
+			layer.get_layer_output<GPlatesAppLogic::ReconstructLayerProxy>())
 	{
-		if (!conn.is_valid())
+		std::vector<GPlatesAppLogic::ReconstructedFeatureGeometry::non_null_ptr_type> rfgs;
+		proxy.get()->get_reconstructed_feature_geometries(rfgs);
+		if (try_focus_match<GPlatesAppLogic::ReconstructedFeatureGeometry>(
+				rfgs, target_plate_id, feature_focus))
 		{
-			continue;
+			return;
 		}
-		const boost::optional<GPlatesAppLogic::Layer::InputFile> input_file = conn.get_input_file();
-		if (!input_file)
+	}
+	if (boost::optional<GPlatesAppLogic::TopologyGeometryResolverLayerProxy::non_null_ptr_type> proxy =
+			layer.get_layer_output<GPlatesAppLogic::TopologyGeometryResolverLayerProxy>())
+	{
+		std::vector<GPlatesAppLogic::ResolvedTopologicalBoundary::non_null_ptr_type> rtbs;
+		proxy.get()->get_resolved_topological_boundaries(rtbs);
+		if (try_focus_match<GPlatesAppLogic::ResolvedTopologicalBoundary>(
+				rtbs, target_plate_id, feature_focus))
 		{
-			// Input is the output of another layer (no source feature collection here).
-			continue;
+			return;
 		}
-		GPlatesModel::FeatureCollectionHandle::weak_ref fc = input_file->get_feature_collection();
-		if (!fc.is_valid())
+		std::vector<GPlatesAppLogic::ResolvedTopologicalLine::non_null_ptr_type> rtls;
+		proxy.get()->get_resolved_topological_lines(rtls);
+		if (try_focus_match<GPlatesAppLogic::ResolvedTopologicalLine>(
+				rtls, target_plate_id, feature_focus))
 		{
-			continue;
+			return;
 		}
-
-		for (GPlatesModel::FeatureCollectionHandle::iterator it = fc->begin();
-				it != fc->end(); ++it)
+	}
+	if (boost::optional<GPlatesAppLogic::TopologyNetworkResolverLayerProxy::non_null_ptr_type> proxy =
+			layer.get_layer_output<GPlatesAppLogic::TopologyNetworkResolverLayerProxy>())
+	{
+		std::vector<GPlatesAppLogic::ResolvedTopologicalNetwork::non_null_ptr_type> rtns;
+		proxy.get()->get_resolved_topological_networks(rtns);
+		if (try_focus_match<GPlatesAppLogic::ResolvedTopologicalNetwork>(
+				rtns, target_plate_id, feature_focus))
 		{
-			GPlatesModel::FeatureHandle *feature_ptr = (*it).get();
-			boost::optional<GPlatesModel::integer_plate_id_type> pid =
-					GPlatesUtils::get_recon_plate_id_as_int(feature_ptr);
-			if (!pid || pid.get() != target_plate_id)
-			{
-				continue;
-			}
-
-			d_view_state.get_feature_focus().set_focus(feature_ptr->reference());
 			return;
 		}
 	}
 
 	// No match — clear focus so the user knows nothing was found in this layer.
-	d_view_state.get_feature_focus().unset_focus();
+	feature_focus.unset_focus();
 }
