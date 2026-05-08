@@ -36,6 +36,7 @@
 
 #include "app-logic/ApplicationState.h"
 #include "app-logic/Layer.h"
+#include "app-logic/LayerTaskType.h"
 #include "app-logic/ReconstructLayerProxy.h"
 #include "app-logic/ReconstructedFeatureGeometry.h"
 #include "app-logic/ReconstructionGeometryUtils.h"
@@ -677,7 +678,45 @@ GPlatesQtWidgets::AbsoluteFrameStatsDock::rebuild_layer_combo()
 			continue;
 		}
 
-		const QString display = locked->get_name();
+		// Compose "<name> — <type>" so the user can disambiguate when two
+		// visual layers share the same display name (e.g. one topology
+		// resolver layer is "Resolved Topological Geometries" and another is
+		// "Resolved Topological Networks", both bearing the source GPML's name).
+		QString type_suffix;
+		switch (locked->get_layer_type())
+		{
+			case GPlatesAppLogic::LayerTaskType::RECONSTRUCTION:
+				type_suffix = tr("Reconstruction Tree");
+				break;
+			case GPlatesAppLogic::LayerTaskType::RECONSTRUCT:
+				type_suffix = tr("Reconstructed Geometries");
+				break;
+			case GPlatesAppLogic::LayerTaskType::RASTER:
+				type_suffix = tr("Raster");
+				break;
+			case GPlatesAppLogic::LayerTaskType::SCALAR_FIELD_3D:
+				type_suffix = tr("Scalar Field 3D");
+				break;
+			case GPlatesAppLogic::LayerTaskType::TOPOLOGY_GEOMETRY_RESOLVER:
+				type_suffix = tr("Resolved Topological Geometries");
+				break;
+			case GPlatesAppLogic::LayerTaskType::TOPOLOGY_NETWORK_RESOLVER:
+				type_suffix = tr("Resolved Topological Networks");
+				break;
+			case GPlatesAppLogic::LayerTaskType::VELOCITY_FIELD_CALCULATOR:
+				type_suffix = tr("Velocity Field");
+				break;
+			case GPlatesAppLogic::LayerTaskType::CO_REGISTRATION:
+				type_suffix = tr("Co-Registration");
+				break;
+			case GPlatesAppLogic::LayerTaskType::RECONSTRUCT_SCALAR_COVERAGE:
+				type_suffix = tr("Scalar Coverage");
+				break;
+			default:
+				type_suffix = tr("Layer");
+				break;
+		}
+		const QString display = locked->get_name() + tr(" — ") + type_suffix;
 		d_layer_combo->addItem(display);
 		d_combo_layers.push_back(wp);
 
@@ -754,11 +793,13 @@ GPlatesQtWidgets::AbsoluteFrameStatsDock::handle_table_cell_clicked(
 	// Read plate id from column 0 of the clicked row.
 	if (row < 0 || row >= d_plate_table->rowCount())
 	{
+		qDebug() << "AbsoluteFrameStatsDock::cellClicked: invalid row" << row;
 		return;
 	}
 	QTableWidgetItem *id_item = d_plate_table->item(row, 0);
 	if (!id_item)
 	{
+		qDebug() << "AbsoluteFrameStatsDock::cellClicked: no id_item at row" << row;
 		return;
 	}
 	bool ok = false;
@@ -766,6 +807,7 @@ GPlatesQtWidgets::AbsoluteFrameStatsDock::handle_table_cell_clicked(
 			id_item->text().toULong(&ok);
 	if (!ok)
 	{
+		qDebug() << "AbsoluteFrameStatsDock::cellClicked: cannot parse plate id from" << id_item->text();
 		return;
 	}
 
@@ -773,18 +815,23 @@ GPlatesQtWidgets::AbsoluteFrameStatsDock::handle_table_cell_clicked(
 	const int layer_idx = d_layer_combo->currentIndex();
 	if (layer_idx < 0 || layer_idx >= static_cast<int>(d_combo_layers.size()))
 	{
+		qDebug() << "AbsoluteFrameStatsDock::cellClicked: invalid layer idx" << layer_idx;
 		return;
 	}
 	boost::shared_ptr<GPlatesPresentation::VisualLayer> visual_layer =
 			d_combo_layers[layer_idx].lock();
 	if (!visual_layer)
 	{
+		qDebug() << "AbsoluteFrameStatsDock::cellClicked: visual_layer locked weak_ptr is null";
 		return;
 	}
+	qDebug() << "AbsoluteFrameStatsDock::cellClicked: target_pid=" << target_plate_id
+			<< "layer=" << visual_layer->get_name();
 
 	GPlatesAppLogic::Layer layer = visual_layer->get_reconstruct_graph_layer();
 	if (!layer.is_valid())
 	{
+		qDebug() << "  -> layer.is_valid() == false";
 		return;
 	}
 
@@ -793,45 +840,67 @@ GPlatesQtWidgets::AbsoluteFrameStatsDock::handle_table_cell_clicked(
 	// Query the layer's output proxy for whatever reconstruction geometries it
 	// produces (recon feature geoms, resolved boundaries, lines, networks) and
 	// hunt for the first one whose plate id matches.
+	bool found_proxy = false;
 	if (boost::optional<GPlatesAppLogic::ReconstructLayerProxy::non_null_ptr_type> proxy =
 			layer.get_layer_output<GPlatesAppLogic::ReconstructLayerProxy>())
 	{
+		found_proxy = true;
 		std::vector<GPlatesAppLogic::ReconstructedFeatureGeometry::non_null_ptr_type> rfgs;
 		proxy.get()->get_reconstructed_feature_geometries(rfgs);
+		qDebug() << "  -> ReconstructLayerProxy: rfgs.size=" << rfgs.size();
 		if (try_focus_match<GPlatesAppLogic::ReconstructedFeatureGeometry>(
 				rfgs, target_plate_id, feature_focus))
 		{
+			qDebug() << "  -> matched in reconstruct layer";
 			return;
 		}
 	}
 	if (boost::optional<GPlatesAppLogic::TopologyGeometryResolverLayerProxy::non_null_ptr_type> proxy =
 			layer.get_layer_output<GPlatesAppLogic::TopologyGeometryResolverLayerProxy>())
 	{
+		found_proxy = true;
 		std::vector<GPlatesAppLogic::ResolvedTopologicalBoundary::non_null_ptr_type> rtbs;
 		proxy.get()->get_resolved_topological_boundaries(rtbs);
+		qDebug() << "  -> TopologyGeometryResolverLayerProxy: rtbs.size=" << rtbs.size();
 		if (try_focus_match<GPlatesAppLogic::ResolvedTopologicalBoundary>(
 				rtbs, target_plate_id, feature_focus))
 		{
+			qDebug() << "  -> matched as ResolvedTopologicalBoundary";
 			return;
 		}
 		std::vector<GPlatesAppLogic::ResolvedTopologicalLine::non_null_ptr_type> rtls;
 		proxy.get()->get_resolved_topological_lines(rtls);
+		qDebug() << "     rtls.size=" << rtls.size();
 		if (try_focus_match<GPlatesAppLogic::ResolvedTopologicalLine>(
 				rtls, target_plate_id, feature_focus))
 		{
+			qDebug() << "  -> matched as ResolvedTopologicalLine";
 			return;
 		}
 	}
 	if (boost::optional<GPlatesAppLogic::TopologyNetworkResolverLayerProxy::non_null_ptr_type> proxy =
 			layer.get_layer_output<GPlatesAppLogic::TopologyNetworkResolverLayerProxy>())
 	{
+		found_proxy = true;
 		std::vector<GPlatesAppLogic::ResolvedTopologicalNetwork::non_null_ptr_type> rtns;
 		proxy.get()->get_resolved_topological_networks(rtns);
+		qDebug() << "  -> TopologyNetworkResolverLayerProxy: rtns.size=" << rtns.size();
 		if (try_focus_match<GPlatesAppLogic::ResolvedTopologicalNetwork>(
 				rtns, target_plate_id, feature_focus))
 		{
+			qDebug() << "  -> matched as ResolvedTopologicalNetwork";
 			return;
 		}
+	}
+
+	if (!found_proxy)
+	{
+		qDebug() << "  -> no recognised layer proxy type (likely a reconstruction-tree or other non-feature layer)";
+	}
+	else
+	{
+		qDebug() << "  -> no feature with plate id" << target_plate_id
+				<< "found in this layer's outputs";
 	}
 
 	// No match — clear focus so the user knows nothing was found in this layer.
