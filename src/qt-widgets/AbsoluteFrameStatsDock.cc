@@ -264,17 +264,18 @@ GPlatesQtWidgets::AbsoluteFrameStatsDock::set_up_ui()
 	d_plate_table->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
 	d_plate_table->setMinimumHeight(160);
 
-	// Use Interactive column resizing so the user can drag column dividers and so the
-	// dock itself can be shrunk smaller than the natural content width. ResizeToContents
-	// makes the dock fight the user when the content is wider than the requested width.
+	// Column resize policy: plate id column fixed; numeric columns share the
+	// remaining width via Stretch so the table always fills the dock and
+	// columns never get truncated regardless of the user's dock width.
 	QHeaderView *hh = d_plate_table->horizontalHeader();
-	hh->setSectionResizeMode(QHeaderView::Interactive);
 	hh->setStretchLastSection(false);
-	hh->resizeSection(0, 60);   // Plate
-	hh->resizeSection(1, 60);   // Area %
-	hh->resizeSection(2, 90);   // |ω|
-	hh->resizeSection(3, 100);  // v_RMS
-	hh->resizeSection(4, 70);   // Share %
+	hh->setMinimumSectionSize(40);
+	hh->setSectionResizeMode(0, QHeaderView::Interactive);
+	hh->setSectionResizeMode(1, QHeaderView::Stretch);
+	hh->setSectionResizeMode(2, QHeaderView::Stretch);
+	hh->setSectionResizeMode(3, QHeaderView::Stretch);
+	hh->setSectionResizeMode(4, QHeaderView::Stretch);
+	hh->resizeSection(0, 60);   // Plate id — fixed-ish
 
 	// Don't let the inner widget's sizeHint pin the dock to a wide minimum.
 	container->setMinimumWidth(0);
@@ -321,12 +322,13 @@ GPlatesQtWidgets::AbsoluteFrameStatsDock::set_up_ui()
 		d_optgrad_table->setMinimumWidth(0);
 
 		QHeaderView *oh = d_optgrad_table->horizontalHeader();
-		oh->setSectionResizeMode(QHeaderView::Interactive);
 		oh->setStretchLastSection(false);
-		oh->resizeSection(0, 60);   // Plate
-		oh->resizeSection(1, 110);  // RMS violation
-		oh->resizeSection(2, 110);  // Direction
-		oh->resizeSection(3, 90);   // Active samples
+		oh->setMinimumSectionSize(40);
+		oh->setSectionResizeMode(0, QHeaderView::Interactive);
+		oh->setSectionResizeMode(1, QHeaderView::Stretch);
+		oh->setSectionResizeMode(2, QHeaderView::Stretch);
+		oh->setSectionResizeMode(3, QHeaderView::Stretch);
+		oh->resizeSection(0, 60);   // Plate id — fixed-ish
 
 		outer->addWidget(d_optgrad_table, /*stretch*/ 1);
 	}
@@ -342,9 +344,13 @@ GPlatesQtWidgets::AbsoluteFrameStatsDock::set_up_ui()
 	scroll->setFrameShape(QFrame::NoFrame);
 	setWidget(scroll);
 
-	// Sensible initial width so the user doesn't immediately need to drag the
-	// dock wider on first show. They can still resize freely after that.
-	resize(420, height());
+	// Pin a minimum width so the dock can never open narrower than what's
+	// needed to display all 5 table columns readably. Above this minimum the
+	// columns auto-stretch to share whatever width the user gives the dock.
+	// resize() alone is unreliable on macOS (Qt restores from saved state)
+	// — minimum size is enforced.
+	this->setMinimumWidth(440);
+	resize(440, height());
 }
 
 
