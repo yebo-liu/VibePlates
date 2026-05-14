@@ -350,6 +350,15 @@ void
 GPlatesQtWidgets::MapCanvas::update_canvas()
 {
 	update();
+	// Also force the QGLWidget viewport to invalidate. Without this, the
+	// scene's update() may not propagate to the GL viewport on certain
+	// projection / FullViewportUpdate combinations — causing the map view
+	// to freeze (e.g. Robinson stays static when scrubbing the time slider
+	// even though the underlying RenderedGeometryCollection is updating).
+	if (d_map_view_ptr && d_map_view_ptr->viewport())
+	{
+		d_map_view_ptr->viewport()->update();
+	}
 }
 
 void

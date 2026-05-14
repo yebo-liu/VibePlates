@@ -283,11 +283,28 @@ void
 GPlatesQtWidgets::GlobeAndMapWidget::change_projection(
 		const GPlatesGui::ViewportProjection &view_projection)
 {
-	// Update the map canvas's projection.
-	d_map_view_ptr->map_canvas().map().set_projection_type(
-		view_projection.get_projection_type());
-	d_map_view_ptr->map_canvas().map().set_central_meridian(
-		view_projection.get_central_meridian());
+	// Update the map canvas's projection. Catch PROJ failures (can happen for
+	// e.g. Mercator/Mollweide if the system's PROJ install can't create the
+	// requested CRS) so the canvas isn't left frozen in an indeterminate state.
+	try
+	{
+		d_map_view_ptr->map_canvas().map().set_projection_type(
+			view_projection.get_projection_type());
+		d_map_view_ptr->map_canvas().map().set_central_meridian(
+			view_projection.get_central_meridian());
+	}
+	catch (const std::exception &exc)
+	{
+		qWarning() << "GlobeAndMapWidget::change_projection: PROJ failed for projection type"
+				<< view_projection.get_projection_type() << ":" << exc.what();
+		return;
+	}
+	catch (...)
+	{
+		qWarning() << "GlobeAndMapWidget::change_projection: unknown failure for projection type"
+				<< view_projection.get_projection_type();
+		return;
+	}
 
 	if (view_projection.get_projection_type() == GPlatesGui::MapProjection::ORTHOGRAPHIC)
 	{
