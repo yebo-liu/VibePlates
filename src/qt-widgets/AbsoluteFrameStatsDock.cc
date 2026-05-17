@@ -39,15 +39,19 @@
 #include "app-logic/LayerTaskType.h"
 #include "app-logic/ReconstructLayerProxy.h"
 #include "app-logic/ReconstructedFeatureGeometry.h"
+#include "app-logic/Reconstruction.h"
 #include "app-logic/ReconstructionGeometryUtils.h"
 #include "app-logic/ResolvedTopologicalBoundary.h"
 #include "app-logic/ResolvedTopologicalLine.h"
 #include "app-logic/ResolvedTopologicalNetwork.h"
+#include "app-logic/RotationUtils.h"
 #include "app-logic/TopologyGeometryResolverLayerProxy.h"
 #include "app-logic/TopologyNetworkResolverLayerProxy.h"
+#include "app-logic/VelocityDeltaTime.h"
 
 #include "gui/Colour.h"
 #include "gui/FeatureFocus.h"
+#include "gui/PlateIdColourPalettes.h"
 
 #include "maths/MathsUtils.h"
 #include "maths/PointOnSphere.h"
@@ -100,6 +104,7 @@ GPlatesQtWidgets::AbsoluteFrameStatsDock::AbsoluteFrameStatsDock(
 	d_plate_table(NULL),
 	d_optgrad_table(NULL),
 	d_arrows_checkbox(NULL),
+	d_poles_checkbox(NULL),
 	d_layer_combo(NULL),
 	d_computing(false)
 {
@@ -141,6 +146,9 @@ GPlatesQtWidgets::AbsoluteFrameStatsDock::AbsoluteFrameStatsDock(
 	QObject::connect(d_arrows_checkbox, SIGNAL(toggled(bool)),
 			this, SLOT(handle_arrows_toggled(bool)));
 
+	QObject::connect(d_poles_checkbox, SIGNAL(toggled(bool)),
+			this, SLOT(handle_poles_toggled(bool)));
+
 	rebuild_layer_combo();
 
 	// Run once now so the panel isn't blank before the first slider tick.
@@ -181,6 +189,12 @@ GPlatesQtWidgets::AbsoluteFrameStatsDock::set_up_ui()
 	d_arrows_checkbox = new QCheckBox(tr("Show optimisation arrows on globe"), container);
 	d_arrows_checkbox->setChecked(false);
 	outer->addWidget(d_arrows_checkbox);
+
+	// Euler-pole markers toggle. Off by default — turning on draws a coloured
+	// dot at each resolved plate's active Euler pole on the globe.
+	d_poles_checkbox = new QCheckBox(tr("Show Euler poles on globe"), container);
+	d_poles_checkbox->setChecked(false);
+	outer->addWidget(d_poles_checkbox);
 
 	// Heatmap legend — rich-text label with coloured filled squares so the
 	// swatches render reliably regardless of Qt build / stylesheet support.
@@ -499,24 +513,38 @@ GPlatesQtWidgets::AbsoluteFrameStatsDock::update_display(
 		d_optgrad_table->setItem(row, 3, n_item);
 	}
 
-	// Hand off to render_arrows() which uses d_cached_gradients. Same code path
-	// is invoked from handle_arrows_toggled so that flicking the checkbox off→on
-	// always restores the arrows even if some other rendering path wiped the
-	// embedded RECONSTRUCTION_LAYER (which can happen when toggling other
-	// geometry visibility).
-	if (d_arrows_checkbox && d_arrows_checkbox->isChecked())
-	{
-		render_arrows();
-	}
+	// Render all on-globe overlays (arrows + Euler poles) so they stay in sync
+	// with the latest resolved topology.
+	render_overlays();
 }
 
 
 void
-GPlatesQtWidgets::AbsoluteFrameStatsDock::render_arrows()
+GPlatesQtWidgets::AbsoluteFrameStatsDock::render_overlays()
 {
 	GPlatesViewOperations::RenderedGeometryCollection::UpdateGuard update_guard;
 
 	d_arrows_layer->clear_rendered_geometries();
+
+	const bool show_arrows = d_arrows_checkbox && d_arrows_checkbox->isChecked();
+	const bool show_poles = d_poles_checkbox && d_poles_checkbox->isChecked();
+
+	if (show_arrows)
+	{
+		add_optimisation_arrows();
+	}
+	if (show_poles)
+	{
+		add_euler_poles();
+	}
+
+	d_arrows_layer->set_active(show_arrows || show_poles);
+}
+
+
+void
+GPlatesQtWidgets::AbsoluteFrameStatsDock::add_optimisation_arrows()
+{
 
 	// Arrow length scaling: linear in rms_violation_cm_per_yr (clearer ranking
 	// than sqrt — small RMS plates get small arrows, big RMS plates get big
@@ -611,31 +639,99 @@ GPlatesQtWidgets::AbsoluteFrameStatsDock::render_arrows()
 
 
 void
-GPlatesQtWidgets::AbsoluteFrameStatsDock::handle_arrows_toggled(
-		bool checked)
+GPlatesQtWidgets::AbsoluteFrameStatsDock::add_euler_poles()
 {
-	// Wrap in an UpdateGuard so the canvas redraws when the guard goes out
-	// of scope.
-	GPlatesViewOperations::RenderedGeometryCollection::UpdateGuard guard;
+	static const GPlatesGui::DefaultPlateIdColourPalette::non_null_ptr_type palette =
+			GPlatesGui::DefaultPlateIdColourPalette::create();
 
-	if (checked)
+	const double reconstruction_time = d_application_state.get_current_reconstruction_time();
+	const GPlatesModel::integer_plate_id_type anchor_plate_id =
+			d_application_state.get_current_anchored_plate_id();
+	const GPlatesAppLogic::Reconstruction &reconstruction =
+			d_application_state.get_current_reconstruction();
+
+	// Velocity finite-difference window matches the other diagnostics in this
+	// dock (1 Myr T_PLUS_DELTA_T_TO_T) so the pole shown reflects the same
+	// stage rotation used elsewhere.
+	const double velocity_delta_time = 1.0;
+	const GPlatesAppLogic::VelocityDeltaTime::Type velocity_delta_time_type =
+			GPlatesAppLogic::VelocityDeltaTime::T_PLUS_DELTA_T_TO_T;
+	const std::pair<double, double> time_range =
+			GPlatesAppLogic::VelocityDeltaTime::get_time_range(
+					velocity_delta_time_type, reconstruction_time, velocity_delta_time);
+
+	std::vector<GPlatesAppLogic::TopologyGeometryResolverLayerProxy::non_null_ptr_type> topo_proxies;
+	reconstruction.get_active_layer_outputs<GPlatesAppLogic::TopologyGeometryResolverLayerProxy>(topo_proxies);
+
+	std::vector<GPlatesAppLogic::ResolvedTopologicalBoundary::non_null_ptr_type> resolved_boundaries;
+	for (const auto &proxy : topo_proxies)
 	{
-		// Always re-render — the embedded RECONSTRUCTION_LAYER's contents can
-		// be wiped by other rendering paths (e.g. toggling reconstructed
-		// velocity-arrow visibility). Re-rendering on every check guarantees
-		// the user can recover by flicking the checkbox off→on.
-		render_arrows();
-		d_arrows_layer->set_active(true);
-	}
-	else
-	{
-		d_arrows_layer->set_active(false);
-		d_arrows_layer->clear_rendered_geometries();
+		proxy->get_resolved_topological_boundaries(resolved_boundaries, reconstruction_time);
 	}
 
-	qDebug() << "AbsoluteFrameStatsDock: handle_arrows_toggled checked=" << checked
-			<< "; geom count =" << d_arrows_layer->get_num_rendered_geometries()
-			<< "; layer active =" << d_arrows_layer->is_active();
+	// A plate id can appear in multiple resolved boundaries (e.g. layer overlap);
+	// render only the first one we see.
+	std::set<GPlatesModel::integer_plate_id_type> seen_pids;
+	int poles_added = 0;
+
+	for (const auto &rtb : resolved_boundaries)
+	{
+		boost::optional<GPlatesModel::integer_plate_id_type> pid = rtb->plate_id();
+		if (!pid)
+		{
+			continue;
+		}
+		if (!seen_pids.insert(pid.get()).second)
+		{
+			continue;
+		}
+
+		const GPlatesAppLogic::ReconstructionTree::non_null_ptr_to_const_type tree_older =
+				rtb->get_reconstruction_tree_creator().get_reconstruction_tree(time_range.first);
+		const GPlatesAppLogic::ReconstructionTree::non_null_ptr_to_const_type tree_younger =
+				rtb->get_reconstruction_tree_creator().get_reconstruction_tree(time_range.second);
+
+		const GPlatesMaths::FiniteRotation stage_pole =
+				GPlatesAppLogic::RotationUtils::get_stage_pole(
+						*tree_older, *tree_younger, pid.get(), anchor_plate_id);
+
+		if (GPlatesMaths::represents_identity_rotation(stage_pole.unit_quat()))
+		{
+			continue;  // No motion - no Euler pole defined.
+		}
+
+		const GPlatesMaths::UnitQuaternion3D::RotationParams params =
+				stage_pole.unit_quat().get_rotation_params(boost::none);
+		const GPlatesMaths::PointOnSphere pole_point(params.axis);
+
+		boost::optional<GPlatesGui::Colour> palette_colour = palette->get_colour(pid.get());
+		const GPlatesGui::Colour use_colour =
+				palette_colour ? palette_colour.get() : GPlatesGui::Colour::get_white();
+
+		const GPlatesViewOperations::RenderedGeometry rg =
+				GPlatesViewOperations::RenderedGeometryFactory::create_rendered_point_on_sphere(
+						pole_point, use_colour, /*point_size_hint*/ 10.0f);
+		d_arrows_layer->add_rendered_geometry(rg);
+		++poles_added;
+	}
+
+	qDebug() << "AbsoluteFrameStatsDock: euler poles added =" << poles_added;
+}
+
+
+void
+GPlatesQtWidgets::AbsoluteFrameStatsDock::handle_arrows_toggled(
+		bool /*checked*/)
+{
+	render_overlays();
+}
+
+
+void
+GPlatesQtWidgets::AbsoluteFrameStatsDock::handle_poles_toggled(
+		bool /*checked*/)
+{
+	render_overlays();
 }
 
 

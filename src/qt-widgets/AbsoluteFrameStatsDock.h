@@ -102,6 +102,11 @@ namespace GPlatesQtWidgets
 		handle_arrows_toggled(
 				bool checked);
 
+		// User toggled the Euler-poles checkbox.
+		void
+		handle_poles_toggled(
+				bool checked);
+
 	private:
 
 		void
@@ -114,11 +119,21 @@ namespace GPlatesQtWidgets
 		update_display(
 				const GPlatesAppLogic::AbsoluteFrameStatsResult &stats);
 
-		// Repopulate the optimisation-arrow layer from the cached gradient
-		// result. Safe to call any time; if the layer's contents were wiped
-		// by some other rendering code path, this restores them.
+		// Repopulate the on-globe overlay layer with both optimisation arrows
+		// (if enabled) and Euler poles (if enabled). Wipes the layer first.
+		// Safe to call any time.
 		void
-		render_arrows();
+		render_overlays();
+
+		// Add per-plate optimisation arrows to the overlay layer. Called by
+		// render_overlays when the arrows checkbox is on.
+		void
+		add_optimisation_arrows();
+
+		// Add Euler-pole markers for every resolved plate to the overlay layer.
+		// Called by render_overlays when the poles checkbox is on.
+		void
+		add_euler_poles();
 
 
 		GPlatesAppLogic::ApplicationState &d_application_state;
@@ -140,6 +155,9 @@ namespace GPlatesQtWidgets
 
 		// Toggles the optimisation-gradient arrows on the globe.
 		QCheckBox *d_arrows_checkbox;
+
+		// Toggles the Euler-pole markers on the globe.
+		QCheckBox *d_poles_checkbox;
 
 		// Rendered-geometry layer holding the optimisation arrows. This is the
 		// embedded default layer of RECONSTRUCTION_LAYER (chosen because the
