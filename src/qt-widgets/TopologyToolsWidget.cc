@@ -244,6 +244,26 @@ GPlatesQtWidgets::TopologyToolsWidget::setup_widgets()
 	// in GPlates such as in the canvas toolbar (otherwise get ambiguous shortcut error).
 	// So the "I" key shortcut is already used by a canvas tool - we could choose a different key though.
 	// For now we'll just leave it out.
+
+	// Shortcuts for the "Apply..." button:
+	//   - "W" — single keystroke, sits next to A and R on the keyboard so it
+	//     flows with the Add/Remove rhythm during topology editing. W and J
+	//     are the only single letters unused elsewhere.
+	//   - Ctrl+Return — universal "submit form" convention (becomes Cmd+Return
+	//     on macOS because Qt::CTRL maps to the Command key there).
+	QAction *apply_shortcut_action = new QAction(this);
+	{
+		QList<QKeySequence> apply_shortcuts;
+		apply_shortcuts << QKeySequence(Qt::Key_W);
+		apply_shortcuts << QKeySequence(Qt::CTRL + Qt::Key_Return);
+		apply_shortcuts << QKeySequence(Qt::CTRL + Qt::Key_Enter);
+		apply_shortcut_action->setShortcuts(apply_shortcuts);
+	}
+	apply_shortcut_action->setShortcutContext(Qt::ApplicationShortcut);
+	tabwidget_main->addAction(apply_shortcut_action);
+	QObject::connect(
+			apply_shortcut_action, SIGNAL(triggered()),
+			this, SLOT(handle_apply_shortcut_triggered()));
 }
 
 void
@@ -687,6 +707,17 @@ void
 GPlatesQtWidgets::TopologyToolsWidget::handle_remove_shortcut_triggered()
 {
 	handle_remove();
+}
+
+void
+GPlatesQtWidgets::TopologyToolsWidget::handle_apply_shortcut_triggered()
+{
+	// Only act if the apply button is currently enabled & visible (i.e. we're
+	// editing an existing feature, not creating a fresh one).
+	if (button_apply && button_apply->isEnabled() && button_apply->isVisible())
+	{
+		handle_apply();
+	}
 }
 
 void

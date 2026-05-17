@@ -898,10 +898,10 @@
     <string>Adjust Pole Estimate</string>
    </property>
    <property name="toolTip">
-    <string>Adjust Pole Estimate R</string>
+    <string>Adjust Pole Estimate K</string>
    </property>
    <property name="shortcut">
-    <string>R</string>
+    <string>K</string>
    </property>
   </action>
   <action name="action_Select_Hellinger_Geometries">

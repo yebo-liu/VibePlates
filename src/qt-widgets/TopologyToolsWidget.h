@@ -163,6 +163,9 @@ namespace GPlatesQtWidgets
 		handle_apply();
 
 		void
+		handle_apply_shortcut_triggered();
+
+		void
 		handle_add_to_boundary();
 
 		void
