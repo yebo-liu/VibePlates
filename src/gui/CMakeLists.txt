@@ -169,6 +169,8 @@ set(srcs
     HTMLColourNames.h
     ImportMenu.cc
     ImportMenu.h
+    InstanceRegistry.cc
+    InstanceRegistry.h
     LayerPainter.cc
     LayerPainter.h
     LogFilterModel.cc

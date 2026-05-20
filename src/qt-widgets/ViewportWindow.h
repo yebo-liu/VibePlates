@@ -36,6 +36,7 @@
 #include <boost/weak_ptr.hpp>
 #include <QtCore/QTimer>
 #include <QCloseEvent>
+#include <QFileSystemWatcher>
 #include <QMainWindow>
 #include <QPointer>
 #include <QString>
@@ -346,7 +347,29 @@ namespace GPlatesQtWidgets
 		set_window_title(
 				boost::optional<QString> project_filename = boost::none);
 
+		/**
+		 * Register Alt+1..Alt+9 shortcuts that activate the matching running
+		 * GPlates process (sorted by start time, 1-based).
+		 */
+		void
+		install_instance_switch_shortcuts();
+
+		/**
+		 * Activates the N-th running GPlates instance (1-based) if it
+		 * exists; no-op otherwise.
+		 */
+		void
+		handle_alt_n_pressed(
+				int n);
+
 	private Q_SLOTS:
+
+		/**
+		 * Re-reads the instance registry directory and refreshes this
+		 * window's title with the current rank prefix "[N] ".
+		 */
+		void
+		refresh_instance_rank();
 
 		void
 		set_visual_layers_dialog_visibility(
@@ -604,6 +627,20 @@ namespace GPlatesQtWidgets
 		// To prevent infinite loops.
 		bool d_inside_update_undo_action_tooltip;
 		bool d_inside_update_redo_action_tooltip;
+
+		/**
+		 * Watches the per-user GPlates "instances" directory so the title-bar
+		 * rank prefix is re-evaluated whenever a sibling GPlates process
+		 * appears or disappears.
+		 */
+		QPointer<QFileSystemWatcher> d_instance_registry_watcher;
+
+		/**
+		 * Caches the last project filename (if any) supplied to
+		 * set_window_title() so the title can be re-built from
+		 * refresh_instance_rank() without losing the project context.
+		 */
+		boost::optional<QString> d_last_project_filename;
 	};
 }
 

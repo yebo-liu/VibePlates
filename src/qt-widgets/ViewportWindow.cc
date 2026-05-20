@@ -37,6 +37,7 @@
 #include <boost/foreach.hpp>
 #include <boost/bind/bind.hpp>
 
+#include <QAction>
 #include <QActionGroup>
 #include <QColor>
 #include <QCoreApplication>
@@ -45,8 +46,10 @@
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QHeaderView>
 #include <QInputDialog>
+#include <QKeySequence>
 #include <QLocale>
 #include <QMessageBox>
 #include <QMimeData>
@@ -117,6 +120,7 @@
 #include "gui/FullScreenMode.h"
 #include "gui/GuiDebug.h"
 #include "gui/ImportMenu.h"
+#include "gui/InstanceRegistry.h"
 #include "gui/PythonManager.h"
 #include "gui/RenderSettings.h"
 #include "gui/SessionMenu.h"
@@ -448,7 +452,32 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 			this,
 			SLOT(handle_changed_project_filename(boost::optional<QString>)));
 
+	// Register this process in the per-user instance registry so siblings
+	// can discover us, then watch the directory so the title-bar rank
+	// prefix tracks newly-launched / exiting siblings.
+	GPlatesGui::InstanceRegistry::write_self_entry();
+	{
+		const QString registry_dir = GPlatesGui::InstanceRegistry::registry_directory();
+		if (!registry_dir.isEmpty())
+		{
+			d_instance_registry_watcher = new QFileSystemWatcher(this);
+			d_instance_registry_watcher->addPath(registry_dir);
+			QObject::connect(
+					d_instance_registry_watcher,
+					&QFileSystemWatcher::directoryChanged,
+					this,
+					&ViewportWindow::refresh_instance_rank);
+		}
+	}
+	// Remove the registry entry on clean shutdown.
+	QObject::connect(
+			QCoreApplication::instance(),
+			&QCoreApplication::aboutToQuit,
+			[]() { GPlatesGui::InstanceRegistry::remove_self_entry(); });
+
 	set_window_title();
+
+	install_instance_switch_shortcuts();
 
     // Create the visual layers dialog (but don't show it yet).
     // This is so it can listen for signals before it first pops up
@@ -484,6 +513,11 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 
 GPlatesQtWidgets::ViewportWindow::~ViewportWindow()
 {
+	// Safety net: aboutToQuit usually fires first, but if the main window
+	// is destroyed via some other path (e.g. an unrelated exception or
+	// secondary instance teardown) make sure we don't leave a stale entry
+	// behind.
+	GPlatesGui::InstanceRegistry::remove_self_entry();
 	// boost::scoped_ptr destructors need complete type.
 }
 
@@ -1662,6 +1696,10 @@ void
 GPlatesQtWidgets::ViewportWindow::handle_changed_project_filename(
 		boost::optional<QString> project_filename)
 {
+	// Keep the per-process instance registry entry up to date so sibling
+	// GPlates processes can see which project this one currently has open.
+	GPlatesGui::InstanceRegistry::write_self_entry(project_filename);
+
 	// Add the project filename (if any) in the window title.
 	if (project_filename)
 	{
@@ -1732,6 +1770,10 @@ void
 GPlatesQtWidgets::ViewportWindow::set_window_title(
 		boost::optional<QString> project_filename)
 {
+	// Remember the current project filename so refresh_instance_rank() can
+	// rebuild the title without losing it.
+	d_last_project_filename = project_filename;
+
 	QString window_title("GPlates");
 
 	// Append the GPlates version if not an official public release (including pre-release suffix, eg, 2.3.0-dev1).
@@ -1748,7 +1790,75 @@ GPlatesQtWidgets::ViewportWindow::set_window_title(
 		window_title.append(project_filename.get());
 	}
 
+	// Prepend "[N] " where N is this process's 1-based rank in the sorted
+	// list of running GPlates instances. Skipped if the registry has not
+	// yet been written (e.g. extremely early during construction).
+	const boost::optional<int> rank = GPlatesGui::InstanceRegistry::current_process_rank();
+	if (rank)
+	{
+		window_title.prepend(QString("[%1] ").arg(rank.get()));
+	}
+
 	setWindowTitle(window_title);
+}
+
+
+void
+GPlatesQtWidgets::ViewportWindow::refresh_instance_rank()
+{
+	// Rebuild the title using the cached project filename. The rank is
+	// re-fetched inside set_window_title().
+	set_window_title(d_last_project_filename);
+}
+
+
+void
+GPlatesQtWidgets::ViewportWindow::install_instance_switch_shortcuts()
+{
+	for (int n = 1; n <= 9; ++n)
+	{
+		QAction *action = new QAction(this);
+		// On macOS Qt::ALT maps to the Option key, which is what we want.
+		action->setShortcut(QKeySequence(Qt::ALT + (Qt::Key_0 + n)));
+		action->setShortcutContext(Qt::ApplicationShortcut);
+		QObject::connect(
+				action,
+				&QAction::triggered,
+				this,
+				[this, n]() { handle_alt_n_pressed(n); });
+		addAction(action);
+	}
+}
+
+
+void
+GPlatesQtWidgets::ViewportWindow::handle_alt_n_pressed(
+		int n)
+{
+	if (n < 1)
+	{
+		return;
+	}
+	const std::vector<GPlatesGui::InstanceRegistry::InstanceInfo> instances =
+			GPlatesGui::InstanceRegistry::list_running_instances();
+	if (static_cast<std::size_t>(n) > instances.size())
+	{
+		// No such instance — no-op.
+		return;
+	}
+	const qint64 target_pid = instances[static_cast<std::size_t>(n - 1)].pid;
+	if (target_pid == QCoreApplication::applicationPid())
+	{
+		// Self-activation: just raise our own window.
+		if (isMinimized())
+		{
+			showNormal();
+		}
+		raise();
+		activateWindow();
+		return;
+	}
+	GPlatesGui::InstanceRegistry::activate_process_by_pid(target_pid);
 }
 
 
