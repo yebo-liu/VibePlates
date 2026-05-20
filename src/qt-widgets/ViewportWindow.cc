@@ -52,6 +52,7 @@
 #include <QMimeData>
 #include <QProcess>
 #include <QProgressBar>
+#include <QShortcut>
 #include <QString>
 #include <QStringList>
 #include <QtGlobal>
@@ -453,6 +454,31 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
     // This is so it can listen for signals before it first pops up
     // (which is when the first layer is added).
 	dialogs().visual_layers_dialog();
+
+	// On macOS, Cmd+` cycles between windows of the frontmost application. Because the
+	// "Layers" dialog is a separate top-level window (even though it is parented to the
+	// viewport window), it would otherwise show up in that cycle. Intercept Cmd+`
+	// application-wide and route it to the main viewport window so that subsidiary
+	// dialogs like the Layers panel are skipped.
+	QShortcut *cycle_to_main_window_shortcut = new QShortcut(
+			QKeySequence(Qt::CTRL + Qt::Key_QuoteLeft),
+			this);
+	cycle_to_main_window_shortcut->setContext(Qt::ApplicationShortcut);
+	QObject::connect(
+			cycle_to_main_window_shortcut,
+			&QShortcut::activated,
+			this,
+			[this]()
+			{
+				// Bring the main viewport window to the front and give it focus,
+				// regardless of which subsidiary window is currently active.
+				if (isMinimized())
+				{
+					showNormal();
+				}
+				raise();
+				activateWindow();
+			});
 }
 
 
