@@ -171,6 +171,7 @@ set(srcs
     ImportMenu.h
     InstanceRegistry.cc
     InstanceRegistry.h
+    MacOSWindowUtils.h
     LayerPainter.cc
     LayerPainter.h
     LogFilterModel.cc

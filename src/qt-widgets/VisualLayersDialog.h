@@ -59,6 +59,16 @@ namespace GPlatesQtWidgets
 				GPlatesPresentation::ViewState &view_state,
 				ViewportWindow *viewport_window,
 				QWidget *parent_ = NULL);
+
+	protected:
+
+		void
+		showEvent(
+				QShowEvent *event) override;
+
+	private:
+
+		bool d_ignore_cycle_applied = false;
 	};
 }
 

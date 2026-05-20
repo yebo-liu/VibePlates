@@ -27,6 +27,10 @@
 
 #include "InstanceRegistry.h"
 
+#if defined(Q_OS_MACOS)
+#include "MacOSWindowUtils.h"
+#endif
+
 #include <algorithm>
 
 #include <QCoreApplication>
@@ -285,12 +289,10 @@ GPlatesGui::InstanceRegistry::activate_process_by_pid(
 		qint64 pid)
 {
 #if defined(Q_OS_MACOS)
-	const QString script = QStringLiteral(
-			"tell application \"System Events\" to "
-			"set frontmost of (first process whose unix id is %1) to true").arg(pid);
-	QStringList args;
-	args << QStringLiteral("-e") << script;
-	return QProcess::startDetached(QStringLiteral("osascript"), args);
+	// Use the native Cocoa NSRunningApplication API (via a small Objective-C++
+	// helper) instead of shelling out to osascript. ~10 ms vs ~500 ms — the
+	// difference is very noticeable for an interactive shortcut.
+	return GPlatesGui::MacOSWindowUtils::activate_process_by_pid(pid);
 #else
 	Q_UNUSED(pid);
 	return false;

@@ -773,6 +773,14 @@ endif()
 if (APPLE)
 	# 'bind_at_load' causes undefined symbols to be referenced at load/launch.
 	target_link_options(${SOURCE_TARGET} PRIVATE LINKER:-bind_at_load)
+
+	# Add Objective-C++ helper for macOS-only NSWindow / NSRunningApplication tweaks
+	# (Cmd+` cycling exclusion of the Layers dialog; fast cross-process activation
+	# for Option+N instance switching).
+	target_sources(gplates-lib PRIVATE
+			${CMAKE_CURRENT_SOURCE_DIR}/gui/MacOSWindowUtils.mm)
+	# Link AppKit (needed for NSWindow / NSRunningApplication symbols used by the .mm).
+	target_link_libraries(gplates-lib PRIVATE "-framework AppKit")
 endif(APPLE)
 
 

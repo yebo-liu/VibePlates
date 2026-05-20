@@ -477,6 +477,13 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 
 	set_window_title();
 
+	// Refresh the title whenever feature collections are loaded or unloaded so
+	// the "N files in ..." suffix stays in sync.
+	QObject::connect(
+			&d_application_state.get_feature_collection_file_state(),
+			&GPlatesAppLogic::FeatureCollectionFileState::file_state_changed,
+			[this]() { set_window_title(d_last_project_filename); });
+
 	install_instance_switch_shortcuts();
 
     // Create the visual layers dialog (but don't show it yet).
@@ -1766,6 +1773,67 @@ GPlatesQtWidgets::ViewportWindow::handle_colour_scheme_delegator_changed()
 }
 
 
+namespace
+{
+	/**
+	 * Builds "N files in 'common_base_dir'" or "N files" given a list of
+	 * absolute file paths. Mirrors the recent-sessions menu format (see
+	 * Session::get_description in src/presentation/Session.cc).
+	 */
+	QString
+	build_loaded_files_description(
+			const QStringList &absolute_file_paths)
+	{
+		if (absolute_file_paths.isEmpty())
+		{
+			return QString();
+		}
+
+		// Find the common base directory's last path component (e.g. for
+		// /Users/me/Cao2024/foo.gpml + /Users/me/Cao2024/bar.rot, returns "Cao2024").
+		auto common_two = [](const QString &a, const QString &b) -> QString {
+			QStringList alist = a.split('/',
+#if QT_VERSION >= QT_VERSION_CHECK(5,15,0)
+					Qt::SkipEmptyParts
+#else
+					QString::SkipEmptyParts
+#endif
+			);
+			QStringList blist = b.split('/',
+#if QT_VERSION >= QT_VERSION_CHECK(5,15,0)
+					Qt::SkipEmptyParts
+#else
+					QString::SkipEmptyParts
+#endif
+			);
+			QStringList rlist;
+			for (int i = 0; i < alist.size() && i < blist.size(); ++i)
+			{
+				if (alist.at(i) != blist.at(i)) break;
+				rlist << alist.at(i);
+			}
+			return rlist.join("/");
+		};
+
+		QString common = QFileInfo(absolute_file_paths.first()).path();
+		for (const QString &p : absolute_file_paths)
+		{
+			common = common_two(common, QFileInfo(p).path());
+		}
+		const QString location = QFileInfo(common).fileName();
+
+		const int n = absolute_file_paths.size();
+		const QString files_str = (n == 1) ? QObject::tr("file") : QObject::tr("files");
+
+		if (location.isEmpty())
+		{
+			return QObject::tr("%1 %2").arg(n).arg(files_str);
+		}
+		return QObject::tr("%1 %2 in \"%3\"").arg(n).arg(files_str).arg(location);
+	}
+}
+
+
 void
 GPlatesQtWidgets::ViewportWindow::set_window_title(
 		boost::optional<QString> project_filename)
@@ -1788,6 +1856,28 @@ GPlatesQtWidgets::ViewportWindow::set_window_title(
 	{
 		window_title.append(" - ");
 		window_title.append(project_filename.get());
+	}
+	else
+	{
+		// No project file open — describe the loaded feature collections,
+		// e.g. ` - 5 files in "Cao2024"`. Mirrors the recent-sessions menu
+		// format so the user can tell at a glance what's loaded.
+		QStringList paths;
+		const auto loaded = d_application_state.get_feature_collection_file_state().get_loaded_files();
+		for (const auto &fr : loaded)
+		{
+			const QString abs = fr.get_file().get_file_info().get_qfileinfo().absoluteFilePath();
+			if (!abs.isEmpty())
+			{
+				paths << abs;
+			}
+		}
+		const QString desc = build_loaded_files_description(paths);
+		if (!desc.isEmpty())
+		{
+			window_title.append(" - ");
+			window_title.append(desc);
+		}
 	}
 
 	// Prepend "[N] " where N is this process's 1-based rank in the sorted

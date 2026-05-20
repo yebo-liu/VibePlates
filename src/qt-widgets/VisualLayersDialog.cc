@@ -23,7 +23,11 @@
  * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
  
+#include <QShowEvent>
+
 #include "VisualLayersDialog.h"
+
+#include "gui/MacOSWindowUtils.h"
 
 #include "QtWidgetUtils.h"
 #include "VisualLayersWidget.h"
@@ -47,5 +51,24 @@ GPlatesQtWidgets::VisualLayersDialog::VisualLayersDialog(
 			viewport_window,
 			this);
 	QtWidgetUtils::add_widget_to_placeholder(widget, this);
+}
+
+
+void
+GPlatesQtWidgets::VisualLayersDialog::showEvent(
+		QShowEvent *event)
+{
+	GPlatesDialog::showEvent(event);
+
+	// First time the dialog is shown, the underlying NSWindow has just been
+	// created — apply NSWindowCollectionBehaviorIgnoresCycle so macOS Cmd+`
+	// skips this window when cycling through the frontmost app's windows.
+	// Idempotent in principle, but skip after the first call to avoid
+	// touching the NSWindow flags on every show/hide.
+	if (!d_ignore_cycle_applied)
+	{
+		GPlatesGui::MacOSWindowUtils::exclude_from_window_cycle(this);
+		d_ignore_cycle_applied = true;
+	}
 }
 
