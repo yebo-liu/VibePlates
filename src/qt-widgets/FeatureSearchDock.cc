@@ -25,6 +25,7 @@
 #include <QFont>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMouseEvent>
 #include <QSizePolicy>
 #include <QString>
 #include <QStringList>
@@ -32,6 +33,34 @@
 #include <QWidget>
 
 #include "FeatureSearchDock.h"
+
+
+namespace
+{
+	/**
+	 * QListWidget subclass that forces keyboard focus on mouse press BEFORE
+	 * the base class processes selection. The default behaviour on macOS for
+	 * a docked QListWidget that doesn't yet have focus is: first click moves
+	 * focus to the widget without selecting an item, second click selects.
+	 * Forcing focus up front collapses that into a single click.
+	 */
+	class ClickFocusListWidget :
+			public QListWidget
+	{
+	public:
+		using QListWidget::QListWidget;
+
+	protected:
+		void mousePressEvent(QMouseEvent *event) override
+		{
+			if (!hasFocus())
+			{
+				setFocus(Qt::MouseFocusReason);
+			}
+			QListWidget::mousePressEvent(event);
+		}
+	};
+}
 
 #include "app-logic/ApplicationState.h"
 #include "app-logic/FeatureCollectionFileState.h"
@@ -305,7 +334,16 @@ GPlatesQtWidgets::FeatureSearchDock::FeatureSearchDock(
 	QObject::connect(d_search_edit, SIGNAL(textChanged(const QString &)),
 			this, SLOT(handle_text_changed(const QString &)));
 
-	QObject::connect(d_results_list, SIGNAL(itemClicked(QListWidgetItem *)),
+	// Toggling the "active only" filter re-runs the current search.
+	QObject::connect(d_active_only_checkbox, SIGNAL(toggled(bool)),
+			this, SLOT(perform_search()));
+
+	// Use itemPressed (fires on mouse press, before any focus changes) so the
+	// handler runs immediately even if focusing the target feature later in
+	// the slot would otherwise interrupt the selection model. itemClicked
+	// fires only after press+release AND selection model updates, which
+	// makes the first click feel unresponsive on some platforms.
+	QObject::connect(d_results_list, SIGNAL(itemPressed(QListWidgetItem *)),
 			this, SLOT(handle_result_clicked(QListWidgetItem *)));
 
 	rebuild_layer_combo();
@@ -345,8 +383,15 @@ GPlatesQtWidgets::FeatureSearchDock::set_up_ui()
 	d_search_edit->setClearButtonEnabled(true);
 	outer->addWidget(d_search_edit);
 
-	// Results list.
-	d_results_list = new QListWidget(container);
+	// "Only features active at current age" filter checkbox.
+	d_active_only_checkbox = new QCheckBox(
+			tr("Only features active at the current reconstruction age"), container);
+	d_active_only_checkbox->setChecked(false);
+	outer->addWidget(d_active_only_checkbox);
+
+	// Results list — use ClickFocusListWidget so the first click on a row
+	// both focuses the widget and selects, rather than needing two clicks.
+	d_results_list = new ClickFocusListWidget(container);
 	d_results_list->setUniformItemSizes(true);
 	d_results_list->setSelectionMode(QAbstractItemView::SingleSelection);
 	d_results_list->setMinimumHeight(160);
@@ -364,12 +409,18 @@ GPlatesQtWidgets::FeatureSearchDock::set_up_ui()
 	outer->addWidget(d_status_label);
 
 	container->setMinimumWidth(0);
+	d_results_list->setMinimumWidth(0);
+	this->setMinimumWidth(0);
+	// Ignored horizontal sizeHint so the dock-area splitter can resize us
+	// freely when docked into the main window (Expanding was claiming all
+	// available width and pinning the splitter). Mirrors the working pattern
+	// in AbsoluteFrameStatsDock.
 	container->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 
 	setWidget(container);
 
-	// Open wide enough for the canonical result row to fit without truncation.
-	this->setMinimumWidth(360);
+	// Re-pin a sensible minimum width and an initial size after setWidget.
+	this->setMinimumWidth(280);
 	resize(420, height());
 }
 
@@ -562,6 +613,25 @@ GPlatesQtWidgets::FeatureSearchDock::perform_search()
 				continue;
 			}
 
+			// "Only features active at current age" filter — skip features
+			// whose valid time interval doesn't contain the current
+			// reconstruction time. Features with no parseable valid time
+			// (e.g. distant-past/distant-future) are kept; we err on the
+			// side of showing them.
+			if (d_active_only_checkbox && d_active_only_checkbox->isChecked() &&
+				fields.begin_time && fields.end_time)
+			{
+				const double cur = d_application_state.get_current_reconstruction_time();
+				const double b = fields.begin_time.get().dval();
+				const double e = fields.end_time.get().dval();
+				const double lo = std::min(b, e);
+				const double hi = std::max(b, e);
+				if (cur < lo || cur > hi)
+				{
+					continue;
+				}
+			}
+
 			// Format the row:
 			// [<feature_type>]  <name>  •  plate <pid>  •  valid <begin>→<end> Ma  •  <source>
 			const QString name_part = fields.name.isEmpty() ? tr("(unnamed)") : fields.name;
@@ -642,34 +712,48 @@ GPlatesQtWidgets::FeatureSearchDock::handle_result_clicked(
 		return;
 	}
 
+	// Force the clicked row to be the current selection AND ensure the list
+	// widget has keyboard focus so the highlight renders in the active
+	// (vivid) colour rather than the inactive (gray) colour. Use the
+	// selection model directly because setCurrentItem on its own sometimes
+	// gets visually overridden by subsequent set_focus side effects.
+	d_results_list->setFocus(Qt::MouseFocusReason);
+	const QModelIndex idx = d_results_list->model()->index(row, 0);
+	d_results_list->selectionModel()->setCurrentIndex(idx,
+			QItemSelectionModel::ClearAndSelect);
+
 	GPlatesGui::FeatureFocus &feature_focus = d_view_state.get_feature_focus();
 	feature_focus.set_focus(feature_ref);
 
 	// If the current reconstruction time falls outside the feature's valid-time
-	// interval, jump to the midpoint. The convention used by get_start_end_time
-	// is: begin > end (begin is older, end is younger, both in Ma) for a finite
-	// feature; positive_infinity = "distant past", negative_infinity = "distant
-	// future". If either endpoint is non-finite we can't compute a midpoint
-	// safely, so we leave the time alone.
+	// interval, jump to the begin (older / start) edge so the user sees the
+	// feature at its earliest valid moment. If begin is "distant past"
+	// (positive_infinity), fall back to the end (younger) edge if that's
+	// finite, otherwise leave the time alone.
 	boost::tuple<GPlatesMaths::Real, GPlatesMaths::Real> times =
 			GPlatesUtils::get_start_end_time(feature_ref.handle_ptr());
 	const GPlatesMaths::Real begin = boost::get<0>(times);  // older
 	const GPlatesMaths::Real end = boost::get<1>(times);    // younger
 
-	if (!begin.is_finite() || !end.is_finite())
-	{
-		return;
-	}
-
 	const double current_time = d_application_state.get_current_reconstruction_time();
-	const double older = begin.dval();
-	const double younger = end.dval();
-	// Make sure we treat [younger, older] regardless of authoring direction.
-	const double lo = std::min(older, younger);
-	const double hi = std::max(older, younger);
-	if (current_time < lo || current_time > hi)
+	double target_time;
+	if (begin.is_finite() && end.is_finite())
 	{
-		const double midpoint = 0.5 * (lo + hi);
-		d_application_state.set_reconstruction_time(midpoint);
+		const double lo = std::min(begin.dval(), end.dval());
+		const double hi = std::max(begin.dval(), end.dval());
+		if (current_time >= lo && current_time <= hi)
+		{
+			return;  // already inside the interval — leave time alone.
+		}
+		target_time = std::max(begin.dval(), end.dval());  // older edge
 	}
+	else if (end.is_finite())
+	{
+		target_time = end.dval();
+	}
+	else
+	{
+		return;  // no finite time to jump to
+	}
+	d_application_state.set_reconstruction_time(target_time);
 }

@@ -22,6 +22,7 @@
 
 #include <vector>
 #include <boost/weak_ptr.hpp>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QLabel>
 #include <QLineEdit>
@@ -125,6 +126,7 @@ namespace GPlatesQtWidgets
 
 		QComboBox *d_layer_combo;
 		QLineEdit *d_search_edit;
+		QCheckBox *d_active_only_checkbox;
 		QListWidget *d_results_list;
 		QLabel *d_status_label;
 
