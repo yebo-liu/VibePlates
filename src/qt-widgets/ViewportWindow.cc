@@ -491,29 +491,53 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
     // (which is when the first layer is added).
 	dialogs().visual_layers_dialog();
 
-	// On macOS, Cmd+` cycles between windows of the frontmost application. Because the
-	// "Layers" dialog is a separate top-level window (even though it is parented to the
-	// viewport window), it would otherwise show up in that cycle. Intercept Cmd+`
-	// application-wide and route it to the main viewport window so that subsidiary
-	// dialogs like the Layers panel are skipped.
-	QShortcut *cycle_to_main_window_shortcut = new QShortcut(
+	// Cmd+` cycles through GPlates *instances* (separate OS processes). On press,
+	// we look up our own rank in the InstanceRegistry and activate the next one,
+	// wrapping around. With only one instance running this is a no-op (other
+	// than ensuring our own main window is focused). The NSWindowCollectionBehavior
+	// IgnoresCycle on the Layers dialog keeps macOS's native ⌘` from cycling to it.
+	QShortcut *cycle_to_next_instance_shortcut = new QShortcut(
 			QKeySequence(Qt::CTRL + Qt::Key_QuoteLeft),
 			this);
-	cycle_to_main_window_shortcut->setContext(Qt::ApplicationShortcut);
+	cycle_to_next_instance_shortcut->setContext(Qt::ApplicationShortcut);
 	QObject::connect(
-			cycle_to_main_window_shortcut,
+			cycle_to_next_instance_shortcut,
 			&QShortcut::activated,
 			this,
 			[this]()
 			{
-				// Bring the main viewport window to the front and give it focus,
-				// regardless of which subsidiary window is currently active.
-				if (isMinimized())
+				const std::vector<GPlatesGui::InstanceRegistry::InstanceInfo> instances =
+						GPlatesGui::InstanceRegistry::list_running_instances();
+				if (instances.size() <= 1)
 				{
-					showNormal();
+					// Only us — just make sure we're focused.
+					if (isMinimized()) showNormal();
+					raise();
+					activateWindow();
+					return;
 				}
-				raise();
-				activateWindow();
+				const qint64 self_pid = QCoreApplication::applicationPid();
+				std::size_t self_idx = 0;
+				for (std::size_t i = 0; i < instances.size(); ++i)
+				{
+					if (instances[i].pid == self_pid)
+					{
+						self_idx = i;
+						break;
+					}
+				}
+				const std::size_t next_idx = (self_idx + 1) % instances.size();
+				const qint64 next_pid = instances[next_idx].pid;
+				if (next_pid == self_pid)
+				{
+					if (isMinimized()) showNormal();
+					raise();
+					activateWindow();
+				}
+				else
+				{
+					GPlatesGui::InstanceRegistry::activate_process_by_pid(next_pid);
+				}
 			});
 }
 
