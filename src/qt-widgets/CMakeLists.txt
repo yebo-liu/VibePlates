@@ -265,6 +265,8 @@ set(srcs
     FeaturePropertiesDialog.cc
     FeaturePropertiesDialog.h
     FeaturePropertiesDialogUi.ui
+    FeatureSearchDock.cc
+    FeatureSearchDock.h
     FeatureSummaryWidget.cc
     FeatureSummaryWidget.h
     FeatureSummaryWidgetUi.ui

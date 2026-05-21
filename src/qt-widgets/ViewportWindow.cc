@@ -82,6 +82,7 @@
 #include "ReconstructionViewWidget.h"
 #include "SaveFileDialog.h"
 #include "AbsoluteFrameStatsDock.h"
+#include "FeatureSearchDock.h"
 #include "SearchResultsDockWidget.h"
 #include "TaskPanel.h"
 #include "VisualLayersDialog.h"
@@ -243,6 +244,7 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 	d_search_results_dock_ptr(NULL),
 	d_canvas_tools_dock_ptr(NULL),
 	d_absolute_frame_stats_dock_ptr(NULL),
+	d_feature_search_dock_ptr(NULL),
 	d_reconstruction_view_widget_ptr(
 			new ReconstructionViewWidget(
 				*this,
@@ -297,6 +299,16 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 			*this);
 	d_absolute_frame_stats_dock_ptr->dock_at_right();
 	d_absolute_frame_stats_dock_ptr->hide();
+
+	// Create the feature-search dock (free-text find across loaded feature
+	// collections). Hidden by default; shown via Window menu or Cmd+F.
+	d_feature_search_dock_ptr = new FeatureSearchDock(
+			*d_dock_state_ptr,
+			get_application_state(),
+			get_view_state(),
+			*this);
+	d_feature_search_dock_ptr->dock_at_right();
+	d_feature_search_dock_ptr->hide();
 
 	// Specify which dock widget area should occupy the bottom left corner of the main window.
 	//
@@ -538,6 +550,32 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 				{
 					GPlatesGui::InstanceRegistry::activate_process_by_pid(next_pid);
 				}
+			});
+
+	// Cmd+F (Ctrl+F on Linux/Win) — open the feature-search dock if it's
+	// hidden, then move focus to its search QLineEdit. Application-scoped so
+	// the shortcut works even when focus is in the globe canvas or a side
+	// dock.
+	QShortcut *feature_search_shortcut = new QShortcut(
+			QKeySequence(Qt::CTRL + Qt::Key_F),
+			this);
+	feature_search_shortcut->setContext(Qt::ApplicationShortcut);
+	QObject::connect(
+			feature_search_shortcut,
+			&QShortcut::activated,
+			this,
+			[this]()
+			{
+				if (!d_feature_search_dock_ptr)
+				{
+					return;
+				}
+				if (!d_feature_search_dock_ptr->isVisible())
+				{
+					d_feature_search_dock_ptr->show();
+				}
+				d_feature_search_dock_ptr->raise();
+				d_feature_search_dock_ptr->focus_search_field();
 			});
 }
 
@@ -1035,6 +1073,13 @@ GPlatesQtWidgets::ViewportWindow::connect_window_menu_actions()
 	action_show_abs_frame_stats->setText(tr("Show &Absolute Frame Stats"));
 	action_show_abs_frame_stats->setObjectName("action_Show_Absolute_Frame_Stats");
 	menu_Window->addAction(action_show_abs_frame_stats);
+
+	// Show / hide the feature-search dock. Cmd+F also opens this dock and
+	// focuses its search field (shortcut installed at construction time).
+	QAction *action_show_feature_search = d_feature_search_dock_ptr->toggleViewAction();
+	action_show_feature_search->setText(tr("Show &Feature Search"));
+	action_show_feature_search->setObjectName("action_Show_Feature_Search");
+	menu_Window->addAction(action_show_feature_search);
 
 	QObject::connect(action_Log_Dialog, SIGNAL(triggered()),
 			&dialogs(), SLOT(pop_up_log_dialog()));

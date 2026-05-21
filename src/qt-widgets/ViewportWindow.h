@@ -99,6 +99,7 @@ namespace GPlatesQtWidgets
 {
 	class CanvasToolBarDockWidget;
 	class AbsoluteFrameStatsDock;
+	class FeatureSearchDock;
 	class DockWidget;
 	class GlobeCanvas;
 	class MapView;
@@ -607,6 +608,12 @@ namespace GPlatesQtWidgets
 		 * (net rotation, surface RMS velocity, ...).
 		 */
 		QPointer<AbsoluteFrameStatsDock> d_absolute_frame_stats_dock_ptr;
+
+		/**
+		 * Dock panel for free-text feature search across loaded feature
+		 * collections. Toggled from the Window menu and via Cmd+F.
+		 */
+		QPointer<FeatureSearchDock> d_feature_search_dock_ptr;
 
 		/**
 		 * The central widget in the main window containing everything except the menubar,
