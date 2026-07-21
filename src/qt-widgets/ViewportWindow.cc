@@ -490,10 +490,15 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 	set_window_title();
 
 	// Refresh the title whenever feature collections are loaded or unloaded so
-	// the "N files in ..." suffix stays in sync.
+	// the "N files in ..." suffix stays in sync. Pass `this` as the context
+	// object so Qt auto-disconnects when ViewportWindow is destroyed —
+	// otherwise the lambda fires during ApplicationState teardown (when
+	// FeatureCollectionFileState removes its files one-by-one) and dereferences
+	// an already-destroyed `this`, crashing on quit.
 	QObject::connect(
 			&d_application_state.get_feature_collection_file_state(),
 			&GPlatesAppLogic::FeatureCollectionFileState::file_state_changed,
+			this,
 			[this]() { set_window_title(d_last_project_filename); });
 
 	install_instance_switch_shortcuts();
