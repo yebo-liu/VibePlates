@@ -113,6 +113,8 @@ set(srcs
     Rotation.cc
     Rotation.h
     ScribeExportMaths.h
+    SolveSymmetric3x3.cc
+    SolveSymmetric3x3.h
     SmallCircle.cc
     SmallCircle.h
     SmallCircleArc.cc

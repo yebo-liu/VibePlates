@@ -92,6 +92,9 @@ GPlatesPresentation::VisualLayerInputChannelName::get_input_channel_name(
 	case GPlatesAppLogic::LayerInputChannelName::RECONSTRUCTED_SCALAR_COVERAGE_DOMAINS:
 		return "Reconstructed coverage domains";
 
+	case GPlatesAppLogic::LayerInputChannelName::TPW_CONTINENT_LAYERS:
+		return "Continent polygons (reconstructed)";
+
 	default:
 		break;
 	}

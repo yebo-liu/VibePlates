@@ -39,6 +39,7 @@
 #include "ScalarField3DLayerTask.h"
 #include "TopologyGeometryResolverLayerTask.h"
 #include "TopologyNetworkResolverLayerTask.h"
+#include "TpwLayerTask.h"
 #include "VelocityFieldCalculatorLayerTask.h"
 
 #include "global/GPlatesAssert.h"
@@ -227,4 +228,10 @@ GPlatesAppLogic::register_default_layer_task_types(
 			&ReconstructScalarCoverageLayerTask::create_layer_task,
 			&ReconstructScalarCoverageLayerTask::can_process_feature_collection,
 			GPlatesAppLogic::LayerTaskType::RECONSTRUCT_SCALAR_COVERAGE);
+
+	// Layer task that runs the per-frame True Polar Wander computation.
+	layer_task_registry.register_layer_task_type(
+			&TpwLayerTask::create_layer_task,
+			&TpwLayerTask::can_process_feature_collection,
+			GPlatesAppLogic::LayerTaskType::TRUE_POLAR_WANDER);
 }

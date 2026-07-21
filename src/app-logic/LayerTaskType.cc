@@ -46,7 +46,8 @@ GPlatesAppLogic::LayerTaskType::transcribe(
 		GPlatesScribe::EnumValue("TOPOLOGY_NETWORK_RESOLVER", TOPOLOGY_NETWORK_RESOLVER),
 		GPlatesScribe::EnumValue("VELOCITY_FIELD_CALCULATOR", VELOCITY_FIELD_CALCULATOR),
 		GPlatesScribe::EnumValue("CO_REGISTRATION", CO_REGISTRATION),
-		GPlatesScribe::EnumValue("RECONSTRUCT_SCALAR_COVERAGE", RECONSTRUCT_SCALAR_COVERAGE)
+		GPlatesScribe::EnumValue("RECONSTRUCT_SCALAR_COVERAGE", RECONSTRUCT_SCALAR_COVERAGE),
+		GPlatesScribe::EnumValue("TRUE_POLAR_WANDER", TRUE_POLAR_WANDER)
 	};
 
 	return GPlatesScribe::transcribe_enum_protocol(

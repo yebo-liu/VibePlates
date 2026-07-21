@@ -38,6 +38,7 @@ namespace GPlatesPresentation
 	class ScalarField3DVisualLayerParams;
 	class TopologyGeometryVisualLayerParams;
 	class TopologyNetworkVisualLayerParams;
+	class TpwVisualLayerParams;
 	class VelocityFieldCalculatorVisualLayerParams;
 
 	/**
@@ -56,6 +57,7 @@ namespace GPlatesPresentation
 		typedef typename GPlatesUtils::SetConst<ScalarField3DVisualLayerParams, Const>::type scalar_field_3d_visual_layer_params_type;
 		typedef typename GPlatesUtils::SetConst<TopologyGeometryVisualLayerParams, Const>::type topology_geometry_visual_layer_params_type;
 		typedef typename GPlatesUtils::SetConst<TopologyNetworkVisualLayerParams, Const>::type topology_network_visual_layer_params_type;
+		typedef typename GPlatesUtils::SetConst<TpwVisualLayerParams, Const>::type tpw_visual_layer_params_type;
 		typedef typename GPlatesUtils::SetConst<VelocityFieldCalculatorVisualLayerParams, Const>::type velocity_field_calculator_visual_layer_params_type;
 
 		virtual
@@ -96,6 +98,12 @@ namespace GPlatesPresentation
 		void
 		visit_topology_network_visual_layer_params(
 				topology_network_visual_layer_params_type &params)
+		{  }
+
+		virtual
+		void
+		visit_tpw_visual_layer_params(
+				tpw_visual_layer_params_type &params)
 		{  }
 
 		virtual

@@ -590,6 +590,8 @@ set(srcs
     TotalReconstructionSequencesDialog.cc
     TotalReconstructionSequencesDialog.h
     TotalReconstructionSequencesDialogUi.ui
+    TpwLayerOptionsWidget.cc
+    TpwLayerOptionsWidget.h
     TrinketIcon.cc
     TrinketIcon.h
     UninitialisedEditWidgetException.h

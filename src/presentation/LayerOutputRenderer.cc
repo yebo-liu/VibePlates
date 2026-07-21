@@ -43,12 +43,26 @@
 #include "app-logic/ScalarField3DLayerProxy.h"
 #include "app-logic/TopologyGeometryResolverLayerProxy.h"
 #include "app-logic/TopologyNetworkResolverLayerProxy.h"
+#include "app-logic/TpwLayerProxy.h"
 #include "app-logic/VelocityFieldCalculatorLayerProxy.h"
 
 #include "global/AssertionFailureException.h"
 #include "global/GPlatesAssert.h"
 
+#include "gui/Colour.h"
+#include "gui/ColourProxy.h"
+
+#include "maths/LatLonPoint.h"
+#include "maths/PointOnSphere.h"
+#include "maths/PolylineOnSphere.h"
+
 #include "presentation/ReconstructionGeometryRenderer.h"
+#include "presentation/TpwVisualLayerParams.h"
+#include "presentation/VisualLayer.h"
+
+#include "view-operations/RenderedGeometryFactory.h"
+#include "view-operations/RenderedGeometryLayer.h"
+#include "view-operations/RenderedRadialArrow.h"
 
 #include "utils/Profile.h"
 
@@ -364,6 +378,158 @@ GPlatesPresentation::LayerOutputRenderer::visit(
 	}
 
 	d_reconstruction_geometry_renderer.end_render();
+}
+
+
+namespace
+{
+	GPlatesMaths::PointOnSphere
+	point_from_lat_lon_deg(double lat_deg, double lon_deg)
+	{
+		// Clamp into valid ranges in case the renderer is asked to draw a
+		// degenerate result (e.g. tiny |omega| producing a near-singular axis).
+		if (lat_deg > 90.0) lat_deg = 90.0;
+		if (lat_deg < -90.0) lat_deg = -90.0;
+		while (lon_deg > 180.0) lon_deg -= 360.0;
+		while (lon_deg <= -180.0) lon_deg += 360.0;
+		return GPlatesMaths::make_point_on_sphere(GPlatesMaths::LatLonPoint(lat_deg, lon_deg));
+	}
+}
+
+
+void
+GPlatesPresentation::LayerOutputRenderer::visit(
+		const GPlatesUtils::non_null_intrusive_ptr<tpw_layer_proxy_type> &tpw_layer_proxy)
+{
+	PROFILE_BLOCK("LayerOutputRenderer::visit TPW layer");
+
+	boost::optional<GPlatesAppLogic::TpwResult> result = tpw_layer_proxy->get_tpw_result();
+	const GPlatesAppLogic::TpwParams &params = tpw_layer_proxy->get_current_tpw_params();
+
+	if (!result || !result->valid)
+	{
+		return;
+	}
+
+	// Threshold test: pole counts as "TPW-like" when its latitude is within
+	// the user-configured equator band. Green = near-equator, gray = polar.
+	const bool tpw_like = std::fabs(result->axis_lat_deg) <= params.get_axis_lat_threshold_degrees();
+	const GPlatesGui::Colour pole_colour = tpw_like
+			? GPlatesGui::Colour(0.20f, 0.78f, 0.34f, 1.0f)   // green
+			: GPlatesGui::Colour(0.60f, 0.60f, 0.60f, 1.0f);  // gray
+	const GPlatesGui::Colour com_colour(0.15f, 0.55f, 0.85f, 1.0f);   // blue
+	const GPlatesGui::Colour axis_colour(0.85f, 0.30f, 0.30f, 1.0f);  // red
+
+	const float pole_point_size = 8.0f;
+	const float axis_line_width = 2.0f;
+
+	if (params.get_show_omega_pole())
+	{
+		const GPlatesMaths::PointOnSphere axis_pt = point_from_lat_lon_deg(
+				result->axis_lat_deg, result->axis_lon_deg);
+		const GPlatesMaths::PointOnSphere antipode = GPlatesMaths::PointOnSphere(
+				-axis_pt.position_vector());
+
+		// Both poles get the same look: an unfilled circle + cross, matching
+		// the MovePole tool's "circle with cross" idiom. (We don't reuse the
+		// radial-arrow primitive because it only renders on the globe; this
+		// composite renders identically in both globe and map views.)
+		// The size param is a small integer "size class" — 2 reads well
+		// against typical map zoom levels without overwhelming the canvas.
+		const unsigned int POLE_SYMBOL_SIZE = 2;
+
+		const GPlatesMaths::PointOnSphere pole_pts[2] = { axis_pt, antipode };
+		for (int i = 0; i < 2; ++i)
+		{
+			d_rendered_geometry_layer.add_rendered_geometry(
+					GPlatesViewOperations::RenderedGeometryFactory::create_rendered_circle_symbol(
+							pole_pts[i],
+							GPlatesGui::ColourProxy(pole_colour),
+							POLE_SYMBOL_SIZE,
+							false /*filled*/,
+							axis_line_width));
+			d_rendered_geometry_layer.add_rendered_geometry(
+					GPlatesViewOperations::RenderedGeometryFactory::create_rendered_cross_symbol(
+							pole_pts[i],
+							GPlatesGui::ColourProxy(pole_colour),
+							POLE_SYMBOL_SIZE,
+							axis_line_width));
+		}
+	}
+
+	if (params.get_show_com())
+	{
+		const GPlatesMaths::PointOnSphere com_pt = point_from_lat_lon_deg(
+				result->com_lat_deg, result->com_lon_deg);
+		const unsigned int COM_CIRCLE_SIZE = 2;
+		d_rendered_geometry_layer.add_rendered_geometry(
+				GPlatesViewOperations::RenderedGeometryFactory::create_rendered_circle_symbol(
+						com_pt,
+						GPlatesGui::ColourProxy(com_colour),
+						COM_CIRCLE_SIZE,
+						true /*filled*/,
+						axis_line_width));
+	}
+
+	if (params.get_show_tpw_axis())
+	{
+		// Build a great circle perpendicular to the omega axis: sample N+1
+		// equally-spaced points around it and string them into a closed-ish
+		// polyline. Drawing one big polyline (not many arcs) keeps the line
+		// thickness consistent at the wraparound.
+		const GPlatesMaths::PointOnSphere axis_pt = point_from_lat_lon_deg(
+				result->axis_lat_deg, result->axis_lon_deg);
+		const GPlatesMaths::UnitVector3D &n = axis_pt.position_vector();
+
+		// Build an orthonormal pair (u, v) perpendicular to n.
+		const double nx = n.x().dval(), ny = n.y().dval(), nz = n.z().dval();
+		// Pick a helper vector not parallel to n.
+		double hx = 0.0, hy = 0.0, hz = 1.0;
+		if (std::fabs(nz) > 0.9)
+		{
+			hx = 1.0; hy = 0.0; hz = 0.0;
+		}
+		// u = normalize(n x h)
+		double ux = ny * hz - nz * hy;
+		double uy = nz * hx - nx * hz;
+		double uz = nx * hy - ny * hx;
+		const double ulen = std::sqrt(ux * ux + uy * uy + uz * uz);
+		if (ulen > 0.0)
+		{
+			ux /= ulen; uy /= ulen; uz /= ulen;
+		}
+		// v = n x u (already unit)
+		const double vx = ny * uz - nz * uy;
+		const double vy = nz * ux - nx * uz;
+		const double vz = nx * uy - ny * ux;
+
+		const int N = 180;
+		std::vector<GPlatesMaths::PointOnSphere> arc_points;
+		arc_points.reserve(N + 1);
+		for (int i = 0; i <= N; ++i)
+		{
+			const double theta = (2.0 * GPlatesMaths::PI * i) / N;
+			const double c = std::cos(theta);
+			const double s = std::sin(theta);
+			GPlatesMaths::Vector3D p(
+					c * ux + s * vx,
+					c * uy + s * vy,
+					c * uz + s * vz);
+			arc_points.push_back(GPlatesMaths::PointOnSphere(p.get_normalisation()));
+		}
+
+		GPlatesMaths::PolylineOnSphere::non_null_ptr_to_const_type axis_polyline =
+				GPlatesMaths::PolylineOnSphere::create(arc_points.begin(), arc_points.end());
+
+		d_rendered_geometry_layer.add_rendered_geometry(
+				GPlatesViewOperations::RenderedGeometryFactory::create_rendered_polyline_on_sphere(
+						axis_polyline,
+						GPlatesGui::ColourProxy(axis_colour),
+						axis_line_width));
+	}
+
+	// Activate the layer so the rendered geometries above actually become visible.
+	d_rendered_geometry_layer.set_active();
 }
 
 

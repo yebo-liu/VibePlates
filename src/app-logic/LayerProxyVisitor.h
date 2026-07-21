@@ -59,6 +59,7 @@ namespace GPlatesAppLogic
 	class ScalarField3DLayerProxy;
 	class TopologyGeometryResolverLayerProxy;
 	class TopologyNetworkResolverLayerProxy;
+	class TpwLayerProxy;
 	class VelocityFieldCalculatorLayerProxy;
 
 
@@ -117,6 +118,11 @@ namespace GPlatesAppLogic
 		typedef typename GPlatesUtils::CopyConst<
 				LayerProxyType, TopologyNetworkResolverLayerProxy>::type
 						topology_network_resolver_layer_proxy_type;
+
+		//! Typedef for @a TpwLayerProxy of appropriate const-ness.
+		typedef typename GPlatesUtils::CopyConst<
+				LayerProxyType, TpwLayerProxy>::type
+						tpw_layer_proxy_type;
 
 		//! Typedef for @a VelocityFieldCalculatorLayerProxy of appropriate const-ness.
 		typedef typename GPlatesUtils::CopyConst<
@@ -206,6 +212,16 @@ namespace GPlatesAppLogic
 		void
 		visit(
 				const GPlatesUtils::non_null_intrusive_ptr<topology_network_resolver_layer_proxy_type> &layer_proxy)
+		{  }
+
+
+		/**
+		 * Override this function in your own derived class.
+		 */
+		virtual
+		void
+		visit(
+				const GPlatesUtils::non_null_intrusive_ptr<tpw_layer_proxy_type> &layer_proxy)
 		{  }
 
 

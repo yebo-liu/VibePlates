@@ -36,6 +36,7 @@
 #include "ScalarField3DVisualLayerParams.h"
 #include "TopologyGeometryVisualLayerParams.h"
 #include "TopologyNetworkVisualLayerParams.h"
+#include "TpwVisualLayerParams.h"
 #include "VelocityFieldCalculatorVisualLayerParams.h"
 
 #include "app-logic/ApplicationState.h"
@@ -53,6 +54,7 @@
 #include "qt-widgets/ScalarField3DLayerOptionsWidget.h"
 #include "qt-widgets/TopologyGeometryResolverLayerOptionsWidget.h"
 #include "qt-widgets/TopologyNetworkResolverLayerOptionsWidget.h"
+#include "qt-widgets/TpwLayerOptionsWidget.h"
 #include "qt-widgets/VelocityFieldCalculatorLayerOptionsWidget.h"
 
 #include "utils/ComponentManager.h"
@@ -551,6 +553,22 @@ GPlatesPresentation::register_default_visual_layers(
 			boost::bind(
 					&VelocityFieldCalculatorVisualLayerParams::create,
 					_1, boost::cref(view_state.get_rendered_geometry_parameters())),
+			true);
+
+	registry.register_visual_layer_type(
+			VisualLayerType::Type(TRUE_POLAR_WANDER),
+			VisualLayerGroup::DERIVED_DATA,
+			"True Polar Wander",
+			"Computes a per-frame best-fit rigid-body angular velocity (omega) for the "
+			"continental polygons connected as inputs, using L = I omega over a "
+			"present-day grid. Renders the omega pole, COM, and TPW great circle.",
+			*html_colours.get_colour("hotpink"),
+			CreateAppLogicLayer(
+				reconstruct_graph,
+				layer_task_registry,
+				TRUE_POLAR_WANDER),
+			&GPlatesQtWidgets::TpwLayerOptionsWidget::create,
+			&TpwVisualLayerParams::create,
 			true);
 
 	using namespace  GPlatesUtils;

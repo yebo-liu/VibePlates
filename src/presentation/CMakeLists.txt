@@ -38,6 +38,7 @@ set(srcs
     TopologyGeometryVisualLayerParams.h
     TopologyNetworkVisualLayerParams.cc
     TopologyNetworkVisualLayerParams.h
+    TpwVisualLayerParams.h
     TranscribeSession.cc
     TranscribeSession.h
     VelocityFieldCalculatorVisualLayerParams.h

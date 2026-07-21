@@ -263,6 +263,14 @@ set(srcs
     TopologyReconstructedFeatureGeometry.h
     TopologyUtils.cc
     TopologyUtils.h
+    TpwLayerParams.cc
+    TpwLayerParams.h
+    TpwLayerProxy.cc
+    TpwLayerProxy.h
+    TpwLayerTask.cc
+    TpwLayerTask.h
+    TpwParams.cc
+    TpwParams.h
     TRSUtils.cc
     TRSUtils.h
     UserPreferences.cc

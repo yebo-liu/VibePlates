@@ -64,6 +64,7 @@ namespace GPlatesAppLogic
 			CO_REGISTRATION_SEED_GEOMETRIES,
 			CO_REGISTRATION_TARGET_GEOMETRIES,
 			RECONSTRUCTED_SCALAR_COVERAGE_DOMAINS,
+			TPW_CONTINENT_LAYERS,
 
 			// NOTE: Any new values should also be added to @a transcribe.
 

@@ -50,6 +50,7 @@ namespace GPlatesAppLogic
 			VELOCITY_FIELD_CALCULATOR,
 			CO_REGISTRATION,
 			RECONSTRUCT_SCALAR_COVERAGE,
+			TRUE_POLAR_WANDER,
 
 			// NOTE: Any new values should also be added to @a transcribe.
 
