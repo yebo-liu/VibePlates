@@ -17,6 +17,8 @@ set(srcs
     InternalSession.h
     LayerOutputRenderer.cc
     LayerOutputRenderer.h
+    ProjectManifest.cc
+    ProjectManifest.h
     ProjectSession.cc
     ProjectSession.h
     RasterVisualLayerParams.cc

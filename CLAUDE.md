@@ -113,6 +113,55 @@ resolve. Phase 1 ships two metrics; phases 2 and 3 will add the rest.
 - Phase 2 will add trench-orthogonal absolute migration (TM⊥) over `gpml:SubductionZone`
   sub-segments and median spreading rate over `gpml:MidOceanRidge` sub-segments.
 
+### JSON Project Manifests (agent-editable projects)
+A semantic plain-text project format (`.gproj.json`) designed so agents/humans can manage
+GPlates projects by editing JSON — unlike `.gproj`/`.gprojxml` which are opaque Scribe
+object-graph dumps. Files: `src/presentation/ProjectManifest.h/.cc`; routing in
+`src/gui/FileIOFeedback.cc` (open/save project + drag-drop) and `src/gplates_main.cc`
+(command line: `gplates myproject.gproj.json`). UI: File → Open Project / Save Project As
+(filter "JSON project manifest (agent-editable)").
+
+Scope (deliberate): (1) files to load, (2) layer order, (3) per-layer rendering.
+Layers are NOT created from the manifest — files load with normal auto-layer-creation and
+the manifest *decorates* the resulting layers (matched by `file`+`type`, or `name` for
+file-less layers like TPW). Reconstruction time and anchor plate are NOT project state —
+both are preserved across a manifest load. Loading a manifest clears the current session
+first (saving it to recent sessions). A manifest-loaded session is not a tracked "project"
+(Save Project acts as Save As).
+
+Schema (top-level keys: `format`="gplates-project" **required**, `version`=1, `description`,
+`files`, `layers`). The `format` key is how GPlates distinguishes a manifest from other
+`.json` files — drag-drop and CLI content-sniff it (GeoJSON without it still loads as a
+feature collection; Open Project on a non-manifest JSON fails safely without touching the session):
+- `files`: array of paths, relative to the manifest's directory (absolute and `~/` also OK).
+- `layers`: array in layers-dialog order (**first entry = topmost = drawn on top**). Listed
+  layers move to the top in manifest order; unlisted layers keep relative order below.
+  Entry keys: `file` (path as in `files`, or bare basename), `type`, `name` (custom name;
+  matching key for file-less layers), `visible` (eye icon), `enabled` (layer active),
+  `style`, plus per-type rendering keys:
+  - RECONSTRUCT: `fill_polygons`, `fill_polylines`, `fill_opacity`, `fill_intensity`,
+    `vgp_visibility_setting` (ALWAYS_VISIBLE|TIME_WINDOW|DELTA_T_AROUND_AGE),
+    `vgp_earliest_time`, `vgp_latest_time`, `vgp_delta_t`, `vgp_draw_circular_error`
+  - TOPOLOGY_GEOMETRY_RESOLVER: `fill_polygons`, `fill_opacity`, `fill_intensity`
+  - TOPOLOGY_NETWORK_RESOLVER: `fill_rigid_blocks`, `fill_opacity`, `fill_intensity`,
+    `show_segment_velocity`, `triangulation_colour_mode` (DRAW_STYLE|DILATATION_STRAIN_RATE|
+    SECOND_INVARIANT_STRAIN_RATE|STRAIN_RATE_STYLE), `triangulation_draw_mode` (NONE|MESH|FILL)
+  - VELOCITY_FIELD_CALCULATOR: `arrow_body_scale`, `arrowhead_scale`, `arrow_spacing`
+  - RASTER: `opacity`, `intensity`, `surface_relief_scale`
+  - TRUE_POLAR_WANDER: `pole_point_size`, `axis_line_width`
+- `style` (colouring): `"Category"`, `"Category/StyleName"`, or
+  `{"category": ..., "name": ..., "config": {...}}`. Category/style/config-item names come
+  from the DrawStyleManager — the reliable way to learn them is to set styles in the GUI and
+  Save Project As `.gproj.json`, then read the output. Unknown styles/config → warning, style
+  left at default. A requested config with no matching style clones the category template
+  (same mechanism as project restore); styles are applied via the `DrawStyleDialog::reset()`
+  hack (required — the dialog otherwise clobbers styles set directly on visual layer params).
+
+Load semantics: fatal errors (unreadable/parse/format mismatch) abort before touching the
+session; everything else is a warning (missing files skipped, unmatched entries, unknown
+keys/values listed with valid alternatives) shown in one dialog. Round-trip: Save Project As
+`.gproj.json` emits every supported key for every layer — the schema is self-documenting.
+
 ## Conventions
 - Smart pointers: GPlatesUtils::non_null_intrusive_ptr extensively used
 - Visitor pattern: RenderedGeometryVisitor, ReconstructionGeometryVisitor, FeatureVisitor

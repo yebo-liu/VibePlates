@@ -104,6 +104,23 @@ namespace GPlatesGui
 		 */
 		static const QString PROJECT_FILENAME_EXTENSION;
 
+		/**
+		 * Filename extension for human-readable XML project files.
+		 *
+		 * Same content as PROJECT_FILENAME_EXTENSION but serialized as inspectable/editable XML.
+		 */
+		static const QString PROJECT_XML_FILENAME_EXTENSION;
+
+		/**
+		 * Filename extension for JSON project manifests.
+		 *
+		 * Unlike the scribe-based formats above, a manifest is a semantic plain-text project
+		 * description (files to load, layer order, per-layer rendering) designed to be
+		 * written and edited by hand or by software agents.
+		 * See GPlatesPresentation::ProjectManifest.
+		 */
+		static const QString PROJECT_JSON_FILENAME_EXTENSION;
+
 
 		explicit
 		FileIOFeedback(
@@ -372,6 +389,18 @@ namespace GPlatesGui
 		void
 		open_project_internal(
 				const QString &project_filename,
+				bool save_current_session);
+
+
+		/**
+		 * Opens a JSON project manifest without first checking for unsaved changes,
+		 * popping up dialogs for any errors or warnings.
+		 *
+		 * Returns true if the manifest was applied to the session.
+		 */
+		bool
+		open_project_manifest_internal(
+				const QString &manifest_filename,
 				bool save_current_session);
 
 

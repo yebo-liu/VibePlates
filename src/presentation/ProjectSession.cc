@@ -30,6 +30,8 @@
 #include <QFileInfo>
 #include <QString>
 #include <QStringList>
+#include <QXmlStreamReader>
+#include <QXmlStreamWriter>
 
 #include "ProjectSession.h"
 
@@ -47,7 +49,56 @@
 #include "scribe/ScribeBinaryArchiveReader.h"
 #include "scribe/ScribeBinaryArchiveWriter.h"
 #include "scribe/ScribeExceptions.h"
+#include "scribe/ScribeXmlArchiveReader.h"
+#include "scribe/ScribeXmlArchiveWriter.h"
 #include "scribe/TranscribeUtils.h"
+
+
+namespace
+{
+	//
+	// Project files can be written in one of two archive formats, both carrying the
+	// identical scribe transcription (files + full layer graph + view state):
+	//
+	//   - the original *binary* archive (extension ".gproj"), compact but opaque, and
+	//   - a *human-readable XML* archive (extension ".gprojxml"), which the same scribe
+	//     machinery reads/writes via QXmlStream. This makes a project inspectable,
+	//     diff-able and (carefully) editable outside GPlates.
+	//
+	// The write format is chosen by the project filename extension. The read format is
+	// sniffed from the file contents, so a project loads regardless of its extension.
+	//
+
+	const QString XML_PROJECT_FILENAME_SUFFIX = QString::fromLatin1(".gprojxml");
+
+	bool
+	filename_requests_xml_format(
+			const QString &project_filename)
+	{
+		return project_filename.endsWith(XML_PROJECT_FILENAME_SUFFIX, Qt::CaseInsensitive);
+	}
+
+	// Peek (without consuming) at the first non-whitespace byte of an already-open
+	// project file. XML archives begin with '<' (the <scribe_serialization> root
+	// element); binary archives begin with a QDataStream length field and never with
+	// '<'. So this reliably distinguishes the two formats.
+	bool
+	file_holds_xml_archive(
+			QFile &project_file)
+	{
+		const QByteArray peeked = project_file.peek(64);
+		for (int i = 0; i < peeked.size(); ++i)
+		{
+			const char c = peeked.at(i);
+			if (c == ' ' || c == '\t' || c == '\r' || c == '\n')
+			{
+				continue;
+			}
+			return c == '<';
+		}
+		return false;
+	}
+}
 
 
 GPlatesPresentation::ProjectSession::non_null_ptr_type
@@ -70,16 +121,27 @@ GPlatesPresentation::ProjectSession::create_restore_session(
 				project_filename);
 	}
 
-	QDataStream archive_stream(&project_file);
-
-	GPlatesScribe::ArchiveReader::non_null_ptr_type archive_reader =
-			GPlatesScribe::BinaryArchiveReader::create(archive_stream);
-
 	// Read the session metadata transcription from the archive.
 	// Note: We don't close the archive reader because we are not reading the session 'data'
 	// transcription and closing might give a not-at-end-of-archive error.
-	const GPlatesScribe::Transcription::non_null_ptr_type transcription_metadata =
-			archive_reader->read_transcription();
+	//
+	// The archive format is sniffed from the file contents so a project loads regardless of extension.
+	boost::optional<GPlatesScribe::Transcription::non_null_ptr_type> transcription_metadata_opt;
+	if (file_holds_xml_archive(project_file))
+	{
+		QXmlStreamReader xml_stream_reader(&project_file);
+		GPlatesScribe::ArchiveReader::non_null_ptr_type archive_reader =
+				GPlatesScribe::XmlArchiveReader::create(xml_stream_reader);
+		transcription_metadata_opt = archive_reader->read_transcription();
+	}
+	else
+	{
+		QDataStream archive_stream(&project_file);
+		GPlatesScribe::ArchiveReader::non_null_ptr_type archive_reader =
+				GPlatesScribe::BinaryArchiveReader::create(archive_stream);
+		transcription_metadata_opt = archive_reader->read_transcription();
+	}
+	const GPlatesScribe::Transcription::non_null_ptr_type transcription_metadata = transcription_metadata_opt.get();
 
 	// We can close the project file now that we've read the session metadata transcription from it.
 	project_file.close();
@@ -236,22 +298,45 @@ GPlatesPresentation::ProjectSession::save_session(
 	//
 	// Write session metadata/data to buffer.
 	//
+	// The '.gprojxml' extension selects the human-readable XML archive; any other
+	// extension (e.g. the usual '.gproj') selects the original binary archive.
+	// Both carry the identical metadata + data transcriptions.
+	//
 
 	QBuffer archive;
 	archive.open(QBuffer::WriteOnly);
 
-	QDataStream archive_stream(&archive);
+	if (filename_requests_xml_format(project_filename))
+	{
+		QXmlStreamWriter xml_stream_writer(&archive);
 
-	GPlatesScribe::ArchiveWriter::non_null_ptr_type archive_writer =
-			GPlatesScribe::BinaryArchiveWriter::create(archive_stream);
+		GPlatesScribe::ArchiveWriter::non_null_ptr_type archive_writer =
+				GPlatesScribe::XmlArchiveWriter::create(xml_stream_writer);
 
-	// Write the session metadata transcription to the archive.
-	archive_writer->write_transcription(*scribe_metadata.get_transcription());
+		// Write the session metadata transcription to the archive.
+		archive_writer->write_transcription(*scribe_metadata.get_transcription());
 
-	// Write the session data transcription to the archive.
-	archive_writer->write_transcription(*scribe_data.get_transcription());
+		// Write the session data transcription to the archive.
+		archive_writer->write_transcription(*scribe_data.get_transcription());
 
-	archive_writer->close();
+		archive_writer->close();
+	}
+	else
+	{
+		QDataStream archive_stream(&archive);
+
+		GPlatesScribe::ArchiveWriter::non_null_ptr_type archive_writer =
+				GPlatesScribe::BinaryArchiveWriter::create(archive_stream);
+
+		// Write the session metadata transcription to the archive.
+		archive_writer->write_transcription(*scribe_metadata.get_transcription());
+
+		// Write the session data transcription to the archive.
+		archive_writer->write_transcription(*scribe_data.get_transcription());
+
+		archive_writer->close();
+	}
+
 	archive.close();
 
 	//
@@ -438,22 +523,33 @@ GPlatesPresentation::ProjectSession::restore_session() const
 				d_project_filename);
 	}
 
-	QDataStream archive_stream(&project_file);
-
-	GPlatesScribe::ArchiveReader::non_null_ptr_type archive_reader =
-			GPlatesScribe::BinaryArchiveReader::create(archive_stream);
-
-	// Read the session metadata transcription from the archive.
-	const GPlatesScribe::Transcription::non_null_ptr_type transcription_metadata =
-			archive_reader->read_transcription();
-
-	// Read the session data transcription from the archive (the second transcription in archive).
-	const GPlatesScribe::Transcription::non_null_ptr_type transcription_data =
-			archive_reader->read_transcription();
-
-	// We close the archive reader because we have read both session 'metadata' and 'data' transcriptions.
-	// And we want to check we've correctly reached the end of the archive.
-	archive_reader->close();
+	// Read the session metadata and data transcriptions from the archive.
+	// We close the archive reader because we have read both session 'metadata' and 'data'
+	// transcriptions, and we want to check we've correctly reached the end of the archive.
+	//
+	// The archive format is sniffed from the file contents so a project loads regardless of extension.
+	boost::optional<GPlatesScribe::Transcription::non_null_ptr_type> transcription_metadata_opt;
+	boost::optional<GPlatesScribe::Transcription::non_null_ptr_type> transcription_data_opt;
+	if (file_holds_xml_archive(project_file))
+	{
+		QXmlStreamReader xml_stream_reader(&project_file);
+		GPlatesScribe::ArchiveReader::non_null_ptr_type archive_reader =
+				GPlatesScribe::XmlArchiveReader::create(xml_stream_reader);
+		transcription_metadata_opt = archive_reader->read_transcription();
+		transcription_data_opt = archive_reader->read_transcription();
+		archive_reader->close();
+	}
+	else
+	{
+		QDataStream archive_stream(&project_file);
+		GPlatesScribe::ArchiveReader::non_null_ptr_type archive_reader =
+				GPlatesScribe::BinaryArchiveReader::create(archive_stream);
+		transcription_metadata_opt = archive_reader->read_transcription();
+		transcription_data_opt = archive_reader->read_transcription();
+		archive_reader->close();
+	}
+	const GPlatesScribe::Transcription::non_null_ptr_type transcription_metadata = transcription_metadata_opt.get();
+	const GPlatesScribe::Transcription::non_null_ptr_type transcription_data = transcription_data_opt.get();
 
 	// We can close the project file now that we've read the session data transcription from it.
 	project_file.close();

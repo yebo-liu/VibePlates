@@ -67,6 +67,7 @@
 #include "model/Gpgim.h"
 #include "model/GpgimVersion.h"
 
+#include "presentation/ProjectManifest.h"
 #include "presentation/Session.h"
 #include "presentation/SessionManagement.h"
 #include "presentation/TranscribeSession.h"
@@ -227,6 +228,21 @@ namespace
 				FileDialogFilter(
 						QObject::tr("Project files"),
 						GPlatesGui::FileIOFeedback::PROJECT_FILENAME_EXTENSION));
+
+		// Add the human-readable XML project files filter with extension "gprojxml".
+		// Same content as a .gproj, but written as inspectable/editable XML.
+		filters.push_back(
+				FileDialogFilter(
+						QObject::tr("XML project files (human-readable)"),
+						GPlatesGui::FileIOFeedback::PROJECT_XML_FILENAME_EXTENSION));
+
+		// Add the JSON project manifest filter with extension "gproj.json".
+		// A semantic plain-text project description (files, layer order, rendering options)
+		// designed to be written and edited by hand or by software agents.
+		filters.push_back(
+				FileDialogFilter(
+						QObject::tr("JSON project manifest (agent-editable)"),
+						GPlatesGui::FileIOFeedback::PROJECT_JSON_FILENAME_EXTENSION));
 
 		// Also add an 'all files' filter.
 		//
@@ -601,10 +617,41 @@ namespace
 
 		return true;
 	}
+
+
+	/**
+	 * Pops up a single warning dialog listing the (non-fatal) issues encountered while
+	 * loading or saving a JSON project manifest.
+	 */
+	void
+	show_project_manifest_warnings(
+			QWidget *parent_widget,
+			const QString &title,
+			const QStringList &warnings)
+	{
+		if (warnings.isEmpty())
+		{
+			return;
+		}
+
+		const int MAX_WARNINGS_SHOWN = 20;
+		QStringList shown_warnings = warnings.mid(0, MAX_WARNINGS_SHOWN);
+		if (warnings.size() > MAX_WARNINGS_SHOWN)
+		{
+			shown_warnings.push_back(
+					QObject::tr("... and %1 more.").arg(warnings.size() - MAX_WARNINGS_SHOWN));
+		}
+
+		QMessageBox::warning(parent_widget, title, shown_warnings.join("\n\n"),
+				QMessageBox::Ok, QMessageBox::Ok);
+	}
 }
 
 
 const QString GPlatesGui::FileIOFeedback::PROJECT_FILENAME_EXTENSION("gproj");
+const QString GPlatesGui::FileIOFeedback::PROJECT_XML_FILENAME_EXTENSION("gprojxml");
+const QString GPlatesGui::FileIOFeedback::PROJECT_JSON_FILENAME_EXTENSION(
+		GPlatesPresentation::ProjectManifest::filename_extension());
 
 
 GPlatesGui::FileIOFeedback::FileIOFeedback(
@@ -786,6 +833,22 @@ GPlatesGui::FileIOFeedback::open_project_internal(
 {
 	GPlatesPresentation::SessionManagement &sm = view_state().get_session_management();
 
+	// JSON project manifests are handled by ProjectManifest rather than the scribe system.
+	// Route by filename, falling back to content sniffing so manifests with unexpected
+	// extensions still open.
+	if (GPlatesPresentation::ProjectManifest::is_manifest_filename(project_filename) ||
+		GPlatesPresentation::ProjectManifest::file_is_manifest(project_filename))
+	{
+		try_catch_file_or_session_load_with_feedback(
+				boost::bind(
+						&FileIOFeedback::open_project_manifest_internal,
+						this,
+						project_filename,
+						save_current_session),
+				GPlatesFileIO::FileInfo(project_filename).get_display_name(false/*use_absolute_path_name*/));
+		return;
+	}
+
 	// Load the new session from the project file.
 	if (!try_catch_file_or_session_load_with_feedback(
 			boost::bind(
@@ -799,6 +862,34 @@ GPlatesGui::FileIOFeedback::open_project_internal(
 	{
 		return;
 	}
+}
+
+
+bool
+GPlatesGui::FileIOFeedback::open_project_manifest_internal(
+		const QString &manifest_filename,
+		bool save_current_session)
+{
+	const GPlatesPresentation::ProjectManifest::Result result =
+			GPlatesPresentation::ProjectManifest::load(manifest_filename, save_current_session);
+
+	// Pop-up dialogs need a parent so that they don't just blindly appear in the centre of the screen.
+	QWidget *parent_widget = &(viewport_window());
+
+	if (!result.success)
+	{
+		QMessageBox::critical(parent_widget, tr("Error Opening JSON Project Manifest"), result.error,
+				QMessageBox::Ok, QMessageBox::Ok);
+		qWarning() << "Error opening JSON project manifest:" << result.error;
+		return false;
+	}
+
+	show_project_manifest_warnings(
+			parent_widget,
+			tr("JSON Project Manifest Warnings"),
+			result.warnings);
+
+	return true;
 }
 
 
@@ -1262,7 +1353,12 @@ GPlatesGui::FileIOFeedback::extract_project_filenames_from_file_urls(
 			const QString filename = url.toLocalFile();
 
 			// Add the file if it has the project file extension.
-			if (filename.endsWith(PROJECT_FILENAME_EXTENSION, Qt::CaseInsensitive))
+			// A plain '.json' file is only a project if its content says it's a manifest -
+			// otherwise it remains a feature collection candidate (eg, GeoJSON data).
+			if (filename.endsWith(PROJECT_FILENAME_EXTENSION, Qt::CaseInsensitive) ||
+				filename.endsWith("." + PROJECT_JSON_FILENAME_EXTENSION, Qt::CaseInsensitive) ||
+				(filename.endsWith(".json", Qt::CaseInsensitive) &&
+						GPlatesPresentation::ProjectManifest::file_is_manifest(filename)))
 			{
 				project_filenames.push_back(filename);
 			}
@@ -1406,6 +1502,28 @@ GPlatesGui::FileIOFeedback::save_project(
 		unsaved_changes_tracker()))
 	{
 		return false;
+	}
+
+	// JSON project manifests are saved by ProjectManifest rather than the scribe system.
+	if (GPlatesPresentation::ProjectManifest::is_manifest_filename(project_filename))
+	{
+		const GPlatesPresentation::ProjectManifest::Result result =
+				GPlatesPresentation::ProjectManifest::save(project_filename);
+
+		if (!result.success)
+		{
+			QMessageBox::critical(parent_widget, tr("Error Saving JSON Project Manifest"), result.error,
+					QMessageBox::Ok, QMessageBox::Ok);
+			qWarning() << "Error saving JSON project manifest:" << result.error;
+			return false;
+		}
+
+		show_project_manifest_warnings(
+				parent_widget,
+				tr("JSON Project Manifest Warnings"),
+				result.warnings);
+
+		return true;
 	}
 
 	try

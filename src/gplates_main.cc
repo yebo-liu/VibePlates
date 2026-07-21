@@ -63,6 +63,7 @@
 #include "maths/MathsUtils.h"
 
 #include "presentation/Application.h"
+#include "presentation/ProjectManifest.h"
 
 #include "qt-widgets/PythonInitFailedDialog.h"
 #include "qt-widgets/ViewportWindow.h"
@@ -378,7 +379,14 @@ namespace
 				const QString filename = QString(filenames[i].c_str());
 
 				// If the filename does not belong to a project file then consider it a feature collection.
-				if (filename.endsWith(GPlatesGui::FileIOFeedback::PROJECT_FILENAME_EXTENSION, Qt::CaseInsensitive))
+				// A plain '.json' file is only a project if its content says it's a manifest -
+				// otherwise it remains a feature collection candidate (eg, GeoJSON data).
+				if (filename.endsWith(GPlatesGui::FileIOFeedback::PROJECT_FILENAME_EXTENSION, Qt::CaseInsensitive) ||
+					filename.endsWith(
+							"." + GPlatesGui::FileIOFeedback::PROJECT_JSON_FILENAME_EXTENSION,
+							Qt::CaseInsensitive) ||
+					(filename.endsWith(".json", Qt::CaseInsensitive) &&
+							GPlatesPresentation::ProjectManifest::file_is_manifest(filename)))
 				{
 					if (command_line_options.project_filename)
 					{
@@ -430,6 +438,9 @@ namespace
 
 			if (!project_filename.endsWith(
 					GPlatesGui::FileIOFeedback::PROJECT_FILENAME_EXTENSION,
+					Qt::CaseInsensitive) &&
+				!project_filename.endsWith(
+					"." + GPlatesGui::FileIOFeedback::PROJECT_JSON_FILENAME_EXTENSION,
 					Qt::CaseInsensitive))
 			{
 #if defined(Q_OS_MACOS)
