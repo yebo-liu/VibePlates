@@ -223,11 +223,14 @@ namespace
 	{
 		GPlatesQtWidgets::OpenFileDialog::filter_list_type filters;
 
-		// Add the project files filter with extension "gproj".
-		filters.push_back(
-				FileDialogFilter(
-						QObject::tr("Project files"),
-						GPlatesGui::FileIOFeedback::PROJECT_FILENAME_EXTENSION));
+		// Add the project files filter: binary "gproj" (first, so it stays the default save
+		// extension) and text "gplatesproj" (so text projects are visible in the Open dialog's
+		// default filter).
+		FileDialogFilter project_filter(
+				QObject::tr("Project files"),
+				GPlatesGui::FileIOFeedback::PROJECT_FILENAME_EXTENSION);
+		project_filter.add_extension(GPlatesGui::FileIOFeedback::PROJECT_JSON_FILENAME_EXTENSION);
+		filters.push_back(project_filter);
 
 		// Add the human-readable XML project files filter with extension "gprojxml".
 		// Same content as a .gproj, but written as inspectable/editable XML.
@@ -236,12 +239,12 @@ namespace
 						QObject::tr("XML project files (human-readable)"),
 						GPlatesGui::FileIOFeedback::PROJECT_XML_FILENAME_EXTENSION));
 
-		// Add the JSON project manifest filter with extension "gproj.json".
+		// Add the text project filter with extension "gplatesproj" (JSON content).
 		// A semantic plain-text project description (files, layer order, rendering options)
 		// designed to be written and edited by hand or by software agents.
 		filters.push_back(
 				FileDialogFilter(
-						QObject::tr("JSON project manifest (agent-editable)"),
+						QObject::tr("GPlates text project (agent-editable)"),
 						GPlatesGui::FileIOFeedback::PROJECT_JSON_FILENAME_EXTENSION));
 
 		// Also add an 'all files' filter.
@@ -652,6 +655,19 @@ const QString GPlatesGui::FileIOFeedback::PROJECT_FILENAME_EXTENSION("gproj");
 const QString GPlatesGui::FileIOFeedback::PROJECT_XML_FILENAME_EXTENSION("gprojxml");
 const QString GPlatesGui::FileIOFeedback::PROJECT_JSON_FILENAME_EXTENSION(
 		GPlatesPresentation::ProjectManifest::filename_extension());
+
+
+bool
+GPlatesGui::FileIOFeedback::is_project_filename(
+		const QString &filename)
+{
+	return filename.endsWith("." + PROJECT_FILENAME_EXTENSION, Qt::CaseInsensitive) ||
+			filename.endsWith("." + PROJECT_JSON_FILENAME_EXTENSION, Qt::CaseInsensitive) ||
+			// A plain '.json' file is only a project if its content says it's a manifest -
+			// otherwise it remains a feature collection candidate (eg, GeoJSON data).
+			(filename.endsWith(".json", Qt::CaseInsensitive) &&
+					GPlatesPresentation::ProjectManifest::file_is_manifest(filename));
+}
 
 
 GPlatesGui::FileIOFeedback::FileIOFeedback(
@@ -1352,13 +1368,8 @@ GPlatesGui::FileIOFeedback::extract_project_filenames_from_file_urls(
 		{
 			const QString filename = url.toLocalFile();
 
-			// Add the file if it has the project file extension.
-			// A plain '.json' file is only a project if its content says it's a manifest -
-			// otherwise it remains a feature collection candidate (eg, GeoJSON data).
-			if (filename.endsWith(PROJECT_FILENAME_EXTENSION, Qt::CaseInsensitive) ||
-				filename.endsWith("." + PROJECT_JSON_FILENAME_EXTENSION, Qt::CaseInsensitive) ||
-				(filename.endsWith(".json", Qt::CaseInsensitive) &&
-						GPlatesPresentation::ProjectManifest::file_is_manifest(filename)))
+			// Add the file if it's a project file.
+			if (is_project_filename(filename))
 			{
 				project_filenames.push_back(filename);
 			}

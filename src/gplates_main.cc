@@ -63,7 +63,6 @@
 #include "maths/MathsUtils.h"
 
 #include "presentation/Application.h"
-#include "presentation/ProjectManifest.h"
 
 #include "qt-widgets/PythonInitFailedDialog.h"
 #include "qt-widgets/ViewportWindow.h"
@@ -379,14 +378,7 @@ namespace
 				const QString filename = QString(filenames[i].c_str());
 
 				// If the filename does not belong to a project file then consider it a feature collection.
-				// A plain '.json' file is only a project if its content says it's a manifest -
-				// otherwise it remains a feature collection candidate (eg, GeoJSON data).
-				if (filename.endsWith(GPlatesGui::FileIOFeedback::PROJECT_FILENAME_EXTENSION, Qt::CaseInsensitive) ||
-					filename.endsWith(
-							"." + GPlatesGui::FileIOFeedback::PROJECT_JSON_FILENAME_EXTENSION,
-							Qt::CaseInsensitive) ||
-					(filename.endsWith(".json", Qt::CaseInsensitive) &&
-							GPlatesPresentation::ProjectManifest::file_is_manifest(filename)))
+				if (GPlatesGui::FileIOFeedback::is_project_filename(filename))
 				{
 					if (command_line_options.project_filename)
 					{
@@ -436,12 +428,7 @@ namespace
 		{
 			const QString project_filename = vm[PROJECT_FILENAME_OPTION_NAME].as<std::string>().c_str();
 
-			if (!project_filename.endsWith(
-					GPlatesGui::FileIOFeedback::PROJECT_FILENAME_EXTENSION,
-					Qt::CaseInsensitive) &&
-				!project_filename.endsWith(
-					"." + GPlatesGui::FileIOFeedback::PROJECT_JSON_FILENAME_EXTENSION,
-					Qt::CaseInsensitive))
+			if (!GPlatesGui::FileIOFeedback::is_project_filename(project_filename))
 			{
 #if defined(Q_OS_MACOS)
 				// Mac OS X sometimes (when invoking from Finder or 'open' command) adds the
@@ -455,6 +442,8 @@ namespace
 					qWarning()
 							<< "Specified project file does not have a '."
 							<< GPlatesGui::FileIOFeedback::PROJECT_FILENAME_EXTENSION
+							<< "' or '."
+							<< GPlatesGui::FileIOFeedback::PROJECT_JSON_FILENAME_EXTENSION
 							<< "' filename extension.";
 					exit(1);
 				}
@@ -971,6 +960,11 @@ internal_main(int argc, char* argv[])
 	// This calls QMainWindow::show() and then performs extra actions that depend on the
 	// main window being visible.
 	application.get_main_window().display();
+
+	// The main window is now fully constructed, so macOS "open document" events (Finder
+	// double-click on a project file) can be handled - including one that arrived during
+	// startup (because the open request is what launched GPlates).
+	qapplication.set_main_window_ready();
 
 	// Start the application event loop.
 	const int ret = qapplication.exec();

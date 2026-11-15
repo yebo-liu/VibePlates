@@ -72,7 +72,7 @@ namespace GPlatesPresentation
 
 
 		/**
-		 * Filename extension (without leading '.') offered in the project save dialog: "gproj.json".
+		 * Filename extension (without leading '.') offered in the project save dialog: "gplatesproj".
 		 *
 		 * A function (not a global) so it can safely be used in the static initialisers of
 		 * other translation units (eg, FileIOFeedback's extension constant).
@@ -82,7 +82,8 @@ namespace GPlatesPresentation
 
 
 		/**
-		 * Returns true if @a filename looks like a manifest by name (any '.json' suffix).
+		 * Returns true if @a filename looks like a manifest by name: '.gplatesproj', or any
+		 * '.json' suffix (legacy '.gproj.json' manifests).
 		 */
 		bool
 		is_manifest_filename(

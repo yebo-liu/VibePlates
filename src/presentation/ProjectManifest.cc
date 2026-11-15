@@ -1215,7 +1215,7 @@ namespace GPlatesPresentation
 const QString &
 GPlatesPresentation::ProjectManifest::filename_extension()
 {
-	static const QString EXTENSION("gproj.json");
+	static const QString EXTENSION("gplatesproj");
 	return EXTENSION;
 }
 
@@ -1224,7 +1224,10 @@ bool
 GPlatesPresentation::ProjectManifest::is_manifest_filename(
 		const QString &filename)
 {
-	return filename.endsWith(".json", Qt::CaseInsensitive);
+	// '.gplatesproj' is the manifest extension; '.json' covers legacy '.gproj.json' manifests
+	// (and manifests saved under other '.json' names).
+	return filename.endsWith("." + filename_extension(), Qt::CaseInsensitive) ||
+			filename.endsWith(".json", Qt::CaseInsensitive);
 }
 
 

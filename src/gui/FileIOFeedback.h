@@ -121,6 +121,18 @@ namespace GPlatesGui
 		 */
 		static const QString PROJECT_JSON_FILENAME_EXTENSION;
 
+		/**
+		 * Returns true if @a filename should be opened as a project (rather than as a feature
+		 * collection): a '.gproj' or '.gplatesproj' file, or a '.json' file whose content is a
+		 * project manifest (legacy '.gproj.json' manifests).
+		 *
+		 * Used by drag-drop, the command line and macOS Finder open events.
+		 */
+		static
+		bool
+		is_project_filename(
+				const QString &filename);
+
 
 		explicit
 		FileIOFeedback(

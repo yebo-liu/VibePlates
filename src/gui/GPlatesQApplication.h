@@ -66,12 +66,30 @@ namespace GPlatesGui
 				int argc,
 				char* argv[]);
 
+		/**
+		 * Call once the main window has been fully constructed and displayed.
+		 *
+		 * Until then, macOS "open document" events (Finder double-click on a project file,
+		 * or 'open file.gplatesproj') are queued rather than handled, because they can arrive
+		 * while the application and main window are still being constructed. Any queued
+		 * project is opened by this call.
+		 */
+		void
+		set_main_window_ready();
+
 	protected:
 
 		virtual
 		bool
 		event(
 				QEvent *ev);
+
+	private:
+
+		bool d_main_window_ready;
+
+		//! Project file from an "open document" event that arrived before the main window was ready.
+		QString d_pending_project_filename;
 	};
 }
 

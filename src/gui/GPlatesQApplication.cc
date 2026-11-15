@@ -187,7 +187,8 @@ namespace
 GPlatesGui::GPlatesQApplication::GPlatesQApplication(
 		int &_argc,
 		char **_argv):
-	QApplication(_argc, _argv)
+	QApplication(_argc, _argv),
+	d_main_window_ready(false)
 {
 	// Initialise names used to identify GPlates. For example, in our preference settings and
 	// paths in the OS (via QStandardPaths).
@@ -268,10 +269,22 @@ GPlatesGui::GPlatesQApplication::event(
 		// I think the latter happens by default. For project files this is fine since a single
 		// GPlates instance should only open a single project file.
 		// In any case we can add the ability to load feature collection files if it's requested.
+		//
+		// NOTE: When GPlates is launched *by* the open request (ie, it wasn't already running),
+		// macOS delivers this event during startup, before the main window is fully constructed.
+		// Opening the project then crashes, so queue it until 'set_main_window_ready()'.
 		const QString project_filename = static_cast<QFileOpenEvent *>(ev)->file();
-		if (project_filename.endsWith(GPlatesGui::FileIOFeedback::PROJECT_FILENAME_EXTENSION, Qt::CaseInsensitive))
+		if (GPlatesGui::FileIOFeedback::is_project_filename(project_filename))
 		{
-			GPlatesPresentation::Application::instance().get_main_window().load_project(project_filename);
+			if (d_main_window_ready)
+			{
+				GPlatesPresentation::Application::instance().get_main_window().load_project(project_filename);
+			}
+			else
+			{
+				// Only one project can be open, so the most recent request wins.
+				d_pending_project_filename = project_filename;
+			}
 			return true;
 		}
 	}
@@ -279,3 +292,16 @@ GPlatesGui::GPlatesQApplication::event(
 	return QApplication::event(ev);
 }
 
+
+void
+GPlatesGui::GPlatesQApplication::set_main_window_ready()
+{
+	d_main_window_ready = true;
+
+	if (!d_pending_project_filename.isEmpty())
+	{
+		const QString project_filename = d_pending_project_filename;
+		d_pending_project_filename.clear();
+		GPlatesPresentation::Application::instance().get_main_window().load_project(project_filename);
+	}
+}
