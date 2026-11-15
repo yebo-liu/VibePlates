@@ -13,6 +13,8 @@ set(srcs
     AddClickedGeometriesToFeatureTable.h
     AgeColourPalettes.cc
     AgeColourPalettes.h
+    AgentCommandServer.cc
+    AgentCommandServer.h
     AnimationController.cc
     AnimationController.h
     BuiltinColourPalettes.cc

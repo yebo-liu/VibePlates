@@ -121,6 +121,7 @@
 #include "gui/FullScreenMode.h"
 #include "gui/GuiDebug.h"
 #include "gui/ImportMenu.h"
+#include "gui/AgentCommandServer.h"
 #include "gui/InstanceRegistry.h"
 #include "gui/PythonManager.h"
 #include "gui/RenderSettings.h"
@@ -486,6 +487,12 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 			QCoreApplication::instance(),
 			&QCoreApplication::aboutToQuit,
 			[]() { GPlatesGui::InstanceRegistry::remove_self_entry(); });
+
+	// Start the per-instance agent command channel: local automation (eg, an AI
+	// agent) can ask this instance to report its state or save/load a JSON
+	// project manifest by writing a command file into this process's
+	// agent-commands directory (a sibling of the instance registry).
+	new GPlatesGui::AgentCommandServer(d_application_state, get_view_state(), this);
 
 	set_window_title();
 
