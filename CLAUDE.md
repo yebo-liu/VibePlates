@@ -114,25 +114,36 @@ resolve. Phase 1 ships two metrics; phases 2 and 3 will add the rest.
   sub-segments and median spreading rate over `gpml:MidOceanRidge` sub-segments.
 
 ### JSON Project Manifests (agent-editable projects)
-A semantic plain-text project format (`.gproj.json`) designed so agents/humans can manage
+A semantic plain-text project format (`.gplatesproj`, JSON content) designed so agents/humans can manage
 GPlates projects by editing JSON — unlike `.gproj`/`.gprojxml` which are opaque Scribe
 object-graph dumps. Files: `src/presentation/ProjectManifest.h/.cc`; routing in
 `src/gui/FileIOFeedback.cc` (open/save project + drag-drop) and `src/gplates_main.cc`
-(command line: `gplates myproject.gproj.json`). UI: File → Open Project / Save Project As
-(filter "JSON project manifest (agent-editable)").
+(command line: `gplates myproject.gplatesproj`), and macOS Finder double-click
+(`src/gui/GPlatesQApplication.cc` QFileOpenEvent; UTI `org.gplates.gplatesproj` conforming to
+`public.json`, registered in `cmake/distribution/MacOSXBundleInfo.plist.in`). All "is this a
+project file?" checks go through `FileIOFeedback::is_project_filename()`. UI: File → Open
+Project / Save Project As (filter "GPlates text project (agent-editable)"; the default
+"Project files" filter lists both `.gproj` and `.gplatesproj`). Legacy `.gproj.json` / any
+`.json` whose content has `"format": "gplates-project"` still opens (content-sniffed).
 
-Scope (deliberate): (1) files to load, (2) layer order, (3) per-layer rendering.
+Scope (deliberate): (1) files to load, (2) layer order, (3) per-layer rendering,
+(4) anchor plate.
 Layers are NOT created from the manifest — files load with normal auto-layer-creation and
 the manifest *decorates* the resulting layers (matched by `file`+`type`, or `name` for
-file-less layers like TPW). Reconstruction time and anchor plate are NOT project state —
-both are preserved across a manifest load. Loading a manifest clears the current session
+file-less layers like TPW). The anchor plate IS project state (`anchor_plate_id`, added
+2026-11-15: it selects the reference frame); reconstruction time is NOT — it is preserved
+across a manifest load. Loading a manifest clears the current session
 first (saving it to recent sessions). A manifest-loaded session is not a tracked "project"
 (Save Project acts as Save As).
 
 Schema (top-level keys: `format`="gplates-project" **required**, `version`=1, `description`,
-`files`, `layers`). The `format` key is how GPlates distinguishes a manifest from other
+`anchor_plate_id`, `files`, `layers`). The `format` key is how GPlates distinguishes a manifest from other
 `.json` files — drag-drop and CLI content-sniff it (GeoJSON without it still loads as a
 feature collection; Open Project on a non-manifest JSON fails safely without touching the session):
+- `anchor_plate_id`: plate ID (non-negative whole number). Applied on load, written on save.
+  Absent → 0, same as a `.gproj` without one (the session clear resets the anchor to its
+  startup default; the manifest does NOT inherit the previous session's anchor). Invalid →
+  warning, 0.
 - `files`: array of paths, relative to the manifest's directory (absolute and `~/` also OK).
 - `layers`: array in layers-dialog order (**first entry = topmost = drawn on top**). Listed
   layers move to the top in manifest order; unlisted layers keep relative order below.
@@ -149,10 +160,16 @@ feature collection; Open Project on a non-manifest JSON fails safely without tou
   - VELOCITY_FIELD_CALCULATOR: `arrow_body_scale`, `arrowhead_scale`, `arrow_spacing`
   - RASTER: `opacity`, `intensity`, `surface_relief_scale`
   - TRUE_POLAR_WANDER: `pole_point_size`, `axis_line_width`
+  - RECONSTRUCTION: `rotation_files` (all rotation files feeding this one tree; extra files are
+    connected to the entry's layer and their own auto-created tree layers removed),
+    `default_reconstruction_tree` (bool; else the first combined tree becomes default). Needed
+    because `ReconstructGraph::auto_create_layer` gives each .rot its own tree and makes the newest
+    the default - without `rotation_files` a multi-rotation model uses only the last-loaded file.
+    Save writes both keys (`apply_reconstruction_tree_entries()` in ProjectManifest.cc).
 - `style` (colouring): `"Category"`, `"Category/StyleName"`, or
   `{"category": ..., "name": ..., "config": {...}}`. Category/style/config-item names come
   from the DrawStyleManager — the reliable way to learn them is to set styles in the GUI and
-  Save Project As `.gproj.json`, then read the output. Unknown styles/config → warning, style
+  Save Project As `.gplatesproj`, then read the output. Unknown styles/config → warning, style
   left at default. A requested config with no matching style clones the category template
   (same mechanism as project restore); styles are applied via the `DrawStyleDialog::reset()`
   hack (required — the dialog otherwise clobbers styles set directly on visual layer params).
@@ -160,7 +177,31 @@ feature collection; Open Project on a non-manifest JSON fails safely without tou
 Load semantics: fatal errors (unreadable/parse/format mismatch) abort before touching the
 session; everything else is a warning (missing files skipped, unmatched entries, unknown
 keys/values listed with valid alternatives) shown in one dialog. Round-trip: Save Project As
-`.gproj.json` emits every supported key for every layer — the schema is self-documenting.
+`.gplatesproj` emits every supported key for every layer — the schema is self-documenting.
+
+#### Agent command channel (drive a *running* instance from the CLI)
+`src/gui/AgentCommandServer.h/.cc` (started in the ViewportWindow ctor). Every instance
+watches a per-PID command file, so an agent can ask a running GPlates to report state or
+save/load a manifest **without GUI automation**:
+
+1. **Discover instances**: read `~/Library/Application Support/GPlates/GPlates/instances/<pid>.json`
+   (InstanceRegistry: `pid`, `started_at`, `project_path`). Skip dead PIDs (`kill -0`).
+   Rank by `started_at` ascending = the `[N]` prefix in window titles.
+2. **Send a command** (atomic write: temp file in the same dir, then `mv`) to
+   `~/Library/Application Support/GPlates/GPlates/agent-commands/<pid>/command.json`:
+   `{"id": "<unique>", "command": "info" | "save_project_manifest" | "load_project_manifest",
+     "path": "/abs/file.gplatesproj"}` (`path` for save/load only, must be absolute).
+3. **Poll** `.../agent-commands/<pid>/result.json` until its `id` matches: `{"ok", "error",
+   "warnings", ...}`; `info` returns `files`, `layer_count`, `reconstruction_trees`
+   (`[{rotation_files, default}]`), `reconstruction_time`, `anchor_plate_id`, `project_path`.
+
+Save is dialog-free and side-effect-free. Load **replaces the session** (current one is saved
+to recent sessions first) — send only when the user explicitly asks. The command file is
+consumed (deleted) as soon as it's read; results are written atomically via QSaveFile.
+User-level skill `~/.claude/skills/gplatesproj/` packages all of this (house style, model-folder
+workflow, rotation-tree rule, `check_manifest.py` / `throwaway.py` / `gplates_cmd.py` scripts).
+Typical agent workflow: "save your project" → `save_project_manifest` → edit the JSON →
+`load_project_manifest` to apply.
 
 ## Conventions
 - Smart pointers: GPlatesUtils::non_null_intrusive_ptr extensively used

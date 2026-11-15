@@ -23,6 +23,7 @@
  * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 
+#include <cmath>
 #include <cstddef>
 #include <map>
 #include <vector>
@@ -62,6 +63,7 @@
 #include "app-logic/FeatureCollectionFileState.h"
 #include "app-logic/Layer.h"
 #include "app-logic/LayerTaskType.h"
+#include "app-logic/ReconstructGraph.h"
 
 #include "gui/Dialogs.h"
 #include "gui/DrawStyleAdapters.h"
@@ -273,6 +275,9 @@ namespace GPlatesPresentation
 		{
 			switch (type)
 			{
+			case GPlatesAppLogic::LayerTaskType::RECONSTRUCTION:
+				return QSet<QString>{"rotation_files", "default_reconstruction_tree"};
+
 			case GPlatesAppLogic::LayerTaskType::RASTER:
 				return QSet<QString>{"opacity", "intensity", "surface_relief_scale"};
 
@@ -346,16 +351,17 @@ namespace GPlatesPresentation
 		}
 
 		/**
-		 * Absolute path of the file connected to the layer's main input channel,
-		 * or an empty string if the layer has no file input (eg, a TPW layer).
+		 * Absolute paths of all files connected to the layer's main input channel, in connection
+		 * order. Usually one file; a reconstruction tree layer can combine several rotation files.
 		 */
-		QString
-		get_layer_main_input_file_path(
+		QStringList
+		get_layer_main_input_file_paths(
 				const GPlatesAppLogic::Layer &layer)
 		{
+			QStringList file_paths;
 			if (!layer.is_valid())
 			{
-				return QString();
+				return file_paths;
 			}
 
 			const std::vector<GPlatesAppLogic::Layer::InputConnection> main_inputs =
@@ -371,12 +377,225 @@ namespace GPlatesPresentation
 							.get_qfileinfo().absoluteFilePath();
 					if (!file_path.isEmpty())
 					{
-						return QDir::cleanPath(file_path);
+						file_paths.push_back(QDir::cleanPath(file_path));
 					}
 				}
 			}
 
-			return QString();
+			return file_paths;
+		}
+
+		/**
+		 * Absolute path of the (first) file connected to the layer's main input channel,
+		 * or an empty string if the layer has no file input (eg, a TPW layer).
+		 */
+		QString
+		get_layer_main_input_file_path(
+				const GPlatesAppLogic::Layer &layer)
+		{
+			const QStringList file_paths = get_layer_main_input_file_paths(layer);
+			return file_paths.isEmpty() ? QString() : file_paths.front();
+		}
+
+
+		bool
+		contains_path(
+				const QStringList &paths,
+				const QString &path)
+		{
+			for (const QString &p : paths)
+			{
+				if (p.compare(path, Qt::CaseInsensitive) == 0)
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+
+
+		/**
+		 * Applies the "rotation_files" and "default_reconstruction_tree" keys of RECONSTRUCTION
+		 * layer entries.
+		 *
+		 * GPlates auto-creates one reconstruction tree layer per rotation file, and each new one
+		 * becomes the default tree - so when a model has several rotation files only the last one
+		 * loaded would drive the reconstruction. "rotation_files" connects every listed rotation
+		 * file to the entry's layer (and removes the single-file tree layers auto-created for
+		 * them); "default_reconstruction_tree": true selects the tree that other layers use.
+		 * If no entry sets the default explicitly, the first combined tree becomes the default.
+		 */
+		void
+		apply_reconstruction_tree_entries(
+				const QJsonObject &root,
+				const QMap<QString, QString> &manifest_path_to_absolute,
+				const QDir &manifest_dir,
+				GPlatesAppLogic::ApplicationState &application_state,
+				QStringList &warnings)
+		{
+			if (!root.value("layers").isArray())
+			{
+				return;
+			}
+
+			GPlatesAppLogic::ReconstructGraph &reconstruct_graph = application_state.get_reconstruct_graph();
+			const std::vector<GPlatesAppLogic::FeatureCollectionFileState::file_reference> loaded_files =
+					application_state.get_feature_collection_file_state().get_loaded_files();
+
+			const auto resolve = [&](const QString &path_as_written) -> QString
+			{
+				return manifest_path_to_absolute.contains(path_as_written)
+						? manifest_path_to_absolute.value(path_as_written)
+						: resolve_manifest_path(path_as_written, manifest_dir);
+			};
+
+			GPlatesAppLogic::Layer explicit_default_tree;
+			GPlatesAppLogic::Layer first_combined_tree;
+			std::vector<GPlatesAppLogic::Layer> layers_to_remove;
+
+			const QJsonArray layers_json = root.value("layers").toArray();
+			for (int n = 0; n < layers_json.size(); ++n)
+			{
+				const QJsonObject layer_json = layers_json.at(n).toObject();
+				if (layer_json.value("type").toString().compare("RECONSTRUCTION", Qt::CaseInsensitive) != 0 ||
+					(!layer_json.contains("rotation_files") && !layer_json.contains("default_reconstruction_tree")))
+				{
+					continue;
+				}
+				const QString entry_description = QString("layers[%1]").arg(n);
+
+				if (!layer_json.value("file").isString())
+				{
+					warnings.push_back(entry_description +
+							": 'rotation_files'/'default_reconstruction_tree' need a 'file' naming the "
+							"tree's first rotation file - ignored.");
+					continue;
+				}
+				const QString tree_file_path = resolve(layer_json.value("file").toString());
+
+				// Find the reconstruction tree layer fed by the entry's file.
+				GPlatesAppLogic::Layer tree_layer;
+				for (GPlatesAppLogic::Layer layer : reconstruct_graph)
+				{
+					if (layer.is_valid() &&
+						layer.get_type() == GPlatesAppLogic::LayerTaskType::RECONSTRUCTION &&
+						contains_path(get_layer_main_input_file_paths(layer), tree_file_path))
+					{
+						tree_layer = layer;
+						break;
+					}
+				}
+				if (!tree_layer.is_valid())
+				{
+					warnings.push_back(entry_description +
+							": no reconstruction tree layer is fed by '" + layer_json.value("file").toString() +
+							"' (is it listed in 'files' and does it contain rotations?) - entry ignored.");
+					continue;
+				}
+
+				if (layer_json.contains("rotation_files"))
+				{
+					if (!layer_json.value("rotation_files").isArray())
+					{
+						warnings.push_back(entry_description +
+								": 'rotation_files' must be an array of paths (as written in 'files') - ignored.");
+					}
+					else
+					{
+						const QJsonArray rotation_files_json = layer_json.value("rotation_files").toArray();
+						for (const QJsonValue &rotation_file_value : rotation_files_json)
+						{
+							const QString rotation_file_path = resolve(rotation_file_value.toString());
+							if (contains_path(get_layer_main_input_file_paths(tree_layer), rotation_file_path))
+							{
+								continue;  // Already feeds this tree (eg, the entry's own 'file').
+							}
+
+							boost::optional<GPlatesAppLogic::FeatureCollectionFileState::file_reference> rotation_file_ref;
+							for (const auto &file_ref : loaded_files)
+							{
+								if (QDir::cleanPath(file_ref.get_file().get_file_info().get_qfileinfo().absoluteFilePath())
+										.compare(rotation_file_path, Qt::CaseInsensitive) == 0)
+								{
+									rotation_file_ref = file_ref;
+									break;
+								}
+							}
+							if (!rotation_file_ref)
+							{
+								warnings.push_back(entry_description +
+										": rotation file '" + rotation_file_value.toString() +
+										"' is not loaded (list it in 'files') - not added to the tree.");
+								continue;
+							}
+
+							// The single-file tree layer GPlates auto-created for this rotation file is
+							// now redundant - remove it so it can't become the default tree.
+							for (GPlatesAppLogic::Layer layer : reconstruct_graph)
+							{
+								if (layer.is_valid() &&
+									!(layer == tree_layer) &&
+									layer.get_type() == GPlatesAppLogic::LayerTaskType::RECONSTRUCTION)
+								{
+									const QStringList layer_files = get_layer_main_input_file_paths(layer);
+									if (layer_files.size() == 1 &&
+										layer_files.front().compare(rotation_file_path, Qt::CaseInsensitive) == 0)
+									{
+										layers_to_remove.push_back(layer);
+									}
+								}
+							}
+
+							tree_layer.connect_input_to_file(
+									reconstruct_graph.get_input_file(rotation_file_ref.get()),
+									tree_layer.get_main_input_feature_collection_channel());
+						}
+
+						if (!first_combined_tree.is_valid())
+						{
+							first_combined_tree = tree_layer;
+						}
+					}
+				}
+
+				if (layer_json.contains("default_reconstruction_tree"))
+				{
+					if (!layer_json.value("default_reconstruction_tree").isBool())
+					{
+						warnings.push_back(entry_description +
+								": 'default_reconstruction_tree' should be true or false - ignored.");
+					}
+					else if (layer_json.value("default_reconstruction_tree").toBool())
+					{
+						explicit_default_tree = tree_layer;
+					}
+				}
+			}
+
+			// Choose the default tree before removing layers (so the removals can't leave
+			// GPlates without a default).
+			if (explicit_default_tree.is_valid())
+			{
+				reconstruct_graph.set_default_reconstruction_tree_layer(explicit_default_tree);
+			}
+			else if (first_combined_tree.is_valid())
+			{
+				reconstruct_graph.set_default_reconstruction_tree_layer(first_combined_tree);
+			}
+
+			if (!layers_to_remove.empty())
+			{
+				GPlatesAppLogic::ReconstructGraph::AddOrRemoveLayersGroup remove_layers_group(reconstruct_graph);
+				remove_layers_group.begin_add_or_remove_layers();
+				for (const GPlatesAppLogic::Layer &layer : layers_to_remove)
+				{
+					if (layer.is_valid())
+					{
+						reconstruct_graph.remove_layer(layer);
+					}
+				}
+				remove_layers_group.end_add_or_remove_layers();
+			}
 		}
 
 
@@ -1319,14 +1538,38 @@ GPlatesPresentation::ProjectManifest::load(
 	}
 
 	// Warn about unknown top-level keys.
-	const QSet<QString> allowed_root_keys{"format", "version", "description", "files", "layers"};
+	const QSet<QString> allowed_root_keys{
+			"format", "version", "description", "anchor_plate_id", "files", "layers"};
 	for (const QString &key : root.keys())
 	{
 		if (!allowed_root_keys.contains(key))
 		{
 			result.warnings.push_back(
-					QString("Unrecognised top-level key '%1' (recognised: description, files, format, "
-							"layers, version).").arg(key));
+					QString("Unrecognised top-level key '%1' (recognised: anchor_plate_id, description, "
+							"files, format, layers, version).").arg(key));
+		}
+	}
+
+	// The anchored plate is project state (it selects the reference frame the model is shown in).
+	// A manifest without "anchor_plate_id" opens with the default anchor (zero) - the same as a
+	// '.gproj' without one - rather than inheriting the anchor of whatever was loaded before.
+	GPlatesModel::integer_plate_id_type manifest_anchored_plate_id = 0;
+	if (root.contains("anchor_plate_id"))
+	{
+		const QJsonValue anchor_value = root.value("anchor_plate_id");
+		const double anchor_number = anchor_value.toDouble(-1.0);
+		if (anchor_value.isDouble() &&
+			anchor_number >= 0 &&
+			anchor_number <= 2147483647.0 &&
+			anchor_number == std::floor(anchor_number))
+		{
+			manifest_anchored_plate_id =
+					static_cast<GPlatesModel::integer_plate_id_type>(anchor_number);
+		}
+		else
+		{
+			result.warnings.push_back(
+					"'anchor_plate_id' should be a plate ID (a non-negative whole number) - using 0.");
 		}
 	}
 
@@ -1408,10 +1651,9 @@ GPlatesPresentation::ProjectManifest::load(
 			Application::instance().get_application_state();
 	ViewState &view_state = Application::instance().get_view_state();
 
-	// The reconstruction time and anchored plate are not project state - preserve them.
+	// The reconstruction time is deliberately not project state - preserve it.
+	// (The anchored plate *is* project state - see 'manifest_anchored_plate_id' above.)
 	const double reconstruction_time = application_state.get_current_reconstruction_time();
-	const GPlatesModel::integer_plate_id_type anchored_plate_id =
-			application_state.get_current_anchored_plate_id();
 
 	{
 		// Block reconstructions until the session has been fully assembled.
@@ -1426,6 +1668,11 @@ GPlatesPresentation::ProjectManifest::load(
 			// the default layer setup rather than describing the layer graph itself.
 			application_state.get_feature_collection_file_io().load_files(files_to_load);
 		}
+
+		// Combine rotation files into reconstruction trees and pick the default tree. This
+		// can remove auto-created layers, so it runs before the layers are matched below.
+		apply_reconstruction_tree_entries(
+				root, manifest_path_to_absolute, manifest_dir, application_state, result.warnings);
 
 		//
 		// Match manifest layer entries to the (auto-created) layers and decorate them.
@@ -1618,8 +1865,9 @@ GPlatesPresentation::ProjectManifest::load(
 			}
 		}
 
-		// Restore the view time and anchored plate that the session clear reset.
-		application_state.set_anchored_plate_id(anchored_plate_id);
+		// Apply the project's anchored plate, and restore the view time that the session
+		// clear reset.
+		application_state.set_anchored_plate_id(manifest_anchored_plate_id);
 		application_state.set_reconstruction_time(reconstruction_time);
 	}
 
@@ -1706,6 +1954,32 @@ GPlatesPresentation::ProjectManifest::save(
 		layer_json["visible"] = info.visual_layer->is_visible();
 		layer_json["enabled"] = layer.is_active();
 
+		if (info.type == GPlatesAppLogic::LayerTaskType::RECONSTRUCTION)
+		{
+			// A tree combining several rotation files must be recorded, otherwise reloading
+			// would give one tree per file (and only the last loaded would be used).
+			const QStringList rotation_file_paths = get_layer_main_input_file_paths(layer);
+			if (rotation_file_paths.size() > 1)
+			{
+				QJsonArray rotation_files_json;
+				for (const QString &rotation_file_path : rotation_file_paths)
+				{
+					rotation_files_json.push_back(
+							absolute_to_manifest_path.contains(rotation_file_path)
+									? absolute_to_manifest_path.value(rotation_file_path)
+									: make_manifest_path(rotation_file_path, manifest_dir));
+				}
+				layer_json["rotation_files"] = rotation_files_json;
+			}
+
+			const GPlatesAppLogic::Layer default_tree =
+					application_state.get_reconstruct_graph().get_default_reconstruction_tree_layer();
+			if (default_tree.is_valid() && default_tree == layer)
+			{
+				layer_json["default_reconstruction_tree"] = true;
+			}
+		}
+
 		const QJsonObject style_json =
 				save_draw_style_json(*info.visual_layer->get_visual_layer_params());
 		if (!style_json.isEmpty())
@@ -1730,6 +2004,7 @@ GPlatesPresentation::ProjectManifest::save(
 	QJsonObject root;
 	root["format"] = MANIFEST_FORMAT_ID;
 	root["version"] = MANIFEST_FORMAT_VERSION;
+	root["anchor_plate_id"] = static_cast<qint64>(application_state.get_current_anchored_plate_id());
 	root["files"] = files_json;
 	root["layers"] = layers_json;
 

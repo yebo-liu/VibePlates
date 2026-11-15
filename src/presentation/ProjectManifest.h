@@ -49,8 +49,10 @@ namespace GPlatesPresentation
 	 * runs when the files load, and the manifest then *decorates* the resulting layers
 	 * (matched by file and/or layer type).  Anything not mentioned keeps its default.
 	 *
-	 * The reconstruction time and anchored plate are deliberately not part of a manifest;
-	 * loading one preserves the current view time and anchor.
+	 * A manifest also records the anchored plate id ("anchor_plate_id" - the reference frame
+	 * the model is shown in); one without it opens with the default anchor (zero), like a
+	 * '.gproj'. The reconstruction time is deliberately not part of a manifest; loading one
+	 * preserves the current view time.
 	 */
 	namespace ProjectManifest
 	{
@@ -108,7 +110,8 @@ namespace GPlatesPresentation
 		 * manifest's files (with normal auto-layer-creation) and applies layer order, visibility
 		 * and rendering options.
 		 *
-		 * The current reconstruction time and anchored plate id are preserved across the load.
+		 * The manifest's anchored plate id is applied (zero if it has none). The current
+		 * reconstruction time is preserved across the load.
 		 *
 		 * Can throw the file-loading exceptions that FeatureCollectionFileIO can throw.
 		 */
