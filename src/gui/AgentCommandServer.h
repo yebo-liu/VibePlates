@@ -16,7 +16,12 @@
  *
  *   command.json:  { "id": "<any string>",
  *                    "command": "info" | "save_project_manifest" | "load_project_manifest",
- *                    "path": "/absolute/path.gplatesproj" }   // for save/load
+ *                    "path": "/absolute/path.gplatesproj",    // for save/load
+ *                    "make_current": bool }                   // for save (optional)
+ *
+ * A load makes the instance known by the loaded manifest (its name is shown in the
+ * window title and reported as "project_path"). A save is a side-effect-free snapshot
+ * unless "make_current" is true, in which case it acts like "Save Project As".
  *
  *   result.json:   { "id": ..., "command": ..., "ok": bool,
  *                    "error": "...",            // when ok is false

@@ -1529,6 +1529,11 @@ GPlatesGui::FileIOFeedback::save_project(
 			return false;
 		}
 
+		// As with saving a regular project, the session is now known by the file just saved to
+		// (its name is shown in the main window's title).
+		view_state().get_session_management().set_project_manifest_filename(
+				QFileInfo(project_filename).absoluteFilePath());
+
 		show_project_manifest_warnings(
 				parent_widget,
 				tr("JSON Project Manifest Warnings"),

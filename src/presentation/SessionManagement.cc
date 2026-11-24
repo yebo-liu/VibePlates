@@ -427,23 +427,47 @@ void
 GPlatesPresentation::SessionManagement::set_project(
 		boost::optional<ProjectInfo> project)
 {
-	// Previous project filename (if any).
-	boost::optional<QString> previous_project_filename;
-	if (d_project)
-	{
-		previous_project_filename = d_project->get_project_filename();
-	}
+	// Previous project (or project manifest) filename, if any.
+	const boost::optional<QString> previous_project_filename = get_current_project_filename();
 
 	d_project = project;
-
-	// Current project filename (if any).
-	boost::optional<QString> current_project_filename;
-	if (d_project)
-	{
-		current_project_filename = d_project->get_project_filename();
-	}
+	// The session is now either this project or no project at all - in both cases it no
+	// longer corresponds to a JSON project manifest.
+	d_project_manifest_filename = boost::none;
 
 	// Emit signal if project filename changed.
+	const boost::optional<QString> current_project_filename = get_current_project_filename();
+	if (current_project_filename != previous_project_filename)
+	{
+		Q_EMIT changed_project_filename(current_project_filename);
+	}
+}
+
+
+boost::optional<QString>
+GPlatesPresentation::SessionManagement::get_current_project_filename() const
+{
+	if (d_project)
+	{
+		return d_project->get_project_filename();
+	}
+
+	return d_project_manifest_filename;
+}
+
+
+void
+GPlatesPresentation::SessionManagement::set_project_manifest_filename(
+		const QString &manifest_filename)
+{
+	const boost::optional<QString> previous_project_filename = get_current_project_filename();
+
+	// The session is now known by the manifest (like saving a project under another name).
+	d_project = boost::none;
+	d_project_manifest_filename = manifest_filename;
+
+	// Emit signal if project filename changed.
+	const boost::optional<QString> current_project_filename = get_current_project_filename();
 	if (current_project_filename != previous_project_filename)
 	{
 		Q_EMIT changed_project_filename(current_project_filename);

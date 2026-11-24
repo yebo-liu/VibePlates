@@ -272,10 +272,11 @@ GPlatesGui::AgentCommandServer::execute_command(
 		}
 		result["reconstruction_trees"] = trees_json;
 
-		boost::optional<GPlatesPresentation::SessionManagement::ProjectInfo> project =
-				d_view_state.get_session_management().is_current_session_a_project();
-		result["project_path"] = project
-				? QJsonValue(project->get_project_filename())
+		// The project file ('.gproj', or '.gplatesproj' manifest) the session is known by, if any.
+		const boost::optional<QString> project_filename =
+				d_view_state.get_session_management().get_current_project_filename();
+		result["project_path"] = project_filename
+				? QJsonValue(project_filename.get())
 				: QJsonValue();
 
 		return;
@@ -297,6 +298,16 @@ GPlatesGui::AgentCommandServer::execute_command(
 		if (command_name == "save_project_manifest")
 		{
 			manifest_result = GPlatesPresentation::ProjectManifest::save(path);
+
+			// By default a save is a side-effect-free snapshot. With "make_current" the session
+			// becomes known by the saved manifest (like "Save Project As" in the GUI) so that the
+			// main window's title shows its name.
+			if (manifest_result.success &&
+				command.value("make_current").toBool(false))
+			{
+				d_view_state.get_session_management().set_project_manifest_filename(
+						QFileInfo(path).absoluteFilePath());
+			}
 		}
 		else
 		{

@@ -1871,6 +1871,11 @@ GPlatesPresentation::ProjectManifest::load(
 		application_state.set_reconstruction_time(reconstruction_time);
 	}
 
+	// The session is now known by this manifest (its name is shown in the main window's title).
+	// This comes last since clearing the session above also cleared any previous association.
+	view_state.get_session_management().set_project_manifest_filename(
+			QFileInfo(manifest_filename).absoluteFilePath());
+
 	result.success = true;
 	return result;
 }

@@ -113,6 +113,10 @@ namespace GPlatesPresentation
 		 * The manifest's anchored plate id is applied (zero if it has none). The current
 		 * reconstruction time is preserved across the load.
 		 *
+		 * On success the session becomes known by the manifest
+		 * (see SessionManagement::set_project_manifest_filename) - its name appears in the
+		 * main window's title.
+		 *
 		 * Can throw the file-loading exceptions that FeatureCollectionFileIO can throw.
 		 */
 		Result
@@ -125,6 +129,10 @@ namespace GPlatesPresentation
 		 * Writes the current session (loaded files, layer order, rendering options) to
 		 * @a manifest_filename as indented JSON. File paths are written relative to the
 		 * manifest's directory when the file lives under it, otherwise absolute.
+		 *
+		 * This only writes the file. A caller that wants the session to be known by the saved
+		 * manifest from now on (as "Save Project As" does) should follow a successful save with
+		 * SessionManagement::set_project_manifest_filename.
 		 */
 		Result
 		save(

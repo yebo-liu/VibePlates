@@ -1792,7 +1792,15 @@ GPlatesQtWidgets::ViewportWindow::handle_changed_project_filename(
 	if (project_filename)
 	{
 		// 'completeBaseName()' removes the path and the last extension.
-		const QString project_file_display_name = QFileInfo(project_filename.get()).completeBaseName();
+		QString project_file_display_name = QFileInfo(project_filename.get()).completeBaseName();
+
+		// A legacy text project is named 'name.gproj.json' - also remove its inner extension.
+		const QString legacy_inner_extension(".gproj");
+		if (project_file_display_name.size() > legacy_inner_extension.size() &&
+			project_file_display_name.endsWith(legacy_inner_extension, Qt::CaseInsensitive))
+		{
+			project_file_display_name.chop(legacy_inner_extension.size());
+		}
 
 		set_window_title(project_file_display_name);
 	}

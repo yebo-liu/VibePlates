@@ -133,8 +133,17 @@ the manifest *decorates* the resulting layers (matched by `file`+`type`, or `nam
 file-less layers like TPW). The anchor plate IS project state (`anchor_plate_id`, added
 2026-11-15: it selects the reference frame); reconstruction time is NOT — it is preserved
 across a manifest load. Loading a manifest clears the current session
-first (saving it to recent sessions). A manifest-loaded session is not a tracked "project"
-(Save Project acts as Save As).
+first (saving it to recent sessions).
+
+Window title / project identity: a session loaded from a manifest, or saved to one with Save
+Project As, is *known by* that manifest - `SessionManagement::set_project_manifest_filename()`,
+which emits the same `changed_project_filename` signal a `.gproj` does, so the window title
+shows the project's name (`[N] GPlates (version) - Name`, without the extension) and the
+instance registry / agent `info` report it as `project_path`
+(`SessionManagement::get_current_project_filename()` covers both kinds). It ends when the
+session is cleared or another project/session is loaded. It is still not a scribe project:
+`is_current_session_a_project()` is none, there is no unsaved-session-state tracking, and
+Save Project (Cmd+S) still acts as Save As.
 
 Schema (top-level keys: `format`="gplates-project" **required**, `version`=1, `description`,
 `anchor_plate_id`, `files`, `layers`). The `format` key is how GPlates distinguishes a manifest from other
@@ -190,12 +199,15 @@ save/load a manifest **without GUI automation**:
 2. **Send a command** (atomic write: temp file in the same dir, then `mv`) to
    `~/Library/Application Support/GPlates/GPlates/agent-commands/<pid>/command.json`:
    `{"id": "<unique>", "command": "info" | "save_project_manifest" | "load_project_manifest",
-     "path": "/abs/file.gplatesproj"}` (`path` for save/load only, must be absolute).
+     "path": "/abs/file.gplatesproj", "make_current": true}` (`path` for save/load only, must be
+   absolute; `make_current` is optional, save only - see below).
 3. **Poll** `.../agent-commands/<pid>/result.json` until its `id` matches: `{"ok", "error",
    "warnings", ...}`; `info` returns `files`, `layer_count`, `reconstruction_trees`
    (`[{rotation_files, default}]`), `reconstruction_time`, `anchor_plate_id`, `project_path`.
 
-Save is dialog-free and side-effect-free. Load **replaces the session** (current one is saved
+Save is dialog-free and side-effect-free (a snapshot: the window keeps its current project
+name) unless `"make_current": true`, which makes it act like Save Project As - the window title
+and `project_path` switch to the saved file. Load **replaces the session** (current one is saved
 to recent sessions first) — send only when the user explicitly asks. The command file is
 consumed (deleted) as soon as it's read; results are written atomically via QSaveFile.
 User-level skill `~/.claude/skills/gplatesproj/` packages all of this (house style, model-folder

@@ -418,6 +418,33 @@ namespace GPlatesPresentation
 
 
 		/**
+		 * Returns the filename of the project file the current session was opened from, or last
+		 * saved to, otherwise returns none.
+		 *
+		 * This is either a project (see @a is_current_session_a_project) or a JSON project
+		 * manifest (see @a set_project_manifest_filename). It is the filename reported by the
+		 * @a changed_project_filename signal (and shown in the main window's title).
+		 */
+		boost::optional<QString>
+		get_current_project_filename() const;
+
+
+		/**
+		 * Associates the current session with the JSON project manifest ('.gplatesproj') it was
+		 * just loaded from, or saved to (see ProjectManifest), so that the session is known by
+		 * the manifest's name. Emits @a changed_project_filename if the filename changed.
+		 *
+		 * A manifest session is not a project as far as @a is_current_session_a_project is
+		 * concerned (there is no tracking of unsaved session state) - any current project is
+		 * replaced by the manifest. The association ends when another project or session is
+		 * loaded, when the session is saved to a project file, or when the session is cleared.
+		 */
+		void
+		set_project_manifest_filename(
+				const QString &manifest_filename);
+
+
+		/**
 		 * Retrieves the project information from the specified project file.
 		 */
 		ProjectInfo
@@ -478,6 +505,9 @@ namespace GPlatesPresentation
 		 * @a project_filename is boost::none when the current session no longer corresponds to a
 		 * project. This happens when either an internal session is loaded (@a load_previous_session)
 		 * or the current session is cleared (@a clear_session).
+		 *
+		 * The filename is that of a project or of a JSON project manifest
+		 * (see @a get_current_project_filename).
 		 */
 		void
 		changed_project_filename(
@@ -590,6 +620,13 @@ namespace GPlatesPresentation
 		 * This is boost::none if an internal session is currently loaded or the session has been cleared.
 		 */
 		boost::optional<ProjectInfo> d_project;
+
+		/**
+		 * The JSON project manifest the current session was loaded from, or saved to (if any).
+		 *
+		 * Only one of this and @a d_project is set at any time.
+		 */
+		boost::optional<QString> d_project_manifest_filename;
 	};
 }
 
