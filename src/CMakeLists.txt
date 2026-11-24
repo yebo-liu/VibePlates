@@ -813,7 +813,11 @@ if (GPLATES_BUILD_GPLATES)
 
 				MACOSX_BUNDLE_INFO_STRING "${PROJECT_DESCRIPTION}"
 				MACOSX_BUNDLE_ICON_FILE gplates_desktop_icon.icns
-				MACOSX_BUNDLE_GUI_IDENTIFIER "GPlates ${GPLATES_VERSION_PRERELEASE_USER}-${CMAKE_SYSTEM}"
+				# A valid, stable bundle identifier (letters, digits, '-' and '.' only). The upstream
+				# value ("GPlates <version>-<OS version>") contains spaces, which macOS does not allow,
+				# and changes with every version and OS update - the Dock and LaunchServices key apps
+				# by this identifier. Distinct from official GPlates releases so both can be installed.
+				MACOSX_BUNDLE_GUI_IDENTIFIER "org.gplates.gplates-cc"
 				MACOSX_BUNDLE_LONG_VERSION_STRING "GPlates ${GPLATES_VERSION_PRERELEASE_USER}"
 				MACOSX_BUNDLE_BUNDLE_NAME "GPlates"
 				MACOSX_BUNDLE_SHORT_VERSION_STRING "${GPLATES_VERSION}"
