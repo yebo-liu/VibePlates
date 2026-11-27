@@ -2025,8 +2025,12 @@ GPlatesQtWidgets::ViewportWindow::install_instance_switch_shortcuts()
 	for (int n = 1; n <= 9; ++n)
 	{
 		QAction *action = new QAction(this);
-		// On macOS Qt::ALT maps to the Option key, which is what we want.
-		action->setShortcut(QKeySequence(Qt::ALT + (Qt::Key_0 + n)));
+		// The plain number key N (which used to select the N-th canvas tool workflow tab), and
+		// Option+N (Qt::ALT is the Option key on macOS). Text fields and spin boxes still receive
+		// typed digits: they claim plain keys via QEvent::ShortcutOverride.
+		action->setShortcuts(QList<QKeySequence>()
+				<< QKeySequence(Qt::Key_0 + n)
+				<< QKeySequence(Qt::ALT + (Qt::Key_0 + n)));
 		action->setShortcutContext(Qt::ApplicationShortcut);
 		QObject::connect(
 				action,

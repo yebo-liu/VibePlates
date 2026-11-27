@@ -237,8 +237,9 @@ GPlatesQtWidgets::CanvasToolBarDockWidget::CanvasToolBarDockWidget(
 	// which can occur when the same tool type is used by multiple workflows.
 	set_up_canvas_tool_shortcuts();
 
-	// Setup canvas workflow shortcuts (for the workflow tabs).
-	set_up_canvas_workflow_shortcuts();
+	// NOTE: The plain number keys 1-9 no longer select the workflow tabs - they switch between
+	// running GPlates instances instead (see ViewportWindow::install_instance_switch_shortcuts()).
+	// The tools themselves keep their letter shortcuts.
 
 	// Handle enable/disable of canvas tools.
 	QObject::connect(

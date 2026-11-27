@@ -350,8 +350,8 @@ namespace GPlatesQtWidgets
 				boost::optional<QString> project_filename = boost::none);
 
 		/**
-		 * Register Alt+1..Alt+9 shortcuts that activate the matching running
-		 * GPlates process (sorted by start time, 1-based).
+		 * Register 1..9 (and Option/Alt+1..9) shortcuts that activate the matching
+		 * running GPlates process (sorted by start time, 1-based).
 		 */
 		void
 		install_instance_switch_shortcuts();

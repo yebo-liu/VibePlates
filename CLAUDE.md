@@ -229,6 +229,14 @@ Open Project, incl. the unsaved-changes prompt); Cmd+Return / Open in New Window
 project open in this window is shown in bold. `.gprojxml` is now also accepted by
 `FileIOFeedback::is_project_filename()` (command line, drag-drop, Finder).
 
+### Switching between instances (number keys)
+`ViewportWindow::install_instance_switch_shortcuts()`: the plain keys 1-9 (and Option+1-9) raise the
+N-th running GPlates instance - N is the `[N]` prefix in window titles (InstanceRegistry,
+ordered by start time). This replaces upstream's 1-9 = select canvas tool workflow tab
+(`set_up_canvas_workflow_shortcuts()` is no longer called; tools keep their letter shortcuts).
+Text fields and spin boxes still get typed digits (they claim plain keys via ShortcutOverride).
+`0` is still Reset Zoom.
+
 ## Conventions
 - Smart pointers: GPlatesUtils::non_null_intrusive_ptr extensively used
 - Visitor pattern: RenderedGeometryVisitor, ReconstructionGeometryVisitor, FeatureVisitor
