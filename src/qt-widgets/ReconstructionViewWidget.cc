@@ -411,6 +411,22 @@ GPlatesQtWidgets::ReconstructionViewWidget::construct_awesomebar_one(
 			SIGNAL(editing_finished()),
 			&(d_globe_and_map_widget_ptr->get_globe_canvas()),
 			SLOT(setFocus()));
+	// Escape in the time spinbox: give focus to whichever of globe and map is showing.
+	QObject::connect(
+			d_time_control_widget_ptr,
+			&TimeControlWidget::escape_pressed,
+			this,
+			[this]()
+			{
+				if (d_globe_and_map_widget_ptr->is_map_active())
+				{
+					d_globe_and_map_widget_ptr->get_map_view().setFocus(Qt::ShortcutFocusReason);
+				}
+				else
+				{
+					d_globe_and_map_widget_ptr->get_globe_canvas().setFocus(Qt::ShortcutFocusReason);
+				}
+			});
 	
 	// Insert Time and Animate controls.
 	awesomebar_layout->addWidget(d_gmenu_button_ptr);

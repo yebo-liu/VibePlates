@@ -25,7 +25,9 @@
 
 #include "TimeControlWidget.h"
 
+#include <QEvent>
 #include <QFont>
+#include <QKeyEvent>
 #include <QtGlobal>
 
 #include "gui/AnimationController.h"
@@ -73,6 +75,9 @@ GPlatesQtWidgets::TimeControlWidget::TimeControlWidget(
 			d_animation_controller_ptr, SLOT(step_forward()));
 	QObject::connect(spinbox_current_time, SIGNAL(editingFinished()),
 			this, SLOT(handle_time_spinbox_editing_finished()));
+
+	// Escape leaves the spinbox (see eventFilter()).
+	spinbox_current_time->installEventFilter(this);
 	
 	// React to time-change events and update our widgets accordingly.
 	QObject::connect(d_animation_controller_ptr, SIGNAL(view_time_changed(double)),
@@ -113,6 +118,33 @@ GPlatesQtWidgets::TimeControlWidget::activate_time_spinbox()
 {
 	spinbox_current_time->setFocus();
 	spinbox_current_time->selectAll();
+}
+
+
+bool
+GPlatesQtWidgets::TimeControlWidget::eventFilter(
+		QObject *watched,
+		QEvent *event)
+{
+	if (watched == spinbox_current_time &&
+		event->type() == QEvent::KeyPress &&
+		static_cast<QKeyEvent *>(event)->key() == Qt::Key_Escape)
+	{
+		// Discard any unfinished edit (restore the current time) so that losing focus below
+		// does not apply a half-typed value, then hand keyboard focus back to the view.
+		spinbox_current_time->setValue(d_animation_controller_ptr->view_time());
+		Q_EMIT escape_pressed();
+
+		// If nothing took focus (eg, the view is not focusable right now), still leave the
+		// spinbox, otherwise it keeps swallowing the plain number keys.
+		if (spinbox_current_time->hasFocus())
+		{
+			spinbox_current_time->clearFocus();
+		}
+		return true;
+	}
+
+	return QWidget::eventFilter(watched, event);
 }
 
 

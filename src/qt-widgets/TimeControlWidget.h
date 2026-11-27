@@ -75,6 +75,14 @@ namespace GPlatesQtWidgets
 		 */
 		void
 		editing_finished();
+
+		/**
+		 * Emitted when the user presses Escape in the spinbox (any unfinished edit has been
+		 * discarded). The ReconstructionViewWidget gives the globe/map keyboard focus, so that
+		 * application shortcuts such as the number keys (switch GPlates instance) work again.
+		 */
+		void
+		escape_pressed();
 	
 	public Q_SLOTS:
 		
@@ -99,6 +107,13 @@ namespace GPlatesQtWidgets
 		void
 		show_label(
 				bool show_);
+
+	protected:
+
+		bool
+		eventFilter(
+				QObject *watched,
+				QEvent *event) override;
 
 	private Q_SLOTS:
 		

@@ -235,7 +235,10 @@ N-th running GPlates instance - N is the `[N]` prefix in window titles (Instance
 ordered by start time). This replaces upstream's 1-9 = select canvas tool workflow tab
 (`set_up_canvas_workflow_shortcuts()` is no longer called; tools keep their letter shortcuts).
 Text fields and spin boxes still get typed digits (they claim plain keys via ShortcutOverride).
-`0` is still Reset Zoom.
+`0` is still Reset Zoom. Because a focused spin box keeps the digits, Escape in the main
+window's reconstruction time box leaves it: `TimeControlWidget::eventFilter()` discards any
+unfinished edit and emits `escape_pressed()`, and `ReconstructionViewWidget` focuses the active
+view (globe or map); if nothing takes focus the spin box just clears its focus.
 
 ## Conventions
 - Smart pointers: GPlatesUtils::non_null_intrusive_ptr extensively used
