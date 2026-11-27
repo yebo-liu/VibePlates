@@ -411,10 +411,11 @@ GPlatesQtWidgets::ReconstructionViewWidget::construct_awesomebar_one(
 			SIGNAL(editing_finished()),
 			&(d_globe_and_map_widget_ptr->get_globe_canvas()),
 			SLOT(setFocus()));
-	// Escape in the time spinbox: give focus to whichever of globe and map is showing.
+	// After Return or Escape in the time spinbox: give focus to whichever of globe and map is
+	// showing (the connection above only knows the globe, which is hidden in map view).
 	QObject::connect(
 			d_time_control_widget_ptr,
-			&TimeControlWidget::escape_pressed,
+			&TimeControlWidget::leave_requested,
 			this,
 			[this]()
 			{

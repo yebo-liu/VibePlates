@@ -121,6 +121,25 @@ GPlatesQtWidgets::TimeControlWidget::activate_time_spinbox()
 }
 
 
+void
+GPlatesQtWidgets::TimeControlWidget::handle_time_spinbox_editing_finished()
+{
+	d_animation_controller_ptr->set_view_time(spinbox_current_time->value());
+
+	// editingFinished() comes from Return/Enter (the spinbox still has focus) or from losing
+	// focus. After Return, leave the spinbox: a focused spinbox swallows the plain number keys
+	// that switch between GPlates instances.
+	const bool entered_with_return = spinbox_current_time->hasFocus();
+
+	Q_EMIT editing_finished();
+
+	if (entered_with_return)
+	{
+		leave_spinbox();
+	}
+}
+
+
 bool
 GPlatesQtWidgets::TimeControlWidget::eventFilter(
 		QObject *watched,
@@ -130,17 +149,10 @@ GPlatesQtWidgets::TimeControlWidget::eventFilter(
 		event->type() == QEvent::KeyPress &&
 		static_cast<QKeyEvent *>(event)->key() == Qt::Key_Escape)
 	{
-		// Discard any unfinished edit (restore the current time) so that losing focus below
-		// does not apply a half-typed value, then hand keyboard focus back to the view.
+		// Discard any unfinished edit (restore the current time) so that losing focus does not
+		// apply a half-typed value, then leave.
 		spinbox_current_time->setValue(d_animation_controller_ptr->view_time());
-		Q_EMIT escape_pressed();
-
-		// If nothing took focus (eg, the view is not focusable right now), still leave the
-		// spinbox, otherwise it keeps swallowing the plain number keys.
-		if (spinbox_current_time->hasFocus())
-		{
-			spinbox_current_time->clearFocus();
-		}
+		leave_spinbox();
 		return true;
 	}
 
@@ -149,10 +161,16 @@ GPlatesQtWidgets::TimeControlWidget::eventFilter(
 
 
 void
-GPlatesQtWidgets::TimeControlWidget::handle_time_spinbox_editing_finished()
+GPlatesQtWidgets::TimeControlWidget::leave_spinbox()
 {
-	d_animation_controller_ptr->set_view_time(spinbox_current_time->value());
-	Q_EMIT editing_finished();
+	Q_EMIT leave_requested();
+
+	// If nothing took focus (eg, the view is not focusable right now), still leave the spinbox,
+	// otherwise it keeps swallowing the plain number keys.
+	if (spinbox_current_time->hasFocus())
+	{
+		spinbox_current_time->clearFocus();
+	}
 }
 
 

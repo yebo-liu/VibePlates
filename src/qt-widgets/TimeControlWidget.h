@@ -77,12 +77,13 @@ namespace GPlatesQtWidgets
 		editing_finished();
 
 		/**
-		 * Emitted when the user presses Escape in the spinbox (any unfinished edit has been
-		 * discarded). The ReconstructionViewWidget gives the globe/map keyboard focus, so that
-		 * application shortcuts such as the number keys (switch GPlates instance) work again.
+		 * Emitted when the user leaves the spinbox from the keyboard: Return/Enter (time
+		 * entered) or Escape (unfinished edit discarded) - not when it merely lost focus.
+		 * The ReconstructionViewWidget gives the globe/map keyboard focus, so that application
+		 * shortcuts such as the number keys (switch GPlates instance) work again straight away.
 		 */
 		void
-		escape_pressed();
+		leave_requested();
 	
 	public Q_SLOTS:
 		
@@ -125,6 +126,12 @@ namespace GPlatesQtWidgets
 				double new_time);
 
 	private:
+
+		/**
+		 * Emits leave_requested() and, if nothing took keyboard focus, clears the spinbox's.
+		 */
+		void
+		leave_spinbox();
 
 		/**
 		 * This is the animation controller, which holds the state of any
