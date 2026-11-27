@@ -77,6 +77,7 @@
 #include "ImportScalarField3DDialog.h"
 #include "MapView.h"
 #include "PythonConsoleDialog.h"
+#include "QuickOpenProjectDialog.h"
 #include "QtWidgetUtils.h"
 #include "ReadErrorAccumulationDialog.h"
 #include "ReconstructionViewWidget.h"
@@ -724,6 +725,17 @@ GPlatesQtWidgets::ViewportWindow::connect_file_menu_actions()
 
 	QObject::connect(action_Clear_Session, SIGNAL(triggered()),
 			d_file_io_feedback_ptr, SLOT(clear_session()));
+
+	// File > Quick Open Project: pick a project from a chosen folder and open it here or in a
+	// new GPlates instance.
+	QAction *quick_open_project_action = new QAction(tr("&Quick Open Project..."), this);
+	quick_open_project_action->setObjectName("action_Quick_Open_Project");
+	quick_open_project_action->setShortcut(QKeySequence(Qt::CTRL + Qt::SHIFT + Qt::Key_O));
+	quick_open_project_action->setStatusTip(
+			tr("Pick a project from your projects folder and open it in this or a new window."));
+	menu_File->insertAction(action_Save_Project, quick_open_project_action);
+	QObject::connect(quick_open_project_action, &QAction::triggered,
+			this, &ViewportWindow::pop_up_quick_open_project_dialog);
 
 	// Show the status tips related to projects/sessions in the status bar.
 	// This is needed since the status tips don't appear to show on some platforms.
@@ -1988,6 +2000,22 @@ GPlatesQtWidgets::ViewportWindow::refresh_instance_rank()
 	// Rebuild the title using the cached project filename. The rank is
 	// re-fetched inside set_window_title().
 	set_window_title(d_last_project_filename);
+}
+
+
+void
+GPlatesQtWidgets::ViewportWindow::pop_up_quick_open_project_dialog()
+{
+	if (!d_quick_open_project_dialog_ptr)
+	{
+		d_quick_open_project_dialog_ptr = new QuickOpenProjectDialog(
+				d_application_state.get_user_preferences(),
+				*d_file_io_feedback_ptr,
+				get_view_state().get_session_management(),
+				this);
+	}
+
+	d_quick_open_project_dialog_ptr->pop_up();
 }
 
 

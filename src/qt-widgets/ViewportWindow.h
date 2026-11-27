@@ -104,6 +104,7 @@ namespace GPlatesQtWidgets
 	class GlobeCanvas;
 	class MapView;
 	class PythonConsoleDialog;
+	class QuickOpenProjectDialog;
 	class ReconstructionViewWidget;
 	class SearchResultsDockWidget;
 	class SmallCircleManager;
@@ -356,6 +357,12 @@ namespace GPlatesQtWidgets
 		install_instance_switch_shortcuts();
 
 		/**
+		 * Pops up File > Quick Open Project (Cmd+Shift+O).
+		 */
+		void
+		pop_up_quick_open_project_dialog();
+
+		/**
 		 * Activates the N-th running GPlates instance (1-based) if it
 		 * exists; no-op otherwise.
 		 */
@@ -577,6 +584,11 @@ namespace GPlatesQtWidgets
 		 * Manages the Open Recent Session menu.
 		 */
 		QPointer<GPlatesGui::SessionMenu> d_session_menu_ptr;
+
+		/**
+		 * File > Quick Open Project (created on first use).
+		 */
+		QPointer<QuickOpenProjectDialog> d_quick_open_project_dialog_ptr;
 
 		/**
 		 * Encapsulates logic regarding the Import submenu of the File menu.

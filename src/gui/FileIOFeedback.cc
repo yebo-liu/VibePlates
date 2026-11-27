@@ -662,6 +662,7 @@ GPlatesGui::FileIOFeedback::is_project_filename(
 		const QString &filename)
 {
 	return filename.endsWith("." + PROJECT_FILENAME_EXTENSION, Qt::CaseInsensitive) ||
+			filename.endsWith("." + PROJECT_XML_FILENAME_EXTENSION, Qt::CaseInsensitive) ||
 			filename.endsWith("." + PROJECT_JSON_FILENAME_EXTENSION, Qt::CaseInsensitive) ||
 			// A plain '.json' file is only a project if its content says it's a manifest -
 			// otherwise it remains a feature collection candidate (eg, GeoJSON data).

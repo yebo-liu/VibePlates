@@ -215,6 +215,20 @@ workflow, rotation-tree rule, `check_manifest.py` / `throwaway.py` / `gplates_cm
 Typical agent workflow: "save your project" → `save_project_manifest` → edit the JSON →
 `load_project_manifest` to apply.
 
+### Quick Open Project (File menu, Cmd+Shift+O)
+`src/qt-widgets/QuickOpenProjectDialog.h/.cc`, wired in `ViewportWindow::connect_file_menu_actions()`
+(action added in code, inserted after Open Project). A searchable list of the project files
+(`.gplatesproj`, `.gproj`, `.gprojxml`, legacy `.gproj.json`) in one user-chosen folder **and its
+immediate subfolders** (not deeper - model folders are huge). Folder: user preference
+`paths/quick_open_project_folder` (QSettings, so shared by all instances); asked for on first use,
+"Change Folder..." to switch. Rescanned on every pop-up. Filter = every typed word must appear in
+the name or subfolder. Up/Down or Ctrl+N/Ctrl+P (physical Control on macOS = `Qt::MetaModifier`)
+move the selection. Return / Open Here -> `FileIOFeedback::open_project(path)` (same as File >
+Open Project, incl. the unsaved-changes prompt); Cmd+Return / Open in New Window ->
+`QProcess::startDetached(applicationFilePath(), {path})` (the command-line open path). The
+project open in this window is shown in bold. `.gprojxml` is now also accepted by
+`FileIOFeedback::is_project_filename()` (command line, drag-drop, Finder).
+
 ## Conventions
 - Smart pointers: GPlatesUtils::non_null_intrusive_ptr extensively used
 - Visitor pattern: RenderedGeometryVisitor, ReconstructionGeometryVisitor, FeatureVisitor

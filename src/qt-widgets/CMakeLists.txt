@@ -462,6 +462,8 @@ set(srcs
     PythonReadlineDialogUi.ui
     QtWidgetUtils.cc
     QtWidgetUtils.h
+    QuickOpenProjectDialog.cc
+    QuickOpenProjectDialog.h
     QueryFeaturePropertiesWidget.cc
     QueryFeaturePropertiesWidget.h
     QueryFeaturePropertiesWidgetUi.ui
