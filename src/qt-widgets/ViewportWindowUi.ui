@@ -319,7 +319,7 @@
     <string>Reconstruct to &amp;Time...</string>
    </property>
    <property name="shortcut">
-    <string>Ctrl+T</string>
+    <string>T</string>
    </property>
    <property name="shortcutContext">
     <enum>Qt::ApplicationShortcut</enum>

@@ -676,10 +676,10 @@
     <string>Split Feature</string>
    </property>
    <property name="toolTip">
-    <string>Split Feature  T</string>
+    <string>Split Feature  Cmd+T</string>
    </property>
    <property name="shortcut">
-    <string>T</string>
+    <string>Ctrl+T</string>
    </property>
    <property name="shortcutContext">
     <enum>Qt::ApplicationShortcut</enum>

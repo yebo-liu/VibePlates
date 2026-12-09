@@ -261,6 +261,9 @@ reconstruction time box leaves the box: `TimeControlWidget::leave_spinbox()` emi
 `leave_requested()` (Return: only when the spin box still has focus, i.e. not on focus-out;
 Escape: via `eventFilter()`), `ReconstructionViewWidget` focuses the active view (globe or
 map), and if nothing takes focus the spin box clears its focus.
+Plain `T` = Reconstruct to Time (focuses that time box) and Cmd+T (`Ctrl+T` in the .ui) = Split
+Feature - swapped from upstream (`ViewportWindowUi.ui`, `CanvasToolBarDockWidgetUi.ui`, incl. the
+Split Feature tooltip text).
 
 ### Layers panel is a dock (not a separate window)
 Upstream's Layers window (`VisualLayersDialog`, a `Qt::Window` dialog) floated independently, so
