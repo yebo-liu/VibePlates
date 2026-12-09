@@ -553,6 +553,15 @@ target_include_directories(${SOURCE_TARGET} PUBLIC ${PROJECT_SOURCE_DIR}/src)
 # are different for out-of-place builds). This is so generated source files (like 'global/config.h') can be found.
 target_include_directories(${SOURCE_TARGET} PUBLIC ${PROJECT_BINARY_DIR}/src)
 
+# Homebrew: when Qt 6 ('qtbase', pulled in by qwt and others) is linked into /opt/homebrew/include,
+# its <QtCore/...> headers shadow Qt 5's framework headers, because /opt/homebrew/include is also
+# an include path (GDAL, GMP, ...). Search the Qt 5 keg's include directory first so Qt-qualified
+# includes always resolve to Qt 5.
+get_filename_component(GPLATES_QT5_PREFIX "${Qt5_DIR}/../../.." ABSOLUTE)
+if (APPLE AND EXISTS "${GPLATES_QT5_PREFIX}/include/QtCore")
+	target_include_directories(${SOURCE_TARGET} BEFORE PUBLIC "${GPLATES_QT5_PREFIX}/include")
+endif()
+
 # External library include directories are treated as system include directories.
 # 'src/system-fixes' contains files copied from external libraries.
 target_include_directories(${SOURCE_TARGET} SYSTEM PUBLIC ${PROJECT_SOURCE_DIR}/src/system-fixes)
