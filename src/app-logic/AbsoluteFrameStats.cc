@@ -30,6 +30,7 @@
 #include "NetRotationUtils.h"
 #include "PlateVelocityUtils.h"
 #include "Reconstruction.h"
+#include "ReconstructionTreeCreator.h"
 #include "ResolvedTopologicalBoundary.h"
 #include "RotationUtils.h"
 #include "TopologyGeometryResolverLayerProxy.h"
@@ -60,6 +61,44 @@ namespace
 	// typical Phanerozoic model, fine enough that NR converges to ~3 dp and the surface
 	// RMS is dominated by the velocity field, not by the sampling pattern.
 	const unsigned int NUM_SAMPLES_ALONG_MERIDIAN = 90;
+}
+
+
+GPlatesMaths::FiniteRotation
+GPlatesAppLogic::calculate_plate_stage_rotation(
+		const ReconstructionTreeCreator &reconstruction_tree_creator,
+		GPlatesModel::integer_plate_id_type plate_id,
+		GPlatesModel::integer_plate_id_type anchor_plate_id,
+		const double &reconstruction_time,
+		const double &velocity_delta_time,
+		VelocityDeltaTime::Type velocity_delta_time_type)
+{
+	// Same as NetRotationUtils::NetRotationCalculator::get_resolved_boundary_stage_pole().
+	const auto has_rotation_at_time =
+			[&](const double &time)
+			{
+				const ReconstructionTree::non_null_ptr_to_const_type reconstruction_tree =
+						reconstruction_tree_creator.get_reconstruction_tree(time);
+
+				return reconstruction_tree->get_composed_absolute_rotation_or_none(plate_id) &&
+						reconstruction_tree->get_composed_absolute_rotation_or_none(anchor_plate_id);
+			};
+	const boost::optional<std::pair<double, double>> time_range =
+			VelocityDeltaTime::get_time_range_with_rotations(
+					velocity_delta_time_type,
+					reconstruction_time,
+					velocity_delta_time,
+					has_rotation_at_time);
+	if (!time_range)
+	{
+		return GPlatesMaths::FiniteRotation::create_identity_rotation();
+	}
+
+	return RotationUtils::get_stage_pole(
+			*reconstruction_tree_creator.get_reconstruction_tree(time_range->first/*older*/),
+			*reconstruction_tree_creator.get_reconstruction_tree(time_range->second/*younger*/),
+			plate_id,
+			anchor_plate_id);
 }
 
 
@@ -136,9 +175,6 @@ GPlatesAppLogic::compute_absolute_frame_stats(
 	//
 	std::map<GPlatesModel::integer_plate_id_type, GPlatesMaths::FiniteRotation> stage_pole_cache;
 
-	const std::pair<double, double> velocity_time_period = VelocityDeltaTime::get_time_range(
-			VELOCITY_DELTA_TIME_TYPE, reconstruction_time, VELOCITY_DELTA_TIME);
-
 	double sum_v2_dA = 0.0;          // (cm/yr)^2 * steradians
 	double sum_dA = 0.0;             // steradians
 	int n_in_plate = 0;
@@ -195,16 +231,13 @@ GPlatesAppLogic::compute_absolute_frame_stats(
 					auto cache_it = stage_pole_cache.find(owning_plate_id);
 					if (cache_it == stage_pole_cache.end())
 					{
-						const ReconstructionTree::non_null_ptr_to_const_type tree_older =
-								boundary_ptr->get_reconstruction_tree_creator().get_reconstruction_tree(
-										velocity_time_period.first);
-						const ReconstructionTree::non_null_ptr_to_const_type tree_younger =
-								boundary_ptr->get_reconstruction_tree_creator().get_reconstruction_tree(
-										velocity_time_period.second);
-
-						stage_pole = RotationUtils::get_stage_pole(
-								*tree_older, *tree_younger,
-								owning_plate_id, anchor_plate_id);
+						stage_pole = calculate_plate_stage_rotation(
+								boundary_ptr->get_reconstruction_tree_creator(),
+								owning_plate_id,
+								anchor_plate_id,
+								reconstruction_time,
+								VELOCITY_DELTA_TIME,
+								VELOCITY_DELTA_TIME_TYPE);
 						stage_pole_cache.insert(std::make_pair(owning_plate_id, stage_pole.get()));
 					}
 					else

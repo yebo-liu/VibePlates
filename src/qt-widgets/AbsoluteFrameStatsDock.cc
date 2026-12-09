@@ -651,9 +651,6 @@ GPlatesQtWidgets::AbsoluteFrameStatsDock::add_euler_poles()
 	const double velocity_delta_time = 1.0;
 	const GPlatesAppLogic::VelocityDeltaTime::Type velocity_delta_time_type =
 			GPlatesAppLogic::VelocityDeltaTime::T_PLUS_DELTA_T_TO_T;
-	const std::pair<double, double> time_range =
-			GPlatesAppLogic::VelocityDeltaTime::get_time_range(
-					velocity_delta_time_type, reconstruction_time, velocity_delta_time);
 
 	std::vector<GPlatesAppLogic::TopologyGeometryResolverLayerProxy::non_null_ptr_type> topo_proxies;
 	reconstruction.get_active_layer_outputs<GPlatesAppLogic::TopologyGeometryResolverLayerProxy>(topo_proxies);
@@ -681,14 +678,14 @@ GPlatesQtWidgets::AbsoluteFrameStatsDock::add_euler_poles()
 			continue;
 		}
 
-		const GPlatesAppLogic::ReconstructionTree::non_null_ptr_to_const_type tree_older =
-				rtb->get_reconstruction_tree_creator().get_reconstruction_tree(time_range.first);
-		const GPlatesAppLogic::ReconstructionTree::non_null_ptr_to_const_type tree_younger =
-				rtb->get_reconstruction_tree_creator().get_reconstruction_tree(time_range.second);
-
 		const GPlatesMaths::FiniteRotation stage_pole =
-				GPlatesAppLogic::RotationUtils::get_stage_pole(
-						*tree_older, *tree_younger, pid.get(), anchor_plate_id);
+				GPlatesAppLogic::calculate_plate_stage_rotation(
+						rtb->get_reconstruction_tree_creator(),
+						pid.get(),
+						anchor_plate_id,
+						reconstruction_time,
+						velocity_delta_time,
+						velocity_delta_time_type);
 
 		if (GPlatesMaths::represents_identity_rotation(stage_pole.unit_quat()))
 		{

@@ -22,12 +22,37 @@
 
 #include <vector>
 
+#include "VelocityDeltaTime.h"
+
+#include "maths/FiniteRotation.h"
+
 #include "model/types.h"
 
 
 namespace GPlatesAppLogic
 {
 	class ApplicationState;
+	class ReconstructionTreeCreator;
+
+
+	/**
+	 * Stage rotation of @a plate_id (relative to @a anchor_plate_id) for a velocity at
+	 * @a reconstruction_time, with the time range moved where the plate (or anchor) has no
+	 * rotation at one end of it - as upstream's net rotation and plate velocities do
+	 * (VelocityDeltaTime::get_time_range_with_rotations). Without the move, at a plate's oldest
+	 * rotation the missing older rotation counts as the identity and the "stage" rotation becomes
+	 * the plate's whole total rotation.
+	 *
+	 * Returns the identity rotation if there is no such range.
+	 */
+	GPlatesMaths::FiniteRotation
+	calculate_plate_stage_rotation(
+			const ReconstructionTreeCreator &reconstruction_tree_creator,
+			GPlatesModel::integer_plate_id_type plate_id,
+			GPlatesModel::integer_plate_id_type anchor_plate_id,
+			const double &reconstruction_time,
+			const double &velocity_delta_time,
+			VelocityDeltaTime::Type velocity_delta_time_type);
 
 	/**
 	 * Per-plate breakdown of how each resolved plate contributes to the global

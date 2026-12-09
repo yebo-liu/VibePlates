@@ -121,7 +121,12 @@ resolve. Phase 1 ships two metrics; phases 2 and 3 will add the rest.
   lat/lon grid, networks excluded.
 - **Surface RMS velocity** (mm/yr) — `sqrt(∫|v|² dA / ∫dA)` over every resolved
   `ResolvedTopologicalBoundary`. Cells outside any resolved boundary are skipped.
-- Velocity finite-difference: 1 Myr, `T_PLUS_DELTA_T_TO_T` (matches PlateBoundaryStats).
+- Velocity finite-difference: 1 Myr, `T_PLUS_DELTA_T_TO_T` (matches PlateBoundaryStats). Stage
+  rotations (RMS velocity, per-plate |omega|, drawn Euler poles) go through
+  `calculate_plate_stage_rotation()` (AbsoluteFrameStats.h), which moves the time range where a
+  plate has no rotation at one end, as upstream's net rotation does - so NR and RMS agree at a
+  plate's oldest rotation. Since the upstream merge, net rotation weights grid samples equally,
+  includes plates without a plate ID (as plate 0) and counts stationary plates in its area.
 - Files: `src/app-logic/AbsoluteFrameStats.h/.cc`, `src/qt-widgets/AbsoluteFrameStatsDock.h/.cc`.
 - Cache: per-`(reconstruction_time, anchor_plate_id)` in the dock; re-entrancy guard.
 - UI: hidden by default. View → "Show Absolute Frame Stats". Docks right.
