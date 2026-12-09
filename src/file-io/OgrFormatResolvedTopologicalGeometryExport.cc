@@ -36,15 +36,15 @@
 #include "OgrGeometryExporter.h"
 #include "OgrUtils.h"
 
+#include "app-logic/GeometryTypeFinder.h"
 #include "app-logic/GeometryUtils.h"
 #include "app-logic/ReconstructedFeatureGeometry.h"
 #include "app-logic/ReconstructionGeometry.h"
 #include "app-logic/ReconstructionGeometryUtils.h"
 #include "app-logic/ResolvedTopologicalSection.h"
 
-#include "feature-visitors/GeometryTypeFinder.h"
-#include "feature-visitors/KeyValueDictionaryFinder.h"
-#include "feature-visitors/PropertyValueFinder.h"
+#include "model/KeyValueDictionaryFinder.h"
+#include "model/PropertyValueFinder.h"
 #include "property-values/GpmlKeyValueDictionary.h"
 #include "property-values/GpmlPlateId.h"
 #include "property-values/XsDouble.h"
@@ -66,13 +66,16 @@ namespace
 		GPlatesPropertyValues::GpmlKeyValueDictionary::non_null_ptr_type &output_kvd,
 		const GPlatesPropertyValues::GpmlKeyValueDictionary::non_null_ptr_to_const_type &feature_kvd)
 	{
-		std::vector<GPlatesPropertyValues::GpmlKeyValueDictionaryElement>::const_iterator 
-			it = feature_kvd->elements().begin(),
-			end = feature_kvd->elements().end();
-
-		for (; it != end ; ++it)
+		GPlatesModel::RevisionedVector<GPlatesPropertyValues::GpmlKeyValueDictionaryElement> &
+				output_elements = output_kvd->elements();
+		const GPlatesModel::RevisionedVector<GPlatesPropertyValues::GpmlKeyValueDictionaryElement> &
+				feature_kvd_elements = feature_kvd->elements();
+		GPlatesModel::RevisionedVector<GPlatesPropertyValues::GpmlKeyValueDictionaryElement>::const_iterator 
+				feature_kvd_it = feature_kvd_elements.begin(),
+				feature_kvd_end = feature_kvd_elements.end();
+		for (; feature_kvd_it != feature_kvd_end ; ++feature_kvd_it)
 		{
-			output_kvd->elements().push_back(*it);
+			output_elements.push_back(feature_kvd_it->clone());
 		}
 	}
 
@@ -97,7 +100,7 @@ namespace
 		GPlatesFileIO::OgrUtils::add_filename_sequence_to_kvd(QString("FILE"), referenced_files, kvd_for_export);
 		GPlatesFileIO::OgrUtils::add_filename_sequence_to_kvd(QString("RECONFILE"), active_reconstruction_files, kvd_for_export);
 
-		GPlatesFeatureVisitors::KeyValueDictionaryFinder kvd_finder;
+		GPlatesModel::KeyValueDictionaryFinder kvd_finder;
 		if (export_per_collection)
 		{
 			kvd_finder.visit_feature(feature_ref);
@@ -145,7 +148,7 @@ GPlatesFileIO::OgrFormatResolvedTopologicalGeometryExport::export_resolved_topol
 		bool wrap_to_dateline)
 {
 	// Iterate through the reconstructed geometries and check which geometry types we have.
-	GPlatesFeatureVisitors::GeometryTypeFinder finder;
+	GPlatesAppLogic::GeometryTypeFinder finder;
 
 	std::list<feature_geometry_group_type>::const_iterator feature_iter;
 	for (feature_iter = feature_geometry_group_seq.begin();

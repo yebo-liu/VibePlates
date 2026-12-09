@@ -53,7 +53,7 @@ else() # pyGPlates ...
 	set(GPLATES_PACKAGE_DESCRIPTION [[
 PyGPlates is the GPlates Python library enabling fine-grained access to GPlates functionality.
 
-Documentation is available at https://www.gplates.org/docs/pygplates/index.html
+Documentation is available at https://gplates.github.io/GPlates/pygplates/stable/
 ]])
 
 endif()
@@ -61,6 +61,11 @@ endif()
 
 # The GPlates (or pyGPlates) package vendor.
 set(GPLATES_PACKAGE_VENDOR "Earthbyte project")
+
+
+# Where the application icons and the macOS Info.plist template are located (see the README there).
+# Set here, rather than in 'Package.cmake', because 'src/CMakeLists.txt' needs it before that is included.
+set(GPLATES_SOURCE_DISTRIBUTION_DIR "${PROJECT_SOURCE_DIR}/cmake/distribution")
 
 
 # The GPlates (or pyGPlates) package contact (Debian requires a name and email address - so use format 'FirstName LastName <EmailAddress>').
@@ -72,9 +77,9 @@ set(GPLATES_PACKAGE_CONTACT "" CACHE STRING "Package contact/maintainer. Use for
 
 # The GPlates (or pyGPlates) package license.
 set(GPLATES_PACKAGE_LICENSE [[
-Copyright (C) 2003-2025 The University of Sydney, Australia.
-Copyright (C) 2007-2025 The Geological Survey of Norway.
-Copyright (C) 2004-2025 California Institute of Technology.
+Copyright (C) 2003-2026 The University of Sydney, Australia.
+Copyright (C) 2007-2026 The Geological Survey of Norway.
+Copyright (C) 2004-2026 California Institute of Technology.
 This is free software. You may redistribute copies of it under the terms of
 the GNU General Public License version 2 <http://www.gnu.org/licenses/gpl.html>.
 There is NO WARRANTY, to the extent permitted by law.
@@ -82,10 +87,11 @@ There is NO WARRANTY, to the extent permitted by law.
 
 
 # The GPlates copyright - string version to be used in a source file.
+# The derived-code and icon attributions below (in both copyright strings) are also in AUTHORS.md; keep them in sync.
 set(GPLATES_COPYRIGHT_STRING [[
-Copyright (C) 2003-2025 The University of Sydney, Australia
-Copyright (C) 2004-2025 California Institute of Technology
-Copyright (C) 2007-2025 The Geological Survey of Norway
+Copyright (C) 2003-2026 The University of Sydney, Australia
+Copyright (C) 2004-2026 California Institute of Technology
+Copyright (C) 2007-2026 The Geological Survey of Norway
 
 The GPlates source code also contains code derived from:
  * ReconTreeViewer (James Boyden)
@@ -100,9 +106,9 @@ environment, the Inkscape vector graphics editor and the Tango icon library.
 # The GPlates copyright for html.
 set(GPLATES_HTML_COPYRIGHT_STRING [[
 <html><body>
-Copyright &copy; 2003-2025 The University of Sydney, Australia<br />
-Copyright &copy; 2004-2025 California Institute of Technology<br />
-Copyright &copy; 2007-2025 The Geological Survey of Norway<br />
+Copyright &copy; 2003-2026 The University of Sydney, Australia<br />
+Copyright &copy; 2004-2026 California Institute of Technology<br />
+Copyright &copy; 2007-2026 The Geological Survey of Norway<br />
 <br />
 
 The GPlates source code also contains code derived from: <ul>
@@ -120,9 +126,9 @@ environment, the Inkscape vector graphics editor and the Tango icon library.
 # The pyGPlates copyright - string version to be used in Python API documentation.
 # We don't include the word 'Copyright' since we're using Sphinx for documentation and it prepends it to our copyright string.
 set(PYGPLATES_DOCS_COPYRIGHT_STRING [[
-(C) 2003-2025 The University of Sydney, Australia
-(C) 2004-2025 California Institute of Technology
-(C) 2007-2025 The Geological Survey of Norway
+(C) 2003-2026 The University of Sydney, Australia
+(C) 2004-2026 California Institute of Technology
+(C) 2007-2026 The Geological Survey of Norway
 ]])
 
 
@@ -162,10 +168,11 @@ else() # pyGPlates ...
 endif()
 
 
-# GPLATES_INSTALL_STANDALONE - Whether to install GPlates (or pyGPlates) as a standalone bundle (by copying dependency libraries during installation).
+# GPLATES_INSTALL_STANDALONE - Whether to install GPlates (or pyGPlates) as a standalone (self-contained) bundle.
 #
-# When this is true then we install code to fix up GPlates (or pyGPlates) for deployment to another machine
-# (which mainly involves copying dependency libraries into the install location, which subsequently gets packaged).
+# When this is true the install bundles what GPlates (or pyGPlates) needs on another machine: the dependency libraries
+# (unless a wheel-repair tool copies them instead - see GPLATES_INSTALL_FOR_WHEEL_REPAIR below), the GDAL and PROJ data,
+# and (for GPlates) the Qt and GDAL plugins. It is also compiled in, so that the code looks for that bundled data at run time.
 # When this is false then we don't install dependencies, instead only installing the GPlates executable (or pyGPlates library) and a few non-dependency items.
 #
 if (SKBUILD)
@@ -202,17 +209,55 @@ endif()
 # Make GPLATES_INSTALL_STANDALONE a cache variable, using the "option()" command, so that the user can change it (eg, via command-line, ccmake or cmake-gui).
 option(GPLATES_INSTALL_STANDALONE "Install GPlates (or pyGPlates) as a standalone bundle." ${_INSTALL_STANDALONE})
 unset(_INSTALL_STANDALONE)
+#
+# GPLATES_INSTALL_FOR_WHEEL_REPAIR - pyGPlates only: the install is for a wheel that a repair tool (auditwheel on Linux,
+# delocate on macOS, delvewheel on Windows) then fixes up. The repair tool copies the dependency libraries into the wheel
+# (renaming them, on Linux and Windows, so they cannot clash with another copy in the same process), so the install does
+# not copy them itself.
+# Everything else about the standalone bundle is unchanged. 'pyproject.toml' turns it on for the cibuildwheel builds.
+#
+# Such an install is only meant as the input to a repair: installed as it is, the module would use the environment's
+# libraries while also carrying the wheel-only measures (see 'src/qt-resources/CMakeLists.txt' and 'StandaloneBundle.cc').
+#
+# Each FATAL_ERROR below first removes the entry it rejects: CMake saves the cache even when configure fails, so an entry
+# left there would fail every later configure too, until removed by hand.
+set(_FOR_WHEEL_REPAIR_DOC "pyGPlates only: install for a wheel that auditwheel/delocate/delvewheel will repair (they copy the dependency libraries, not the install).")
 if (GPLATES_INSTALL_STANDALONE)
-	# We're installing standalone, so install shared library dependencies (unless specifically requested not to).
-	#
-	# An example where we explicitly request not to install dependency libraries is when creating a Python wheel for pyGPlates that will be
-	# post-processed using auditwheel(manylinux)/delocate(macOS)/delvewheel(Windows) which handles copying dependency libraries into the wheel.
-	option(GPLATES_INSTALL_STANDALONE_SHARED_LIBRARY_DEPENDENCIES "Copy dependency libraries into the GPlates (or pyGPlates) standalone bundle" true)
-	mark_as_advanced(GPLATES_INSTALL_STANDALONE_SHARED_LIBRARY_DEPENDENCIES)
+	option(GPLATES_INSTALL_FOR_WHEEL_REPAIR "${_FOR_WHEEL_REPAIR_DOC}" false)
+	mark_as_advanced(GPLATES_INSTALL_FOR_WHEEL_REPAIR)
+	# GPLATES_INSTALL_STANDALONE_SHARED_LIBRARY_DEPENDENCIES is the option this replaced, with the opposite sense (off meant
+	# what GPLATES_INSTALL_FOR_WHEEL_REPAIR on means). Only an 'off' is honoured: an 'on' was its default, so one in an
+	# existing build tree's cache can be a leftover, and must not override GPLATES_INSTALL_FOR_WHEEL_REPAIR.
+	if (DEFINED CACHE{GPLATES_INSTALL_STANDALONE_SHARED_LIBRARY_DEPENDENCIES})
+		if (NOT GPLATES_INSTALL_STANDALONE_SHARED_LIBRARY_DEPENDENCIES)
+			unset(GPLATES_INSTALL_STANDALONE_SHARED_LIBRARY_DEPENDENCIES CACHE)
+			if (GPLATES_BUILD_GPLATES)
+				message(FATAL_ERROR "GPLATES_INSTALL_STANDALONE_SHARED_LIBRARY_DEPENDENCIES=FALSE is no longer supported for GPlates (a standalone GPlates always copies its dependency libraries).")
+			endif()
+			message(DEPRECATION "GPLATES_INSTALL_STANDALONE_SHARED_LIBRARY_DEPENDENCIES=FALSE is deprecated: use GPLATES_INSTALL_FOR_WHEEL_REPAIR=TRUE instead.")
+			set(GPLATES_INSTALL_FOR_WHEEL_REPAIR true CACHE BOOL "${_FOR_WHEEL_REPAIR_DOC}" FORCE)
+		elseif (GPLATES_INSTALL_FOR_WHEEL_REPAIR)
+			# Either a leftover, or passed to undo an earlier 'off' (which the user should hear has not happened).
+			message(WARNING "GPLATES_INSTALL_STANDALONE_SHARED_LIBRARY_DEPENDENCIES=TRUE was ignored (it is deprecated, and may be "
+				"this build tree's old default). GPLATES_INSTALL_FOR_WHEEL_REPAIR is TRUE, so the install does not copy the "
+				"dependency libraries: set it to FALSE to copy them.")
+		endif()
+		unset(GPLATES_INSTALL_STANDALONE_SHARED_LIBRARY_DEPENDENCIES CACHE)
+	endif()
+	if (GPLATES_INSTALL_FOR_WHEEL_REPAIR AND GPLATES_BUILD_GPLATES)
+		unset(GPLATES_INSTALL_FOR_WHEEL_REPAIR CACHE)
+		message(FATAL_ERROR "GPLATES_INSTALL_FOR_WHEEL_REPAIR is for pyGPlates wheels only, not GPlates.")
+	endif()
 else()
-	# We're not installing standalone, so remove option to install shared library dependencies.
+	if (GPLATES_INSTALL_FOR_WHEEL_REPAIR)
+		unset(GPLATES_INSTALL_FOR_WHEEL_REPAIR CACHE)
+		message(FATAL_ERROR "GPLATES_INSTALL_FOR_WHEEL_REPAIR needs GPLATES_INSTALL_STANDALONE (a wheel is a standalone bundle whose libraries a repair tool copies).")
+	endif()
+	# Not installing standalone, so remove the option (and its predecessor, if left in the cache).
+	unset(GPLATES_INSTALL_FOR_WHEEL_REPAIR CACHE)
 	unset(GPLATES_INSTALL_STANDALONE_SHARED_LIBRARY_DEPENDENCIES CACHE)
 endif()
+unset(_FOR_WHEEL_REPAIR_DOC)
 
 
 # Only GPlates has option to install geodata (we don't distribute it with pyGPlates).
@@ -224,27 +269,41 @@ if (GPLATES_BUILD_GPLATES) # GPlates ...
 	# Developers may want to turn this on, using the cmake command-line or cmake GUI, even when not releasing a public build.
 	option(GPLATES_INSTALL_GEO_DATA "Install geodata (eg, in the binary installer)." false)
 
-	# The directory location of the geodata.
+	# The directory the geodata is copied *from* (its install destination is fixed; see 'Install.cmake').
 	# The geodata is only included in the binary installer if 'GPLATES_INSTALL_GEO_DATA' is true.
 	# Paths must be full paths (eg, '~/geodata' is ok but '../geodata' is not).
-	set(GPLATES_INSTALL_GEO_DATA_DIR "" CACHE PATH "Location of geodata (use absolute path).")
+	set(_GEO_DATA_SOURCE_DIR_DOC "Directory to copy the geodata from (use absolute path).")
+	set(GPLATES_INSTALL_GEO_DATA_SOURCE_DIR "" CACHE PATH "${_GEO_DATA_SOURCE_DIR_DOC}")
+	# GPLATES_INSTALL_GEO_DATA_DIR is this variable's old name, which read like an install destination. An empty one is
+	# just its old default (eg, in an existing build tree's cache), so is dropped without a warning. A non-empty one
+	# overrides: its entry is removed on every configure, so one that is there was just passed (eg, by a release routine).
+	if (DEFINED CACHE{GPLATES_INSTALL_GEO_DATA_DIR})
+		if (GPLATES_INSTALL_GEO_DATA_DIR)
+			message(DEPRECATION "GPLATES_INSTALL_GEO_DATA_DIR is deprecated: use GPLATES_INSTALL_GEO_DATA_SOURCE_DIR instead "
+				"(set to '${GPLATES_INSTALL_GEO_DATA_DIR}' from it).")
+			set(GPLATES_INSTALL_GEO_DATA_SOURCE_DIR "${GPLATES_INSTALL_GEO_DATA_DIR}" CACHE PATH "${_GEO_DATA_SOURCE_DIR_DOC}" FORCE)
+		endif()
+		unset(GPLATES_INSTALL_GEO_DATA_DIR CACHE)
+	endif()
+	unset(_GEO_DATA_SOURCE_DIR_DOC)
 	#
 	# If we're installing geodata then make sure the source geodata directory has been specified, is an absolute path and exists.
 	if (GPLATES_INSTALL_GEO_DATA)
-		if (NOT GPLATES_INSTALL_GEO_DATA_DIR)
-			message(FATAL_ERROR "Please specify GPLATES_INSTALL_GEO_DATA_DIR when you enable GPLATES_INSTALL_GEO_DATA")
+		if (NOT GPLATES_INSTALL_GEO_DATA_SOURCE_DIR)
+			message(FATAL_ERROR "Please specify GPLATES_INSTALL_GEO_DATA_SOURCE_DIR when you enable GPLATES_INSTALL_GEO_DATA")
 		endif()
-		if (NOT IS_ABSOLUTE "${GPLATES_INSTALL_GEO_DATA_DIR}")
-			message(FATAL_ERROR "GPLATES_INSTALL_GEO_DATA_DIR should be an absolute path (not a relative path)")
+		if (NOT IS_ABSOLUTE "${GPLATES_INSTALL_GEO_DATA_SOURCE_DIR}")
+			message(FATAL_ERROR "GPLATES_INSTALL_GEO_DATA_SOURCE_DIR should be an absolute path (not a relative path)")
 		endif()
-		if (NOT EXISTS "${GPLATES_INSTALL_GEO_DATA_DIR}")
-			message(FATAL_ERROR "GPLATES_INSTALL_GEO_DATA_DIR does not exist: ${GPLATES_INSTALL_GEO_DATA_DIR}")
+		if (NOT EXISTS "${GPLATES_INSTALL_GEO_DATA_SOURCE_DIR}")
+			message(FATAL_ERROR "GPLATES_INSTALL_GEO_DATA_SOURCE_DIR does not exist: ${GPLATES_INSTALL_GEO_DATA_SOURCE_DIR}")
 		endif()
-		file(TO_CMAKE_PATH ${GPLATES_INSTALL_GEO_DATA_DIR} GPLATES_INSTALL_GEO_DATA_DIR) # Convert '\' to '/' in paths.
+		file(TO_CMAKE_PATH ${GPLATES_INSTALL_GEO_DATA_SOURCE_DIR} GPLATES_INSTALL_GEO_DATA_SOURCE_DIR) # Convert '\' to '/' in paths.
 	endif()
 else() # pyGPlates ...
 	# Remove cache variables (eg, leftover if switching from a GPlates build to pyGPlates by disabling GPLATES_BUILD_GPLATES).
 	unset(GPLATES_INSTALL_GEO_DATA CACHE)
+	unset(GPLATES_INSTALL_GEO_DATA_SOURCE_DIR CACHE)
 	unset(GPLATES_INSTALL_GEO_DATA_DIR CACHE)
 endif()
 
@@ -268,11 +327,6 @@ if (APPLE)
 endif()
 
 
-# We compile with Python 3 (by default).
-#
-# However developers can choose to compile with Python 2 instead.
-option(GPLATES_PYTHON_3 "Compile with Python 3 (not Python 2)." true)
-
 
 # Whether to enable GPlates custom CPU profiling functionality.
 #
@@ -291,26 +345,14 @@ option(GPLATES_PROFILE_CODE "Enable GPlates custom CPU profiling functionality."
 # Pre-compiled headers are turned off by default.
 #
 # Developers may want to turn this on using the cmake command-line or cmake GUI.
-if (COMMAND target_precompile_headers)
-	option(GPLATES_USE_PRECOMPILED_HEADERS "Use pre-compiled headers to speed up build times." false)
-endif()
+# It is worth doing: a full pyGPlates build measured ~286s with pre-compiled headers off and
+# ~157s with them on (1.8x) on a 16-core machine with MSVC 14.44, Ninja and 'Release'.
+#
+# Note: Our CI builds must keep this off - they use a compiler cache (sccache), which cannot
+#       cache pre-compiled header translation units.
+option(GPLATES_USE_PRECOMPILED_HEADERS "Use pre-compiled headers to speed up build times." false)
 
 if (MSVC)
-	# When using Visual Studio this shows included headers (used by 'list_external_includes.py').
-	# This disables pre-compiled headers (regardless of value of 'GPLATES_USE_PRECOMPILED_HEADERS').
-	set(GPLATES_MSVC_SHOW_INCLUDES false)
-	# Disable pre-compiled headers if showing include headers.
-	# The only reason to show include headers is to use 'list_external_includes.py' script to generates pch header.
-	if (GPLATES_MSVC_SHOW_INCLUDES)
-		# Note: This sets the non-cache variable ('option' above sets the cache variable of same name).
-		#       The non-cache variable will get precedence when subsequently accessed.
-		#       It's also important to set this *after* 'option' since, prior to CMake 3.21, whenever a cache variable is added
-		#       (eg, on the first run if not yet present in "CMakeCache.txt") the normal variable is removed.
-		if (DEFINED GPLATES_USE_PRECOMPILED_HEADERS)
-			set(GPLATES_USE_PRECOMPILED_HEADERS false)
-		endif()
-	endif()
-
 	# If Visual Studio then enable parallel builds WITHIN a project.
 	#
 	# Note: To ALSO enable parallel project builds set
@@ -324,10 +366,25 @@ if (MSVC)
 	set(GPLATES_MSVC_PARALLEL_BUILD_PROCESSES 0 CACHE STRING "Number of parallel build processes (if GPLATES_MSVC_PARALLEL_BUILD enabled). Set to zero for max.")
 endif()
 
-
-# Specify which source directories (relative to the 'doc/' directory) should be scanned by doxygen.
-set(GPLATES_DOXYGEN_INPUT
-    "../src/feature-visitors ../src/file-io ../src/model ../src/property-values ../src/utils")
+# With MSVC, build against the *release* C runtime in every configuration, Debug included.
+#
+# Our conda dependencies (Qt, Boost, GDAL, Qwt, Python) are built against the release C runtime and
+# conda has no debug builds of them. CMake's default selects the debug C runtime for a Debug
+# build, which then loads two C runtimes into one process - and the Debug executables crash with an
+# access violation before they get anywhere (the unit-test executable before it can list a single
+# test). The release C runtime keeps a Debug build fully debuggable (no optimisation, full debug
+# information, GPLATES_DEBUG); it only gives up the debug heap and iterator checking, which the
+# dependencies could not have shared anyway.
+#
+# A consequence: MSVC defines _DEBUG only with the debug C runtime, so a Debug build no longer has
+# it. Nothing in 'src/' reads it except the workaround in 'global/python.h', which becomes a no-op
+# here but still matters under an explicit debug runtime. GPLATES_DEBUG is ours and is unaffected.
+#
+# Only a default: an explicit '-DCMAKE_MSVC_RUNTIME_LIBRARY=...' still wins, for anyone who
+# built debug versions of the dependencies themselves.
+if (MSVC AND NOT DEFINED CMAKE_MSVC_RUNTIME_LIBRARY)
+	set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
+endif()
 
 
 # The location of the GPlates executable is placed here when it is built (but not installed).

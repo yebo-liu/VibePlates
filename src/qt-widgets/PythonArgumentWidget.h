@@ -28,26 +28,24 @@
 #ifndef GPLATES_QTWIDGETS_PYTHONARGUMENTWIDGET_H
 #define GPLATES_QTWIDGETS_PYTHONARGUMENTWIDGET_H
 
-// Workaround for compile error in <pyport.h> for Python versions less than 2.7.13 and 3.5.3.
-// See https://bugs.python.org/issue10910
-// Workaround involves including "global/python.h" at the top of some source files
-// to ensure <Python.h> is included before <ctype.h>.
+// Python requires <Python.h> to be included before any standard header (it can define macros
+// that change how they are compiled), so include "global/python.h" first.
 #include "global/python.h"
 
 #include <QPalette>
-#include <QtCore/QVariant>
-#include <QtWidgets/QAction>
-#include <QtWidgets/QApplication>
-#include <QtWidgets/QButtonGroup>
-#include <QtWidgets/QHBoxLayout>
-#include <QtWidgets/QHeaderView>
-#include <QtWidgets/QLabel>
-#include <QtWidgets/QPushButton>
-#include <QtWidgets/QSpacerItem>
-#include <QtWidgets/QWidget>
-#include <QtWidgets/QColorDialog>
-#include <QtWidgets/QFileDialog>
-#include <QtWidgets/QLineEdit>
+#include <QVariant>
+#include <QAction>
+#include <QApplication>
+#include <QButtonGroup>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QPushButton>
+#include <QSpacerItem>
+#include <QWidget>
+#include <QColorDialog>
+#include <QFileDialog>
+#include <QLineEdit>
 
 #include "gui/PythonConfiguration.h"
 

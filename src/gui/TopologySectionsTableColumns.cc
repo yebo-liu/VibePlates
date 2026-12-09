@@ -33,11 +33,10 @@
 
 #include "app-logic/TopologyInternalUtils.h"
 
-#include "feature-visitors/PropertyValueFinder.h"
-
-#include "model/PropertyName.h"
 #include "model/FeatureHandle.h"
 #include "model/FeatureHandleWeakRefBackInserter.h"
+#include "model/PropertyName.h"
+#include "model/PropertyValueFinder.h"
 
 #include "property-values/GpmlPlateId.h"
 #include "property-values/GmlTimePeriod.h"
@@ -79,11 +78,11 @@ namespace
 		if (table_row.get_feature_ref().is_valid())
 		{
 			boost::optional<GPlatesPropertyValues::GmlTimePeriod::non_null_ptr_to_const_type> time_period =
-					GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::GmlTimePeriod>(
+					GPlatesModel::get_property_value<GPlatesPropertyValues::GmlTimePeriod>(
 							table_row.get_feature_ref(), valid_time_property_name);
 			if (time_period)
 			{
-				return time_period.get()->begin()->time_position();
+				return time_period.get()->begin()->get_time_position();
 			}
 		}
 
@@ -115,11 +114,11 @@ namespace
 		if (table_row.get_feature_ref().is_valid())
 		{
 			boost::optional<GPlatesPropertyValues::GmlTimePeriod::non_null_ptr_to_const_type> time_period =
-					GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::GmlTimePeriod>(
+					GPlatesModel::get_property_value<GPlatesPropertyValues::GmlTimePeriod>(
 							table_row.get_feature_ref(), valid_time_property_name);
 			if (time_period)
 			{
-				return time_period.get()->end()->time_position();
+				return time_period.get()->end()->get_time_position();
 			}
 		}
 
@@ -226,13 +225,13 @@ namespace
 		if (row_data.get_feature_ref().is_valid()) {
 			// Attempt to find the property name and value we are interested in.
 			boost::optional<GPlatesPropertyValues::GpmlPlateId::non_null_ptr_to_const_type> property_return_value =
-					GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::GpmlPlateId>(
+					GPlatesModel::get_property_value<GPlatesPropertyValues::GpmlPlateId>(
 							row_data.get_feature_ref(),
 							plate_id_property_name);
 			if (property_return_value)
 			{
 				// Convert it to something Qt can display.
-				const GPlatesModel::integer_plate_id_type &plate_id = property_return_value.get()->value();
+				const GPlatesModel::integer_plate_id_type &plate_id = property_return_value.get()->get_value();
 				cell.setData(Qt::DisplayRole, QVariant(static_cast<quint32>(plate_id)));
 			}
 			else
@@ -258,13 +257,13 @@ namespace
 			
 			// Attempt to find the property name and value we are interested in.
 			boost::optional<GPlatesPropertyValues::XsString::non_null_ptr_to_const_type> property_return_value =
-					GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::XsString>(
+					GPlatesModel::get_property_value<GPlatesPropertyValues::XsString>(
 							row_data.get_feature_ref(),
 							gml_name_property_name);
 			if (property_return_value)
 			{
 				// Convert it to something Qt can display.
-				QString name_qstr = GPlatesUtils::make_qstring(property_return_value.get()->value());
+				QString name_qstr = GPlatesUtils::make_qstring(property_return_value.get()->get_value());
 				cell.setData(Qt::DisplayRole, name_qstr);
 			}
 			else

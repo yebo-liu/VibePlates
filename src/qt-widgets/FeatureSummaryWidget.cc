@@ -37,10 +37,9 @@
 #include "gui/FeatureFocus.h"
 
 #include "model/FeatureHandle.h"
+#include "model/PropertyValueFinder.h"
 
 #include "utils/UnicodeStringUtils.h"
-
-#include "feature-visitors/PropertyValueFinder.h"
 
 #include "file-io/FileInfo.h"
 
@@ -63,11 +62,11 @@ namespace
 			const GPlatesPropertyValues::GmlTimeInstant &time_instant)
 	{
 		QLocale locale;
-		if (time_instant.time_position().is_real()) {
-			return locale.toString(time_instant.time_position().value());
-		} else if (time_instant.time_position().is_distant_past()) {
+		if (time_instant.get_time_position().is_real()) {
+			return locale.toString(time_instant.get_time_position().value());
+		} else if (time_instant.get_time_position().is_distant_past()) {
 			return QObject::tr("past");
-		} else if (time_instant.time_position().is_distant_future()) {
+		} else if (time_instant.get_time_position().is_distant_future()) {
 			return QObject::tr("future");
 		} else {
 			return QObject::tr("<invalid>");
@@ -85,13 +84,13 @@ namespace
 			const GPlatesModel::PropertyName &property_name)
 	{
 		boost::optional<GPlatesPropertyValues::GpmlPlateId::non_null_ptr_to_const_type> plate_id =
-				GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::GpmlPlateId>(
+				GPlatesModel::get_property_value<GPlatesPropertyValues::GpmlPlateId>(
 						feature_ref, property_name);
 		if (plate_id)
 		{
 			// The feature has a plate ID of the desired kind.
 			
-			field->setText(QString::number(plate_id.get()->value()));
+			field->setText(QString::number(plate_id.get()->get_value()));
 		}
 	}
 	
@@ -277,14 +276,14 @@ GPlatesQtWidgets::FeatureSummaryWidget::display_feature(
 		GPlatesModel::PropertyName::create_gml("name");
 
 	boost::optional<GPlatesPropertyValues::XsString::non_null_ptr_to_const_type> name =
-			GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::XsString>(
+			GPlatesModel::get_property_value<GPlatesPropertyValues::XsString>(
 					feature_ref, name_property_name);
 	if (name)
 	{
 		// The feature has one or more name properties. Use the first one for now.
-		lineedit_name->setText(GPlatesUtils::make_qstring(name.get()->value()));
+		lineedit_name->setText(GPlatesUtils::make_qstring(name.get()->get_value()));
 		lineedit_name->setCursorPosition(0);
-		lineedit_name->setToolTip(GPlatesUtils::make_qstring(name.get()->value()));
+		lineedit_name->setToolTip(GPlatesUtils::make_qstring(name.get()->get_value()));
 	}
 
 	// Plate ID.
@@ -316,7 +315,7 @@ GPlatesQtWidgets::FeatureSummaryWidget::display_feature(
 		GPlatesModel::PropertyName::create_gml("validTime");
 
 	boost::optional<GPlatesPropertyValues::GmlTimePeriod::non_null_ptr_to_const_type> time_period =
-			GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::GmlTimePeriod>(
+			GPlatesModel::get_property_value<GPlatesPropertyValues::GmlTimePeriod>(
 					feature_ref, valid_time_property_name);
 	if (time_period)
 	{
@@ -336,7 +335,7 @@ GPlatesQtWidgets::FeatureSummaryWidget::display_feature(
 		if (geometry_property)
 		{
 			lineedit_clicked_geometry->setText(
-					convert_qualified_xml_name_to_qstring((*geometry_property.get())->property_name()));
+					convert_qualified_xml_name_to_qstring((*geometry_property.get())->get_property_name()));
 		}
 		else
 		{

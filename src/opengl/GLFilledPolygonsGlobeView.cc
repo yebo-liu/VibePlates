@@ -206,7 +206,7 @@ GPlatesOpenGL::GLFilledPolygonsGlobeView::render(
 	//
 	// Note that we don't have an 'is_supported()' method that tests for this because pretty much all
 	// hardware should support a stencil buffer (and software implementations should also support).
-	if (!renderer.get_context().get_qgl_format().stencil())
+	if (renderer.get_context().get_qgl_format().stencilBufferSize() <= 0)
 	{
 		// Only emit warning message once.
 		static bool emitted_warning = false;
@@ -1239,7 +1239,7 @@ GPlatesOpenGL::GLFilledPolygonsGlobeView::FilledDrawables::add_filled_polygon(
 	add_polygon_ring_mesh_to_current_filled_drawable(
 			polygon.exterior_ring_vertex_begin(),
 			polygon.number_of_vertices_in_exterior_ring(),
-			polygon.get_boundary_centroid(),
+			-polygon.get_outside_point(),
 			rgba8_color);
 
 	// Add the polygon's interior rings.
@@ -1250,7 +1250,7 @@ GPlatesOpenGL::GLFilledPolygonsGlobeView::FilledDrawables::add_filled_polygon(
 		add_polygon_ring_mesh_to_current_filled_drawable(
 				polygon.interior_ring_vertex_begin(interior_ring_index),
 				polygon.number_of_vertices_in_interior_ring(interior_ring_index),
-				polygon.get_boundary_centroid(),
+				-polygon.get_outside_point(),
 				rgba8_color);
 	}
 

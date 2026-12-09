@@ -23,6 +23,9 @@
  * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 
+#include <QDebug>
+#include <QtGlobal>
+
 #include "FeatureCollectionFileIO.h"
 
 #include "file-io/ArbitraryXmlReader.h"
@@ -245,9 +248,14 @@ GPlatesAppLogic::FeatureCollectionFileIO::load_xml_data(
 	using namespace GPlatesFileIO;
 	ReadErrorAccumulation read_errors;
 
-	//create temp file
+	// The features come from 'data'; the file is created only so that the loaded feature
+	// collection has a real path to be named by, and is never read back. So failing to
+	// create it costs the collection its name, not its contents.
 	QFile tmp_file(filename);
-	tmp_file.open(QIODevice::ReadWrite | QIODevice::Text);
+	if (!tmp_file.open(QIODevice::ReadWrite | QIODevice::Text))
+	{
+		qWarning() << "Could not create" << filename << ":" << tmp_file.errorString();
+	}
 	tmp_file.close();
 
 	const FileInfo file_info(filename);
@@ -266,6 +274,7 @@ GPlatesAppLogic::FeatureCollectionFileIO::load_xml_data(
 	emit_handle_read_errors_signal(read_errors);
 //qDebug() << "FeatureCollectionFileIO::load_xml_data() END =========";
 }
+
 
 
 GPlatesAppLogic::FeatureCollectionFileIO::file_seq_type

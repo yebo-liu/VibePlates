@@ -50,7 +50,6 @@
 #include "global/GPlatesAssert.h"
 
 #include "gui/Colour.h"
-#include "gui/ColourProxy.h"
 
 #include "maths/LatLonPoint.h"
 #include "maths/PointOnSphere.h"
@@ -444,14 +443,14 @@ GPlatesPresentation::LayerOutputRenderer::visit(
 			d_rendered_geometry_layer.add_rendered_geometry(
 					GPlatesViewOperations::RenderedGeometryFactory::create_rendered_circle_symbol(
 							pole_pts[i],
-							GPlatesGui::ColourProxy(pole_colour),
+							pole_colour,
 							POLE_SYMBOL_SIZE,
 							false /*filled*/,
 							axis_line_width));
 			d_rendered_geometry_layer.add_rendered_geometry(
 					GPlatesViewOperations::RenderedGeometryFactory::create_rendered_cross_symbol(
 							pole_pts[i],
-							GPlatesGui::ColourProxy(pole_colour),
+							pole_colour,
 							POLE_SYMBOL_SIZE,
 							axis_line_width));
 		}
@@ -465,7 +464,7 @@ GPlatesPresentation::LayerOutputRenderer::visit(
 		d_rendered_geometry_layer.add_rendered_geometry(
 				GPlatesViewOperations::RenderedGeometryFactory::create_rendered_circle_symbol(
 						com_pt,
-						GPlatesGui::ColourProxy(com_colour),
+						com_colour,
 						COM_CIRCLE_SIZE,
 						true /*filled*/,
 						axis_line_width));
@@ -524,7 +523,7 @@ GPlatesPresentation::LayerOutputRenderer::visit(
 		d_rendered_geometry_layer.add_rendered_geometry(
 				GPlatesViewOperations::RenderedGeometryFactory::create_rendered_polyline_on_sphere(
 						axis_polyline,
-						GPlatesGui::ColourProxy(axis_colour),
+						axis_colour,
 						axis_line_width));
 	}
 

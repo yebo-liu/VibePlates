@@ -42,8 +42,6 @@
 #include "app-logic/ResolvedTopologicalNetwork.h"
 #include "app-logic/TopologyUtils.h"
 
-#include "feature-visitors/PropertyValueFinder.h"
-
 #include "file-io/ReconstructedFeatureGeometryExport.h"
 #include "file-io/ReconstructedFlowlineExport.h"
 #include "file-io/ReconstructedMotionPathExport.h"
@@ -52,6 +50,7 @@
 #include "model/FeatureHandle.h"
 #include "model/FeatureType.h"
 #include "model/PropertyName.h"
+#include "model/PropertyValueFinder.h"
 
 #include "property-values/EnumerationContent.h"
 #include "property-values/EnumerationType.h"
@@ -176,7 +175,7 @@ namespace GPlatesViewOperations
 
 								// Check for subduction polarity enumeration.
 								boost::optional<GPlatesPropertyValues::Enumeration::non_null_ptr_to_const_type> subduction_polarity_enum =
-										GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::Enumeration>(
+										GPlatesModel::get_property_value<GPlatesPropertyValues::Enumeration>(
 												resolved_topological_section->get_feature_ref(),
 												subduction_polarity_property_name,
 												reconstruction_time);
@@ -185,19 +184,19 @@ namespace GPlatesViewOperations
 									static const GPlatesPropertyValues::EnumerationType subduction_polarity_enumeration_type =
 											GPlatesPropertyValues::EnumerationType::create_gpml("SubductionPolarityEnumeration");
 
-									if (subduction_polarity_enumeration_type.is_equal_to(subduction_polarity_enum.get()->type()))
+									if (subduction_polarity_enumeration_type.is_equal_to(subduction_polarity_enum.get()->get_type()))
 									{
 										static const GPlatesPropertyValues::EnumerationContent left("Left");
 										static const GPlatesPropertyValues::EnumerationContent right("Right");
 
-										if (left.is_equal_to(subduction_polarity_enum.get()->value()))
+										if (left.is_equal_to(subduction_polarity_enum.get()->get_value()))
 										{
 											if (export_topological_section_type == EXPORT_TOPOLOGICAL_SECTIONS_SUBDUCTION_LEFT)
 											{
 												filtered_resolved_topological_section_ptrs.push_back(resolved_topological_section.get());
 											}
 										}
-										else if (right.is_equal_to(subduction_polarity_enum.get()->value()))
+										else if (right.is_equal_to(subduction_polarity_enum.get()->get_value()))
 										{
 											if (export_topological_section_type == EXPORT_TOPOLOGICAL_SECTIONS_SUBDUCTION_RIGHT)
 											{
@@ -227,7 +226,7 @@ namespace GPlatesViewOperations
 				GPlatesFileIO::ResolvedTopologicalGeometryExport::export_resolved_topological_sections(
 						topological_sections_filename,
 						GPlatesFileIO::ResolvedTopologicalGeometryExport::get_export_file_format(
-								topological_sections_filename,
+								QFileInfo(topological_sections_filename),
 								file_format_registry),
 						filtered_resolved_topological_section_ptrs,
 						active_files,
@@ -278,7 +277,7 @@ GPlatesViewOperations::VisibleReconstructionGeometryExport::export_visible_recon
 	// Export the RFGs to a file format based on the filename extension.
 	GPlatesFileIO::ReconstructedFeatureGeometryExport::export_reconstructed_feature_geometries(
 			filename,
-			GPlatesFileIO::ReconstructedFeatureGeometryExport::get_export_file_format(filename, file_format_registry),
+			GPlatesFileIO::ReconstructedFeatureGeometryExport::get_export_file_format(QFileInfo(filename), file_format_registry),
 			reconstruct_feature_geom_seq,
 			active_files,
 			active_reconstruction_files,
@@ -325,7 +324,7 @@ GPlatesViewOperations::VisibleReconstructionGeometryExport::export_visible_recon
 	// Export the flowlines to a file format based on the filename extension.
 	GPlatesFileIO::ReconstructedFlowlineExport::export_reconstructed_flowlines(
 		filename,
-		GPlatesFileIO::ReconstructedFlowlineExport::get_export_file_format(filename, file_format_registry),
+		GPlatesFileIO::ReconstructedFlowlineExport::get_export_file_format(QFileInfo(filename), file_format_registry),
 		reconstructed_flowline_seq,
 		active_files,
 		active_reconstruction_files,
@@ -370,7 +369,7 @@ GPlatesViewOperations::VisibleReconstructionGeometryExport::export_visible_recon
 	// Export the flowlines to a file format based on the filename extension.
 	GPlatesFileIO::ReconstructedMotionPathExport::export_reconstructed_motion_paths(
 		filename,
-		GPlatesFileIO::ReconstructedMotionPathExport::get_export_file_format(filename, file_format_registry),
+		GPlatesFileIO::ReconstructedMotionPathExport::get_export_file_format(QFileInfo(filename), file_format_registry),
 		reconstructed_motion_path_seq,
 		active_files,
 		active_reconstruction_files,
@@ -483,7 +482,7 @@ GPlatesViewOperations::VisibleReconstructionGeometryExport::export_visible_resol
 	GPlatesFileIO::ResolvedTopologicalGeometryExport::export_resolved_topological_geometries(
 			topological_geometries_filename,
 			GPlatesFileIO::ResolvedTopologicalGeometryExport::get_export_file_format(
-					topological_geometries_filename,
+					QFileInfo(topological_geometries_filename),
 					file_format_registry),
 			resolved_topologies_seq,
 			active_files,

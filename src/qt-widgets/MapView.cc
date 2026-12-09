@@ -30,9 +30,10 @@
 #include <iostream>
 #include <QDebug>
 #include <QGraphicsView>
-#include <QtOpenGL/qgl.h>
+#include <QOpenGLWidget>
 #include <QPaintEngine>
 #include <QScrollBar>
+#include <QtGlobal>
 
 #include "MapView.h"
 
@@ -53,6 +54,23 @@
 
 namespace
 {
+	/**
+	 * Returns the position of a mouse event in local widget coordinates as a QPointF.
+	 *
+	 * QMouseEvent::position() was introduced in Qt6; QMouseEvent::localPos() is the Qt5
+	 * equivalent (both return the event position in local widget coordinates).
+	 */
+	QPointF
+	get_mouse_event_position(
+			const QMouseEvent *mouse_event)
+	{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+		return mouse_event->position();
+#else
+		return mouse_event->localPos();
+#endif
+	}
+
 	double
 	distance_between_qpointfs(
 		const QPointF &p1,
@@ -124,25 +142,19 @@ namespace
 
 GPlatesQtWidgets::MapView::MapView(
 		GPlatesPresentation::ViewState &view_state,
-		GPlatesGui::ColourScheme::non_null_ptr_type colour_scheme,
 		QWidget *parent_,
-		const QGLWidget *share_gl_widget,
+		const QOpenGLWidget *share_gl_widget,
 		const GPlatesOpenGL::GLContext::non_null_ptr_type &share_gl_context,
 		const GPlatesOpenGL::GLVisualLayers::non_null_ptr_type &share_gl_visual_layers) :
 	d_gl_widget_ptr(
-			new MapViewport(
-				GPlatesOpenGL::GLContext::get_qgl_format_to_create_context_with(),
-				this,
-				// Share texture objects, vertex buffer objects, etc...
-				share_gl_widget)),
-	d_gl_context(d_gl_widget_ptr->isSharing() // Mirror the sharing of OpenGL context state (if sharing)...
-			? GPlatesOpenGL::GLContext::create(
+			new MapViewport(this)),
+	// OpenGL context state is shared globally via Qt::AA_ShareOpenGLContexts, so mirror that
+	// sharing at the GLContext level...
+	d_gl_context(
+			GPlatesOpenGL::GLContext::create(
 					boost::shared_ptr<GPlatesOpenGL::GLContext::Impl>(
-							new GPlatesOpenGL::GLContextImpl::QGLWidgetImpl(*d_gl_widget_ptr)),
-					*share_gl_context)
-			: GPlatesOpenGL::GLContext::create(
-					boost::shared_ptr<GPlatesOpenGL::GLContext::Impl>(
-							new GPlatesOpenGL::GLContextImpl::QGLWidgetImpl(*d_gl_widget_ptr)))),
+							new GPlatesOpenGL::GLContextImpl::QOpenGLWidgetImpl(*d_gl_widget_ptr)),
+					*share_gl_context)),
 	d_gl_visual_layers(
 			// Attempt to share OpenGL resources across contexts.
 			// This will depend on whether the two 'GLContext's share any state.
@@ -159,10 +171,13 @@ GPlatesQtWidgets::MapView::MapView(
 				d_gl_context,
 				d_gl_visual_layers,
 				view_state.get_viewport_zoom(),
-				colour_scheme,
 				this)),
 	d_map_transform(view_state.get_map_transform())
 {
+	// OpenGL context sharing is now global (Qt::AA_ShareOpenGLContexts) so the share widget is
+	// no longer needed to enable resource sharing between the map and globe OpenGL contexts.
+	Q_UNUSED(share_gl_widget);
+
 	setViewport(d_gl_widget_ptr);
 	setScene(d_map_canvas_ptr.get());
 
@@ -241,7 +256,13 @@ void
 GPlatesQtWidgets::MapView::update_mouse_pointer_pos(
 		QMouseEvent *mouse_event)
 {
-	d_mouse_pointer_screen_pos = mouse_event->pos();
+	d_mouse_pointer_screen_pos = mouse_event->
+#if QT_VERSION >= QT_VERSION_CHECK(6,0,0)
+			position().toPoint()
+#else
+			pos()
+#endif
+			;
 
 	handle_mouse_pointer_pos_change();
 }
@@ -274,8 +295,8 @@ GPlatesQtWidgets::MapView::mousePressEvent(
 
 	d_mouse_press_info =
 			MousePressInfo(
-					press_event->x(),
-					press_event->y(),
+					qRound(get_mouse_event_position(press_event).x()),
+					qRound(get_mouse_event_position(press_event).y()),
 					mouse_pointer_scene_coords(),
 					mouse_pointer_llp(),
 					mouse_pointer_is_on_surface(),
@@ -320,8 +341,8 @@ GPlatesQtWidgets::MapView::mouseReleaseEvent(
 		return;
 	}
 
-	if (abs(release_event->x() - d_mouse_press_info->d_mouse_pointer_screen_pos_x) > 3 &&
-			abs(release_event->y() - d_mouse_press_info->d_mouse_pointer_screen_pos_y) > 3) {
+	if (abs(qRound(get_mouse_event_position(release_event).x()) - d_mouse_press_info->d_mouse_pointer_screen_pos_x) > 3 &&
+			abs(qRound(get_mouse_event_position(release_event).y()) - d_mouse_press_info->d_mouse_pointer_screen_pos_y) > 3) {
 		d_mouse_press_info->d_is_mouse_drag = true;
 	}
 	if ((d_mouse_press_info->d_is_mouse_drag))
@@ -372,8 +393,8 @@ GPlatesQtWidgets::MapView::mouseMoveEvent(
 
 	if (d_mouse_press_info)
 	{
-		int x_dist = move_event->x() - d_mouse_press_info->d_mouse_pointer_screen_pos_x;
-		int y_dist = move_event->y() - d_mouse_press_info->d_mouse_pointer_screen_pos_y;
+		int x_dist = qRound(get_mouse_event_position(move_event).x()) - d_mouse_press_info->d_mouse_pointer_screen_pos_x;
+		int y_dist = qRound(get_mouse_event_position(move_event).y()) - d_mouse_press_info->d_mouse_pointer_screen_pos_y;
 		if (x_dist*x_dist + y_dist*y_dist > 4)
 		{
 			d_mouse_press_info->d_is_mouse_drag = true;
@@ -492,9 +513,7 @@ GPlatesQtWidgets::MapView::paintEvent(
 {
 	QGraphicsView::paintEvent(paint_event);
 
-	// If the QGLWidget is double buffered and auto-swap-buffers is turned off then
-	// explicitly swap the OpenGL front and back buffers.
-	d_gl_widget_ptr->swap_buffers_if_necessary();
+	// QOpenGLWidget composites its internal framebuffer automatically - no manual buffer swap needed.
 
 	Q_EMIT repainted(static_cast<bool>(d_mouse_press_info));
 }
@@ -874,27 +893,17 @@ GPlatesQtWidgets::MapView::set_orientation(
 
 
 GPlatesQtWidgets::MapView::MapViewport::MapViewport(
-		const QGLFormat &format_,
 		QWidget *parent_,
-		const QGLWidget *shareWidget_,
 		Qt::WindowFlags flags_) :
-	QGLWidget(format_, parent_, shareWidget_, flags_)
+	QOpenGLWidget(parent_, flags_)
 {
-	// Since we're using a QPainter inside 'paintEvent()' or more specifically 'MapCanvas::drawBackground()'
-	// (which is called from 'paintEvent()') then we turn off automatic swapping of the OpenGL
-	// front and back buffers after each 'MapCanvas::drawBackground()' call. This is because QPainter::end(),
-	// or QPainter's destructor, automatically calls QGLWidget::swapBuffers() if auto buffer swap
-	// is enabled - and this results in two calls to QGLWidget::swapBuffers() - one from QPainter
-	// and one from 'paintEvent()'. So we disable auto buffer swapping and explicitly call it ourself.
-	//
-	// Also we don't want to swap buffers when we're just rendering to a QImage (using OpenGL)
-	// and not rendering to the QGLWidget itself, otherwise the widget will have the wrong content.
-	setAutoBufferSwap(false);
+	// QOpenGLWidget renders into an internal framebuffer object and composites it automatically,
+	// so there is no manual front/back buffer swapping to manage (unlike the old QGLWidget).
 
 	// Don't fill the background - we already clear the background using OpenGL in MapCanvas anyway.
 	//
 	// Also we don't want to clear the canvas when we're just rendering to a QImage (using OpenGL)
-	// and not rendering to the QGLWidget itself, otherwise the widget will appear to have no content.
+	// and not rendering to the QOpenGLWidget itself, otherwise the widget will appear to have no content.
 	setAutoFillBackground(false);
 
 	// QWidget::setMouseTracking:
@@ -907,15 +916,4 @@ GPlatesQtWidgets::MapView::MapViewport::MapViewport(
 	setMouseTracking(true);
 
 	setAttribute(Qt::WA_NoSystemBackground);
-}
-
-
-void
-GPlatesQtWidgets::MapView::MapViewport::swap_buffers_if_necessary()
-{
-	// Explicitly swap the OpenGL front and back buffers.
-	if (doubleBuffer() && !autoBufferSwap())
-	{
-		swapBuffers();
-	}
 }

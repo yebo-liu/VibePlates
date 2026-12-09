@@ -37,7 +37,7 @@
 #include "TopologyPointLocation.h"
 #include "TopologyUtils.h"
 
-#include "feature-visitors/PropertyValueFinder.h"
+#include "model/PropertyValueFinder.h"
 
 #include "maths/UnitVector3D.h"
 #include "maths/Vector3D.h"
@@ -141,7 +141,7 @@ namespace
 				GPlatesModel::PropertyName::create_gpml("subductionPolarity");
 
 		boost::optional<GPlatesPropertyValues::Enumeration::non_null_ptr_to_const_type> polarity_value =
-				GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::Enumeration>(
+				GPlatesModel::get_property_value<GPlatesPropertyValues::Enumeration>(
 						feature, subduction_polarity_property_name);
 		if (!polarity_value)
 		{
@@ -150,7 +150,7 @@ namespace
 
 		static const GPlatesPropertyValues::EnumerationType subduction_polarity_enumeration_type =
 				GPlatesPropertyValues::EnumerationType::create_gpml("SubductionPolarityEnumeration");
-		if (!subduction_polarity_enumeration_type.is_equal_to(polarity_value.get()->type()))
+		if (!subduction_polarity_enumeration_type.is_equal_to(polarity_value.get()->get_type()))
 		{
 			return SubductionPolarity::UNKNOWN_OR_ABSENT;
 		}
@@ -158,11 +158,11 @@ namespace
 		static const GPlatesPropertyValues::EnumerationContent left_value("Left");
 		static const GPlatesPropertyValues::EnumerationContent right_value("Right");
 
-		if (left_value.is_equal_to(polarity_value.get()->value()))
+		if (left_value.is_equal_to(polarity_value.get()->get_value()))
 		{
 			return SubductionPolarity::LEFT_IS_OVERRIDING;
 		}
-		if (right_value.is_equal_to(polarity_value.get()->value()))
+		if (right_value.is_equal_to(polarity_value.get()->get_value()))
 		{
 			return SubductionPolarity::RIGHT_IS_OVERRIDING;
 		}

@@ -146,7 +146,7 @@ namespace GPlatesFileIO
 				static const GPlatesModel::PropertyName name_property_name =
 					GPlatesModel::PropertyName::create_gml("name");
 				boost::optional<GPlatesPropertyValues::XsString::non_null_ptr_to_const_type> feature_name =
-						GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::XsString>(
+						GPlatesModel::get_property_value<GPlatesPropertyValues::XsString>(
 								feature, name_property_name);
 				if (!feature_name)
 				{
@@ -156,12 +156,12 @@ namespace GPlatesFileIO
 					}
 
 					name = GPlatesUtils::make_qstring_from_icu_string(
-							gpml_old_plates_header->geographic_description());
+							gpml_old_plates_header->get_geographic_description());
 
 					return true;
 				}
 
-				name = GPlatesUtils::make_qstring_from_icu_string(feature_name.get()->value().get());
+				name = GPlatesUtils::make_qstring_from_icu_string(feature_name.get()->get_value().get());
 
 				return true;
 			}
@@ -180,7 +180,7 @@ namespace GPlatesFileIO
 				static const GPlatesModel::PropertyName name_property_name =
 					GPlatesModel::PropertyName::create_gml("name");
 				boost::optional<GPlatesPropertyValues::XsString::non_null_ptr_to_const_type> feature_name =
-						GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::XsString>(
+						GPlatesModel::get_property_value<GPlatesPropertyValues::XsString>(
 								feature, name_property_name);
 				if (!feature_name)
 				{
@@ -188,7 +188,7 @@ namespace GPlatesFileIO
 					return false;
 				}
 
-				name = GPlatesUtils::make_qstring_from_icu_string(feature_name.get()->value().get());
+				name = GPlatesUtils::make_qstring_from_icu_string(feature_name.get()->get_value().get());
 				return true;
 			}
 
@@ -206,13 +206,13 @@ namespace GPlatesFileIO
 					GPlatesModel::PropertyName::create_gpml("subductionZoneAge");
 
 				boost::optional<GPlatesPropertyValues::XsDouble::non_null_ptr_to_const_type> property_value =
-						GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::XsDouble>(
+						GPlatesModel::get_property_value<GPlatesPropertyValues::XsDouble>(
 								feature, property_name);
 				if (!property_value)
 				{
 					return false;
 				}
-				double d = property_value.get()->value();
+				double d = property_value.get()->get_value();
 				std::string s = GPlatesUtils::formatted_double_to_string(d, 9, 1);
 				QString qs( s.c_str() );
 				age = qs;
@@ -232,13 +232,13 @@ namespace GPlatesFileIO
 					GPlatesModel::PropertyName::create_gpml("subductionZoneConvergence");
 
 				boost::optional<GPlatesPropertyValues::XsDouble::non_null_ptr_to_const_type> property_value =
-						GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::XsDouble>(
+						GPlatesModel::get_property_value<GPlatesPropertyValues::XsDouble>(
 								feature, property_name);
 				if (!property_value)
 				{
 					return false;
 				}
-				double d = property_value.get()->value();
+				double d = property_value.get()->get_value();
 				std::string s = GPlatesUtils::formatted_double_to_string(d, 9, 1);
 				QString qs( s.c_str() );
 				age = qs;
@@ -259,13 +259,13 @@ namespace GPlatesFileIO
 					GPlatesModel::PropertyName::create_gpml("subductionZoneDeepDip");
 
 				boost::optional<GPlatesPropertyValues::XsDouble::non_null_ptr_to_const_type> property_value =
-						GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::XsDouble>(
+						GPlatesModel::get_property_value<GPlatesPropertyValues::XsDouble>(
 								feature, property_name);
 				if (!property_value)
 				{
 					return false;
 				}
-				double d = property_value.get()->value();
+				double d = property_value.get()->get_value();
 				std::string s = GPlatesUtils::formatted_double_to_string(d, 9, 1);
 				QString qs( s.c_str() );
 				dip = qs;
@@ -285,14 +285,14 @@ namespace GPlatesFileIO
 					GPlatesModel::PropertyName::create_gpml("subductionZoneDepth");
 
 				boost::optional<GPlatesPropertyValues::XsDouble::non_null_ptr_to_const_type> property_value =
-						GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::XsDouble>(
+						GPlatesModel::get_property_value<GPlatesPropertyValues::XsDouble>(
 								feature, property_name);
 				if (!property_value)
 				{
 					return false;
 				}
 
-				double d = property_value.get()->value();
+				double d = property_value.get()->get_value();
 				QString d_as_str( GPlatesUtils::formatted_double_to_string(d, 6, 1).c_str() );
 				depth = d_as_str;
 
@@ -312,7 +312,7 @@ namespace GPlatesFileIO
 					GPlatesModel::PropertyName::create_gpml("subductionZoneSystem");
 
 				boost::optional<GPlatesPropertyValues::XsString::non_null_ptr_to_const_type> property_value =
-						GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::XsString>(
+						GPlatesModel::get_property_value<GPlatesPropertyValues::XsString>(
 								feature, property_name);
 				if (!property_value)
 				{
@@ -320,7 +320,7 @@ namespace GPlatesFileIO
 					return false;
 				}
 
-                system = GPlatesUtils::make_qstring_from_icu_string(property_value.get()->value().get());
+                system = GPlatesUtils::make_qstring_from_icu_string(property_value.get()->get_value().get());
 				return true;
 			}
 
@@ -338,7 +338,7 @@ namespace GPlatesFileIO
 					GPlatesModel::PropertyName::create_gpml("subductionZoneSystemOrder");
 
 				boost::optional<GPlatesPropertyValues::XsInteger::non_null_ptr_to_const_type> property_value =
-						GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::XsInteger>(
+						GPlatesModel::get_property_value<GPlatesPropertyValues::XsInteger>(
 								feature, property_name);
 				if (!property_value)
 				{
@@ -346,7 +346,7 @@ namespace GPlatesFileIO
 					return false;
 				}
 
-				int i = property_value.get()->value();
+				int i = property_value.get()->get_value();
 				QString i_as_str( GPlatesUtils::formatted_int_to_string(i, 2).c_str() );
 				order = i_as_str;
 				return true;
@@ -366,7 +366,7 @@ namespace GPlatesFileIO
 					GPlatesModel::PropertyName::create_gpml("rheaFault");
 
 				boost::optional<GPlatesPropertyValues::XsString::non_null_ptr_to_const_type> property_value =
-						GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::XsString>(
+						GPlatesModel::get_property_value<GPlatesPropertyValues::XsString>(
 								feature, property_name);
 				if (!property_value)
 				{
@@ -374,7 +374,7 @@ namespace GPlatesFileIO
 					return false;
 				}
 
-				rhea_fault = GPlatesUtils::make_qstring_from_icu_string(property_value.get()->value().get());
+				rhea_fault = GPlatesUtils::make_qstring_from_icu_string(property_value.get()->get_value().get());
 				return true;
 			}
 
@@ -391,13 +391,13 @@ namespace GPlatesFileIO
 					GPlatesModel::PropertyName::create_gpml("slabFlatLying");
 
 				boost::optional<GPlatesPropertyValues::XsBoolean::non_null_ptr_to_const_type> property_value =
-						GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::XsBoolean>(
+						GPlatesModel::get_property_value<GPlatesPropertyValues::XsBoolean>(
 								feature, property_name);
 				if (!property_value)
 				{
 					return false;
 				}
-				flat = property_value.get()->value() ? QString("True") : QString("False");
+				flat = property_value.get()->get_value() ? QString("True") : QString("False");
 				return true;
 			}
 
@@ -414,13 +414,13 @@ namespace GPlatesFileIO
 					GPlatesModel::PropertyName::create_gpml("slabFlatLyingDepth");
 
 				boost::optional<GPlatesPropertyValues::XsDouble::non_null_ptr_to_const_type> property_value =
-						GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::XsDouble>(
+						GPlatesModel::get_property_value<GPlatesPropertyValues::XsDouble>(
 								feature, property_name);
 				if (!property_value)
 				{
 					return false;
 				}
-				double d = property_value.get()->value();
+				double d = property_value.get()->get_value();
 				std::string s = GPlatesUtils::formatted_double_to_string(d, 9, 1);
 				QString qs( s.c_str() );
 				value = qs;
@@ -480,7 +480,7 @@ namespace GPlatesFileIO
 
 				boost::optional<GPlatesPropertyValues::GpmlOldPlatesHeader::non_null_ptr_to_const_type>
 						source_feature_old_plates_header =
-								GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::GpmlOldPlatesHeader>(
+								GPlatesModel::get_property_value<GPlatesPropertyValues::GpmlOldPlatesHeader>(
 										source_feature,
 										old_plates_header_property_name);
 
@@ -489,7 +489,7 @@ namespace GPlatesFileIO
 				if (source_feature_old_plates_header)
 				{
 					return GPlatesUtils::make_qstring_from_icu_string(
-							source_feature_old_plates_header.get()->data_type_code());
+							source_feature_old_plates_header.get()->get_data_type_code());
 				}
 
 				// It's not a subduction zone and it doesn't have an old plates header
@@ -845,7 +845,8 @@ GPlatesFileIO::CitcomsGMTFormatResolvedTopologicalBoundaryExport::export_resolve
 	//
 
 	// Used to write in GMT format.
-	GMTFeatureExporter geom_exporter(output_file);
+	const QFileInfo output_file_info(output_file);
+	GMTFeatureExporter geom_exporter(output_file_info);
 
 	// Iterate through the resolved topologies and write to output.
 	for (const ResolvedTopology &resolved_topology : resolved_topologies)
@@ -903,7 +904,8 @@ GPlatesFileIO::CitcomsGMTFormatResolvedTopologicalBoundaryExport::export_sub_seg
 	//
 
 	// Used to write in GMT format.
-	GMTFeatureExporter geom_exporter(output_file);
+	const QFileInfo output_file_info(output_file);
+	GMTFeatureExporter geom_exporter(output_file_info);
 
 	// Iterate through the subsegment groups and write them out.
 	for (const SubSegmentGroup &sub_segment_group : sub_segments)

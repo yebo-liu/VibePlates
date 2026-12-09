@@ -33,7 +33,6 @@
 
 #include "GeometryUtils.h"
 #include "ReconstructedFeatureGeometry.h"
-#include "Reconstruction.h"
 #include "ReconstructionGeometryUtils.h"
 #include "ResolvedTopologicalLine.h"
 #include "ResolvedTopologicalNetwork.h"
@@ -42,8 +41,6 @@
 #include "TopologyInternalUtils.h"
 #include "TopologyNetworkResolver.h"
 #include "TopologyUtils.h"
-
-#include "feature-visitors/PropertyValueFinder.h"
 
 #include "global/AssertionFailureException.h"
 #include "global/CompilerWarnings.h"
@@ -55,6 +52,7 @@
 
 #include "model/FeatureHandleWeakRefBackInserter.h"
 #include "model/PropertyName.h"
+#include "model/PropertyValueFinder.h"
 
 #include "property-values/GpmlConstantValue.h"
 #include "property-values/GpmlPiecewiseAggregation.h"
@@ -150,7 +148,8 @@ void
 GPlatesAppLogic::TopologyNetworkResolver::visit_gpml_piecewise_aggregation(
 		GPlatesPropertyValues::GpmlPiecewiseAggregation &gpml_piecewise_aggregation)
 {
-	std::vector<GPlatesPropertyValues::GpmlTimeWindow> &time_windows = gpml_piecewise_aggregation.time_windows();
+	GPlatesModel::RevisionedVector<GPlatesPropertyValues::GpmlTimeWindow> &time_windows =
+			gpml_piecewise_aggregation.time_windows();
 
 	// NOTE: If there's only one time window then we do not check its time period against the
 	// current reconstruction time.
@@ -174,12 +173,15 @@ GPlatesAppLogic::TopologyNetworkResolver::visit_gpml_piecewise_aggregation(
 	// networks from different time periods will get created instead of just one of them).
 	if (time_windows.size() == 1)
 	{
-		visit_gpml_time_window(time_windows.front());
+		visit_gpml_time_window(*time_windows.front());
 		return;
 	}
 
-	BOOST_FOREACH(GPlatesPropertyValues::GpmlTimeWindow &time_window, time_windows)
+	GPlatesModel::RevisionedVector<GPlatesPropertyValues::GpmlTimeWindow>::iterator iter = time_windows.begin();
+	GPlatesModel::RevisionedVector<GPlatesPropertyValues::GpmlTimeWindow>::iterator end = time_windows.end();
+	for ( ; iter != end; ++iter) 
 	{
+		GPlatesPropertyValues::GpmlTimeWindow &time_window = **iter;
 		// If the time window period contains the current reconstruction time then visit.
 		// The time periods should be mutually exclusive - if we happen to be in
 		// two time periods then we're probably right on the boundary between the two
@@ -230,15 +232,12 @@ void
 GPlatesAppLogic::TopologyNetworkResolver::record_topological_boundary_sections(
 		GPlatesPropertyValues::GpmlTopologicalNetwork &gpml_topological_network)
 {
-	// Loop over all the boundary sections.
-	GPlatesPropertyValues::GpmlTopologicalNetwork::boundary_sections_const_iterator iter =
-			gpml_topological_network.boundary_sections_begin();
-	GPlatesPropertyValues::GpmlTopologicalNetwork::boundary_sections_const_iterator end =
-			gpml_topological_network.boundary_sections_end();
-	for ( ; iter != end; ++iter)
+	GPlatesModel::RevisionedVector<GPlatesPropertyValues::GpmlTopologicalSection> &boundary_sections = gpml_topological_network.boundary_sections();
+	GPlatesModel::RevisionedVector<GPlatesPropertyValues::GpmlTopologicalSection>::iterator boundary_sections_iter = boundary_sections.begin();
+	GPlatesModel::RevisionedVector<GPlatesPropertyValues::GpmlTopologicalSection>::iterator boundary_sections_end = boundary_sections.end();
+	for ( ; boundary_sections_iter != boundary_sections_end; ++boundary_sections_iter)
 	{
-		const GPlatesPropertyValues::GpmlTopologicalSection::non_null_ptr_type &
-				topological_section = *iter;
+		GPlatesPropertyValues::GpmlTopologicalSection::non_null_ptr_type topological_section = *boundary_sections_iter;
 
 		topological_section->accept_visitor(*this);
 	}
@@ -270,7 +269,7 @@ GPlatesAppLogic::TopologyNetworkResolver::visit_gpml_topological_line_section(
 
 	boost::optional<ResolvedNetwork::BoundarySection> boundary_section =
 			record_topological_boundary_section_reconstructed_geometry(
-					gpml_topological_line_section.get_source_geometry()->feature_id(),
+					gpml_topological_line_section.get_source_geometry()->get_feature_id(),
 					topological_reconstruction_geometry.get(),
 					gpml_topological_line_section.get_reverse_order());
 	if (!boundary_section)
@@ -328,7 +327,7 @@ GPlatesAppLogic::TopologyNetworkResolver::visit_gpml_topological_point(
 
 	boost::optional<ResolvedNetwork::BoundarySection> boundary_section =
 			record_topological_boundary_section_reconstructed_geometry(
-					gpml_topological_point.get_source_geometry()->feature_id(),
+					gpml_topological_point.get_source_geometry()->get_feature_id(),
 					topological_reconstruction_geometry.get(),
 					// This topological section is a point, so cannot be intersected with its neighbours,
 					// and so has no reversal information...
@@ -360,11 +359,11 @@ GPlatesAppLogic::TopologyNetworkResolver::visit_gpml_plate_id(
 
 	if (current_top_level_propname() == RIFT_LEFT_PLATE_PROPERTY_NAME)
 	{
-		d_current_rift_params.left_plate_id = gpml_plate_id.value();
+		d_current_rift_params.left_plate_id = gpml_plate_id.get_value();
 	}
 	else if (current_top_level_propname() == RIFT_RIGHT_PLATE_PROPERTY_NAME)
 	{
-		d_current_rift_params.right_plate_id = gpml_plate_id.value();
+		d_current_rift_params.right_plate_id = gpml_plate_id.get_value();
 	}
 }
 
@@ -380,19 +379,54 @@ GPlatesAppLogic::TopologyNetworkResolver::visit_xs_double(
 	static const GPlatesModel::PropertyName RIFT_STRAIN_RATE_RESOLUTION_LOG_10_PROPERTY_NAME =
 			GPlatesModel::PropertyName::create_gpml("riftStrainRateResolutionLog10");
 
+	// A value out of range (eg, read from a file) is ignored, with a warning, so the default is used.
+	// (A zero threshold and resolution recursed until the stack overflowed, crashing the program.)
+	// Note: The range tests also reject NaN.
+	typedef TopologyNetworkParams::RiftParams RiftParams;
 	if (current_top_level_propname() == RIFT_EXPONENTIAL_STRETCHING_CONSTANT_PROPERTY_NAME)
 	{
-		d_current_rift_params.exponential_stretching_constant = xs_double.value();
+		const double exponential_stretching_constant = xs_double.get_value();
+		if (RiftParams::is_valid_exponential_stretching_constant(exponential_stretching_constant))
+		{
+			d_current_rift_params.exponential_stretching_constant = exponential_stretching_constant;
+		}
+		else
+		{
+			qWarning() << "Ignoring a rift exponential stretching constant outside the range (0,"
+					<< RiftParams::MAX_EXPONENTIAL_STRETCHING_CONSTANT << "]:"
+					<< exponential_stretching_constant;
+		}
 	}
 	else if (current_top_level_propname() == RIFT_EDGE_LENGTH_THRESHOLD_DEGREES_PROPERTY_NAME)
 	{
-		d_current_rift_params.edge_length_threshold =
-				GPlatesMaths::AngularExtent::create_from_angle(
-						GPlatesMaths::convert_deg_to_rad(xs_double.value()));
+		const double edge_length_threshold_degrees = xs_double.get_value();
+		if (RiftParams::is_valid_edge_length_threshold_degrees(edge_length_threshold_degrees))
+		{
+			d_current_rift_params.edge_length_threshold =
+					GPlatesMaths::AngularExtent::create_from_angle(
+							GPlatesMaths::convert_deg_to_rad(edge_length_threshold_degrees));
+		}
+		else
+		{
+			qWarning() << "Ignoring a rift edge length threshold outside the range ["
+					<< RiftParams::MIN_EDGE_LENGTH_THRESHOLD_DEGREES << ","
+					<< RiftParams::MAX_EDGE_LENGTH_THRESHOLD_DEGREES << "] degrees:"
+					<< edge_length_threshold_degrees;
+		}
 	}
 	else if (current_top_level_propname() == RIFT_STRAIN_RATE_RESOLUTION_LOG_10_PROPERTY_NAME)
 	{
-		d_current_rift_params.strain_rate_resolution = std::pow(10.0, xs_double.value());
+		// A log10 that is NaN, or so large or small that 10 to its power is infinite or zero, is out of range.
+		const double strain_rate_resolution = std::pow(10.0, xs_double.get_value());
+		if (RiftParams::is_valid_strain_rate_resolution(strain_rate_resolution))
+		{
+			d_current_rift_params.strain_rate_resolution = strain_rate_resolution;
+		}
+		else
+		{
+			qWarning() << "Ignoring a rift strain rate resolution (log10) out of range:"
+					<< xs_double.get_value();
+		}
 	}
 }
 
@@ -401,14 +435,15 @@ void
 GPlatesAppLogic::TopologyNetworkResolver::record_topological_interior_geometries(
 		GPlatesPropertyValues::GpmlTopologicalNetwork &gpml_topological_network)
 {
-	// Loop over all the interior geometries.
-	GPlatesPropertyValues::GpmlTopologicalNetwork::interior_geometries_const_iterator iter =
-			gpml_topological_network.interior_geometries_begin();
-	GPlatesPropertyValues::GpmlTopologicalNetwork::interior_geometries_const_iterator end =
-			gpml_topological_network.interior_geometries_end();
-	for ( ; iter != end; ++iter)
+	GPlatesModel::RevisionedVector<GPlatesPropertyValues::GpmlPropertyDelegate> &interior_geometries = gpml_topological_network.interior_geometries();
+	GPlatesModel::RevisionedVector<GPlatesPropertyValues::GpmlPropertyDelegate>::iterator interior_geometries_iter = interior_geometries.begin();
+	GPlatesModel::RevisionedVector<GPlatesPropertyValues::GpmlPropertyDelegate>::iterator interior_geometries_end = interior_geometries.end();
+	// Loop over the interior geometries.
+	for ( ; interior_geometries_iter != interior_geometries_end; ++interior_geometries_iter) 
 	{
-		record_topological_interior_geometry(**iter);
+		GPlatesPropertyValues::GpmlPropertyDelegate::non_null_ptr_type interior_geometry = *interior_geometries_iter;
+
+		record_topological_interior_geometry(*interior_geometry);
 	}
 }
 
@@ -447,7 +482,7 @@ GPlatesAppLogic::TopologyNetworkResolver::record_topological_interior_geometry(
 
 	boost::optional<ResolvedNetwork::InteriorGeometry> interior_geometry =
 			record_topological_interior_reconstructed_geometry(
-					gpml_topological_interior.feature_id(),
+					gpml_topological_interior.get_feature_id(),
 					topological_reconstruction_geometry.get());
 	if (!interior_geometry)
 	{
@@ -835,6 +870,9 @@ GPlatesAppLogic::TopologyNetworkResolver::create_resolved_topology_network()
 	}
 
 
+	// The reconstruction geometries the interior geometries came from (the resolved network records them).
+	ResolvedTopologicalNetwork::interior_source_geometry_seq_type interior_source_geometries;
+
 	// Iterate over the interior geometries.
 	ResolvedNetwork::interior_geometry_seq_type::const_iterator interior_geometry_iter =
 			d_current_resolved_network.interior_geometries.begin();
@@ -849,6 +887,8 @@ GPlatesAppLogic::TopologyNetworkResolver::create_resolved_topology_network()
 		{
 			continue;
 		}
+
+		interior_source_geometries.push_back(interior_geometry.d_source_rg);
 
 		// Get the points for this interior geometry.
 		std::vector<GPlatesMaths::PointOnSphere> interior_geometry_points;
@@ -965,6 +1005,7 @@ GPlatesAppLogic::TopologyNetworkResolver::create_resolved_topology_network()
 					d_current_resolved_network.topological_network_property.get(),
 					boundary_subsegments.begin(),
 					boundary_subsegments.end(),
+					interior_source_geometries,
 					d_current_reconstruction_params.get_recon_plate_id(),
 					d_current_reconstruction_params.get_time_of_appearance(),
 					d_reconstruct_handle/*identify where/when this RTN was resolved*/);

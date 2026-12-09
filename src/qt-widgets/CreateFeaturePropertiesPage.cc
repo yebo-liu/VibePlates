@@ -41,8 +41,6 @@
 #include "QtWidgetUtils.h"
 #include "ResizeToContentsTextEdit.h"
 
-#include "feature-visitors/ToQvariantConverter.h"
-
 #include "global/AssertionFailureException.h"
 #include "global/GPlatesAssert.h"
 
@@ -51,6 +49,7 @@
 #include "model/GpgimFeatureClass.h"
 #include "model/GpgimProperty.h"
 #include "model/ModelUtils.h"
+#include "model/ToQvariantConverter.h"
 
 namespace
 {
@@ -111,7 +110,7 @@ namespace
 	convert_top_level_property_to_display_string(
 			const GPlatesModel::TopLevelProperty &top_level_property)
 	{
-		GPlatesFeatureVisitors::ToQvariantConverter qvariant_converter;
+		GPlatesModel::ToQvariantConverter qvariant_converter;
 		top_level_property.accept_visitor(qvariant_converter);
 
 		if (qvariant_converter.found_values_begin() == qvariant_converter.found_values_end())
@@ -141,7 +140,7 @@ namespace
 				feature_properties_end = feature_properties.end();
 		for ( ; feature_properties_iter != feature_properties_end; ++feature_properties_iter)
 		{
-			const GPlatesModel::PropertyName &feature_property_name = (*feature_properties_iter)->property_name();
+			const GPlatesModel::PropertyName &feature_property_name = (*feature_properties_iter)->get_property_name();
 
 			if (property_name == feature_property_name)
 			{
@@ -314,7 +313,7 @@ GPlatesQtWidgets::CreateFeaturePropertiesPage::add_to_existing_properties(
 	existing_properties_table_widget->insertRow(row);
 
 	const QString property_name_string =
-			convert_qualified_xml_name_to_qstring(feature_property->property_name());
+			convert_qualified_xml_name_to_qstring(feature_property->get_property_name());
 
 	// Put the feature property in a QVariant so we can store it in the table widget row.
 	QVariant feature_property_qvariant;

@@ -30,8 +30,7 @@
 #include <ctime>
 #include <cstdlib>
 
-#include <QtCore/QUuid>
-#include <QtNetwork/QHostInfo>
+#include <QUuid>
 
 #include "UniqueId.h"
 

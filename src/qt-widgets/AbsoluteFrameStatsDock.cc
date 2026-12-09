@@ -66,7 +66,6 @@
 #include "presentation/VisualLayer.h"
 #include "presentation/VisualLayers.h"
 
-#include "utils/FeatureUtils.h"
 
 #include "view-operations/RenderedGeometryFactory.h"
 #include "view-operations/RenderedGeometryLayer.h"

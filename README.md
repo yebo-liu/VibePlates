@@ -19,7 +19,7 @@
   </p>
 
   [![PyGPlates Version](https://img.shields.io/pypi/v/pygplates?label=PyGPlates)](
-  https://www.gplates.org/docs/pygplates/index.html)
+  https://gplates.github.io/GPlates/pygplates/stable/)
   [![Python Versions](https://img.shields.io/pypi/pyversions/pygplates?label=Python)](
   https://pypi.org/project/pygplates)
   [![Conda Downloads](https://img.shields.io/conda/dn/conda-forge/pygplates?label=Conda%20downloads)](
@@ -58,6 +58,10 @@ The [documentation](https://www.gplates.org/docs/) includes:
 - __pyGPlates library documentation__ covering installation, sample code and a detailed API reference for pyGPlates,
 - __pyGPlates tutorials__ in the form of Jupyter Notebooks that analyse and visualise real-world data using pyGPlates.
 
+The pyGPlates library documentation is published for each release series at [gplates.github.io/GPlates/pygplates](https://gplates.github.io/GPlates/pygplates/):
+[stable](https://gplates.github.io/GPlates/pygplates/stable/) for the latest release, [dev](https://gplates.github.io/GPlates/pygplates/dev/) for the development version, and `<major>.<minor>/` for each release series (eg, [1.0](https://gplates.github.io/GPlates/pygplates/1.0/)).
+To link to a particular version, use its series rather than `stable/`, which moves to each new release.
+
 There is also a [GPlates online forum](https://discourse.gplates.org/) for the users, developers and researchers to discuss topics related to GPlates and pyGPlates.
 
 ## Installation
@@ -68,80 +72,89 @@ __GPlates__ can be installed on Windows, macOS (Intel and Silicon) and Ubuntu vi
 These packages also include [GPlates-compatible geodata](https://www.gplates.org/download/#download-gplates-compatible-data).
 
 __PyGPlates__ can be installed using [conda](https://docs.conda.io/projects/conda/en/latest/user-guide/index.html) or [pip](https://pip.pypa.io/en/stable/).
-Please see the [installation instructions](https://www.gplates.org/docs/pygplates/pygplates_getting_started.html) in the pyGPlates documentation.
+Please see the [installation instructions](https://gplates.github.io/GPlates/pygplates/stable/pygplates_getting_started.html) in the pyGPlates documentation.
 
 ### Source code
 
+> __Note:__ The rest of this document is only for those wishing to compile GPlates or pyGPlates
+> from source. Most users will not need to, since GPlates is available as ready-to-use binary
+> packages and pyGPlates can be installed using conda or pip (see [above](#binary-packages)).
+
 The source code can be compiled on Windows, macOS and Linux.
 
-The source code is obtained by checking out a [primary branch in this repository](#primary-branches).
-
-> Both the GPlates and pyGPlates source code are in this repository (on different [branches](#primary-branches)).
+> Both GPlates and pyGPlates are compiled from this one repository (and from the same
+> [branch](#branches)) - which of the two is selected when configuring the build.
 
 Instructions for installing the [dependencies](#dependencies) and compiling GPlates/pyGPlates can be found in the source code, in the files:
 
-- `DEPS.Linux` and `BUILD.Linux` (on Linux)
-- `DEPS.OSX` and `BUILD.OSX` (on macOS)
-- `DEPS.Windows` and `BUILD.Windows` (on Windows)
+- `BUILD-Linux.md` (on Linux)
+- `BUILD-macOS.md` (on macOS)
+- `BUILD-Windows.md` (on Windows)
+
+Developers will find a map of the source code, and the design documents for its parts, in [docs/design/architecture/README.md](https://github.com/GPlates/GPlates/blob/main/docs/design/architecture/README.md).
 
 GPlates and pyGPlates are [free software](https://www.gnu.org/philosophy/free-sw.html) (also known as [open-source](https://opensource.org/docs/definition.php) software), licensed for distribution under the GNU [General Public License](https://www.gnu.org/licenses/old-licenses/gpl-2.0.html) (GPL) version 2 (see `COPYING`).
 
 #### Dependencies
 
-* [Boost](https://www.boost.org/) 1.55 or above (1.70 or above if cmake >= 3.30)
+* [Boost](https://www.boost.org/) 1.69 or above (1.70 or above if cmake >= 3.30)
 * [CGAL](https://www.cgal.org/) 4.12 or above
-* [CMake](https://cmake.org/) 3.16 or above
+* [CMake](https://cmake.org/) 3.22 or above
 * [GDAL](https://gdal.org/) 2.0 or above
 * [GLEW](http://glew.sourceforge.net/)
-* [PROJ](https://proj.org/) 4.6 or above (preferably 6 or above)
-* [Python](http://python.org/) 3.8 or above
-* [Qt](https://www.qt.io/) 5.6 - 5.15 (__note__: 6.x will only be supported for GPlates 3.0)
+* [PROJ](https://proj.org/) 6 or above
+* [Python](https://www.python.org/) 3.9 or above
+* [Qt](https://www.qt.io/) 6.x recommended (5.15 also supported)
 * [Qwt](https://qwt.sourceforge.io/) 6.0.1 or above (preferably 6.1 or above)
 
-#### Repository
+#### Branches
 
-Public releases and development snapshots can be compiled from the __primary branches__ in this repository.
+There is one permanent __development__ branch, plus one permanent branch per __release series__:
 
-##### Primary branches
+- `main` is the __development__ branch (and the _default_ branch). Both GPlates and pyGPlates
+  are developed here. Check it out to compile the latest __development snapshot__ of either
+  product.
+- `release/gplates-<major>.<minor>` and `release/pygplates-<major>.<minor>` (eg,
+  `release/gplates-2.6` and `release/pygplates-1.1`) are the __release series__ branches. Each is
+  created from the development branch when the first release in that series is prepared, and
+  every release in the series is then tagged on it - the release candidates, the release itself
+  and any later patch releases - so its tip is always the newest release in that series.
 
-To compile the latest official __public release__:
-- For GPlates, use the `release-gplates` branch.
-- For PyGPlates, use the `release-pygplates` branch.
+To compile a __public release__, check out its tag (eg, `GPlates-2.5` or `PyGPlates-1.0.0`) - the
+releases are listed on the [Releases page](https://github.com/GPlates/GPlates/releases) - or, for
+the newest release in a series, check out the series branch.
 
-To compile the latest __development snapshot__:
-- For GPlates, use the `gplates` branch (_the default branch_).
-- For PyGPlates, use the `pygplates` branch.
+All other branches are short-lived, created from one of the permanent branches and deleted once
+merged back:
 
-> __Note:__ Please do __not__ compile GPlates from a pyGPlates branch (or compile pyGPlates from a GPlates branch).
+- `feature/<name>` and `fix/<name>` branches, for developing a new feature or fixing a bug, are
+  created from (and merged back into) the __development__ branch,
+- __patch__ branches, for a fix to a version that has already been released, are created from
+  (and merged back into) a __release series__ branch.
 
-##### Development branching model
+The `gh-pages` branch is not part of this model. It holds the generated pyGPlates documentation
+that [GitHub Pages](https://gplates.github.io/GPlates/pygplates/stable/) serves, and only CI
+writes to it.
 
-The branching model used in this repository is based on [gitflow](https://nvie.com/posts/a-successful-git-branching-model/), with:
-- __main__ branches named:
-  - `release-gplates` to track the history of __GPlates__ releases
-  - `release-pygplates` to track the history of __pyGPlates__ releases
-  > __Note:__ To see the list of all public releases on the command-line, type:  
-  > `git log --first-parent release-gplates release-pygplates`
-- __develop__ branches named:
-  - `gplates` for development of __GPlates__
-  - `pygplates` for development of __pyGPlates__
-  - `gplates-3.0-dev` for development of __GPlates 3.0__
-    - this long-lived branch differs significantly from the `gplates` branch
-    - it includes the replacement of OpenGL with Vulkan (in progress), among other features
-    - it will eventually be merged back into `gplates` and turned into the GPlates 3.0 release
-  > __Note:__ The _default_ branch is `gplates`
-  > (synonymous with the typical 'main' or 'master' branch in other repositories).
-- __feature__ branches named:
-  - `feature/<name>` for developing a new feature
-  > __Note:__ These short-lived branches are merged back into their parent __develop__ branch
-  > (`gplates`, `pygplates`, or even `gplates-3.0-dev`).
-- __release__ branches named:
-  - `release/gplates-<gplates_version>` for preparing a GPlates release
-  - `release/pygplates-<pygplates_version>` for preparing a pyGPlates release
-  > __Note:__ These short-lived branches are merged into `release-gplates` or `release-pygplates`
-  > (__main__ branch containing __all__ GPlates or pyGPlates releases) and also merged into `gplates` or `pygplates` (__develop__ branch).
-- __hotfix__ branches named:
-  - `hotfix/gplates-<gplates_version>` for preparing a GPlates _bug fix_ release
-  - `hotfix/pygplates-<pygplates_version>` for preparing a pyGPlates _bug fix_ release
-  > __Note:__ These short-lived branches are merged into `release-gplates` or `release-pygplates`
-  > (__main__ branch containing __all__ GPlates or pyGPlates releases) and also merged into `gplates` or `pygplates` (__develop__ branch).
+> __Note:__ This is no longer [gitflow](https://nvie.com/posts/a-successful-git-branching-model/).
+> It is the branching model that QGIS, GDAL, CGAL, LLVM and CPython use: development happens on
+> the default branch, and releases are tagged on permanent per-series branches. There is no
+> separate 'production' branch and no `hotfix` branch (a patch release is simply a further commit
+> on the release series branch). The reasoning, and what was considered instead, is in
+> [docs/design/versioning/README.md](https://github.com/GPlates/GPlates/blob/main/docs/design/versioning/README.md).
+
+#### Versioning
+
+Versions are derived from git rather than written by hand. `cmake/modules/VersionRelease.cmake`
+names the release each product is heading towards (eg, `2.6.0` for GPlates and `1.1.0` for
+pyGPlates), and the build appends a development number counted from the git history. So a
+development build of GPlates has a version like `2.6.0-47` and of pyGPlates `1.1.0.dev46`, while
+a build standing on a release tag has exactly the release version.
+
+> __Note:__ Counting needs the whole git history, so a shallow clone (`git clone --depth ...`) is
+> refused. And a source archive with no git repository at all needs the version supplied, as
+> described at the top of `cmake/modules/VersionFromGit.cmake`.
+
+How the version is derived, how to see what a checkout resolves to, how to find the commit that a
+version was built from, and how a fork can keep its own version numbers, are all described in
+[docs/design/versioning/README.md](https://github.com/GPlates/GPlates/blob/main/docs/design/versioning/README.md).

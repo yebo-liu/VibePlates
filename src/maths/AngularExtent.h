@@ -93,14 +93,16 @@ namespace GPlatesMaths
 		/**
 		 * Create from the cosine of the angular extent - the sine will be calculated when/if needed.
 		 *
-		 * Note that the cosine can be efficiently calculated as the dot product of two unit vectors.
+		 * Note that the cosine can be efficiently calculated as the dot product of two unit
+		 * vectors. A cosine just outside [-1, 1] (by rounding) is clamped (see @a
+		 * clamp_cosine_rounding_error).
 		 */
 		static
 		AngularExtent
 		create_from_cosine(
 				const real_t &cosine)
 		{
-			return AngularExtent(cosine);
+			return AngularExtent(clamp_cosine_rounding_error(cosine));
 		}
 
 		/**
@@ -169,8 +171,18 @@ namespace GPlatesMaths
 		{
 			if (!d_sine)
 			{
-				// Real takes care of very slightly negative arguments to 'sqrt'.
-				d_sine = sqrt(1 - d_cosine * d_cosine);
+				// Real takes care of very slightly negative arguments to 'sqrt' due to the cosine
+				// being slightly greater than 1.0. But the *square* of cosine is even larger.
+				// Large enough to trip an exception in 'sqrt', so we'll just clamp it to 1.0
+				// in that case, which clamps the sine to 0.0.
+				if (is_strictly_greater_than_one(d_cosine))
+				{
+					d_sine = 0.0;
+				}
+				else
+				{
+					d_sine = sqrt(1 - d_cosine * d_cosine);
+				}
 			}
 
 			return d_sine.get();

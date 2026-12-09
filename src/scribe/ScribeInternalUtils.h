@@ -26,6 +26,7 @@
 #ifndef GPLATES_SCRIBE_SCRIBEINTERNALUTILS_H
 #define GPLATES_SCRIBE_SCRIBEINTERNALUTILS_H
 
+#include <exception>
 #include <functional>
 #include <typeinfo>
 #include <utility>
@@ -55,6 +56,30 @@ namespace GPlatesScribe
 	{
 		//! Typedef for an integer identifier for a transcribed object.
 		typedef TranscriptionScribeContext::object_id_type object_id_type;
+
+
+		/**
+		 * Returns true if an exception is currently propagating (ie, the stack is being unwound).
+		 *
+		 * This is used by the destructors that report an unchecked transcribe result (see
+		 * 'Bool' and 'LoadRef<>') to avoid throwing while another exception is already in flight.
+		 * Throwing a second exception during unwinding calls 'std::terminate' and would therefore
+		 * destroy the very diagnostic information those destructors exist to provide - and, worse,
+		 * would hide the original exception (which is the more interesting one).
+		 */
+		inline
+		bool
+		is_unwinding()
+		{
+#if defined(__cpp_lib_uncaught_exceptions) && __cpp_lib_uncaught_exceptions >= 201411
+			return std::uncaught_exceptions() > 0;
+#else
+			// 'std::uncaught_exceptions()' is C++17 and GPlates currently targets C++14
+			// (see 'CXX_STANDARD 14' in 'src/CMakeLists.txt'), so fall back to the C++11
+			// singular form (which is deprecated in C++17 and removed in C++20).
+			return std::uncaught_exception();
+#endif
+		}
 
 
 		/**
@@ -493,6 +518,36 @@ namespace GPlatesScribe
 					object_id_type object_id,
 					unsigned int options) const = 0;
 
+
+			/**
+			 * Saves the specified object (on the heap) directly into the raw stream ("raw lane")
+			 * currently being saved by @a scribe (no object ids, tags or tracking).
+			 *
+			 * @a object_ptr must be the object's *dynamic* (full object) address and the object
+			 * is expected to be the same type used by the derived @a TranscribeOwningPointerTemplate class.
+			 */
+			virtual
+			void
+			save_object_raw(
+					Scribe &scribe,
+					void *object_ptr) const = 0;
+
+
+			/**
+			 * Creates a new object on the heap and loads it directly from the raw stream
+			 * ("raw lane") currently being loaded by @a scribe (no object ids, tags or tracking).
+			 *
+			 * Returns the address of the newly created object (of the same type used by the
+			 * derived @a TranscribeOwningPointerTemplate class), with ownership passing to the
+			 * caller (which is then responsible for calling 'delete').
+			 *
+			 * Returns NULL if transcribing failed (in which case the object is destroyed).
+			 */
+			virtual
+			void *
+			load_object_raw(
+					Scribe &scribe) const = 0;
+
 		};
 
 
@@ -548,6 +603,31 @@ namespace GPlatesScribe
 					Scribe &scribe,
 					object_id_type object_id,
 					unsigned int options) const;
+
+
+			/**
+			 * Saves the specified object of type 'ObjectType' (on the heap) directly into the
+			 * raw stream ("raw lane") currently being saved by @a scribe.
+			 *
+			 * Implementation is in "ScribeInternalUtilsImpl.h" since it includes heavyweight "Scribe.h".
+			 */
+			virtual
+			void
+			save_object_raw(
+					Scribe &scribe,
+					void *object_ptr) const;
+
+
+			/**
+			 * Creates a new object of type 'ObjectType' on the heap and loads it directly from
+			 * the raw stream ("raw lane") currently being loaded by @a scribe.
+			 *
+			 * Implementation is in "ScribeInternalUtilsImpl.h" since it includes heavyweight "Scribe.h".
+			 */
+			virtual
+			void *
+			load_object_raw(
+					Scribe &scribe) const;
 
 		private:
 

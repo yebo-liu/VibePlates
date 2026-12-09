@@ -67,7 +67,7 @@ namespace
 #include "app-logic/FeatureCollectionFileState.h"
 #include "app-logic/Layer.h"
 
-#include "feature-visitors/PropertyValueFinder.h"
+#include "model/PropertyValueFinder.h"
 
 #include "file-io/File.h"
 #include "file-io/FileInfo.h"
@@ -84,14 +84,52 @@ namespace
 #include "presentation/VisualLayer.h"
 #include "presentation/VisualLayers.h"
 
+#include "property-values/GmlTimePeriod.h"
 #include "property-values/GpmlPlateId.h"
 #include "property-values/XsString.h"
-
-#include "utils/FeatureUtils.h"
 
 
 namespace
 {
+	GPlatesMaths::Real
+	geo_time_to_real(
+			const GPlatesPropertyValues::GeoTimeInstant &time)
+	{
+		if (time.is_distant_past())
+		{
+			return GPlatesMaths::Real::positive_infinity();
+		}
+		if (time.is_distant_future())
+		{
+			return GPlatesMaths::Real::negative_infinity();
+		}
+		return GPlatesMaths::Real(time.value());
+	}
+
+
+	/**
+	 * The (begin, end) of a feature's gml:validTime: distant past is +infinity, distant future is
+	 * -infinity, and a feature without one gives (0, 0) - as the utils/FeatureUtils helper that
+	 * upstream removed did.
+	 */
+	boost::tuple<GPlatesMaths::Real, GPlatesMaths::Real>
+	get_valid_time_begin_end(
+			const GPlatesModel::FeatureHandle::weak_ref &feature)
+	{
+		static const GPlatesModel::PropertyName GML_VALID_TIME =
+				GPlatesModel::PropertyName::create_gml("validTime");
+		boost::optional<GPlatesPropertyValues::GmlTimePeriod::non_null_ptr_to_const_type> valid_time =
+				GPlatesModel::get_property_value<GPlatesPropertyValues::GmlTimePeriod>(
+						feature, GML_VALID_TIME);
+		if (!valid_time)
+		{
+			return boost::make_tuple(GPlatesMaths::Real(0.0), GPlatesMaths::Real(0.0));
+		}
+		return boost::make_tuple(
+				geo_time_to_real(valid_time.get()->begin()->get_time_position()),
+				geo_time_to_real(valid_time.get()->end()->get_time_position()));
+	}
+
 	// Mirror AbsoluteFrameStatsDock::rebuild_layer_combo()'s type-name labelling
 	// so visual layers that share a name (e.g. resolved-geometry vs resolved-
 	// network from the same source file) are still disambiguated in the dropdown.
@@ -218,20 +256,20 @@ namespace
 
 		// gml:name
 		boost::optional<GPlatesPropertyValues::XsString::non_null_ptr_to_const_type> name_value =
-				GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::XsString>(
+				GPlatesModel::get_property_value<GPlatesPropertyValues::XsString>(
 						feature, GPlatesModel::PropertyName::create_gml("name"));
 		if (name_value)
 		{
-			f.name = name_value.get()->value().get().qstring();
+			f.name = name_value.get()->get_value().get().qstring();
 		}
 
 		// gpml:reconstructionPlateId
 		boost::optional<GPlatesPropertyValues::GpmlPlateId::non_null_ptr_to_const_type> pid_value =
-				GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::GpmlPlateId>(
+				GPlatesModel::get_property_value<GPlatesPropertyValues::GpmlPlateId>(
 						feature, GPlatesModel::PropertyName::create_gpml("reconstructionPlateId"));
 		if (pid_value)
 		{
-			f.plate_id = pid_value.get()->value();
+			f.plate_id = pid_value.get()->get_value();
 			f.plate_id_str = QString::number(f.plate_id.get());
 		}
 
@@ -240,16 +278,16 @@ namespace
 
 		// gml:description (optional).
 		boost::optional<GPlatesPropertyValues::XsString::non_null_ptr_to_const_type> desc_value =
-				GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::XsString>(
+				GPlatesModel::get_property_value<GPlatesPropertyValues::XsString>(
 						feature, GPlatesModel::PropertyName::create_gml("description"));
 		if (desc_value)
 		{
-			f.description = desc_value.get()->value().get().qstring();
+			f.description = desc_value.get()->get_value().get().qstring();
 		}
 
 		// gml:validTime endpoints (begin, end).
 		boost::tuple<GPlatesMaths::Real, GPlatesMaths::Real> times =
-				GPlatesUtils::get_start_end_time(feature.handle_ptr());
+				get_valid_time_begin_end(feature);
 		f.begin_time = boost::get<0>(times);
 		f.end_time = boost::get<1>(times);
 
@@ -722,7 +760,7 @@ GPlatesQtWidgets::FeatureSearchDock::handle_result_clicked(
 	// (positive_infinity), fall back to the end (younger) edge if that's
 	// finite, otherwise leave the time alone.
 	boost::tuple<GPlatesMaths::Real, GPlatesMaths::Real> times =
-			GPlatesUtils::get_start_end_time(feature_ref.handle_ptr());
+			get_valid_time_begin_end(feature_ref);
 	const GPlatesMaths::Real begin = boost::get<0>(times);  // older
 	const GPlatesMaths::Real end = boost::get<1>(times);    // younger
 

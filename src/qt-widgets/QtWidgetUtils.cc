@@ -24,18 +24,24 @@
  */
 
 #include <cmath>
+#include <QtGlobal>
 #include <QApplication>
 #include <QBrush>
 #include <QColorDialog>
+#if QT_VERSION >= QT_VERSION_CHECK(6,0,0)
+#include <QScreen>
+#else
 #include <QDesktopWidget>
+#endif
 #include <QHBoxLayout>
 #include <QPainter>
 #include <QPen>
 #include <QRect>
 #include <QSize>
-#include <QtGlobal>
 
 #include "QtWidgetUtils.h"
+
+#include "gui/ColourQt.h"
 
 
 void
@@ -61,8 +67,11 @@ GPlatesQtWidgets::QtWidgetUtils::reposition_to_side_of_parent(
 		int new_y = par->pos().y() + (par->frameGeometry().height() - frame_geometry.height()) / 2;
 
 		// Ensure the dialog is not off-screen.
-		QDesktopWidget *desktop = QApplication::desktop();
-		QRect screen_geometry = desktop->screenGeometry(par);
+#if QT_VERSION >= QT_VERSION_CHECK(6,0,0)
+		QRect screen_geometry = par->screen()->geometry();
+#else
+		QRect screen_geometry = QApplication::desktop()->screenGeometry(par);
+#endif
 		if (new_x + frame_geometry.width() > screen_geometry.right())
 		{
 			new_x = screen_geometry.right() - frame_geometry.width();
@@ -113,13 +122,13 @@ GPlatesQtWidgets::QtWidgetUtils::get_colour_with_alpha(
 	// QColorDialog::getRgba() is deprecated; note also that the dialog when
 	// invoked using this function resets the alpha value to 255.
 	QColor new_colour = QColorDialog::getColor(
-			initial,
+			GPlatesGui::qcolor_from_colour(initial),
 			parent,
 			"" /* use default title */,
 			QColorDialog::ShowAlphaChannel);
 	if (new_colour.isValid())
 	{
-		return GPlatesGui::Colour(new_colour);
+		return GPlatesGui::colour_from_qcolor(new_colour);
 	}
 	return boost::none;
 }

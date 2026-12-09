@@ -188,6 +188,9 @@ namespace
 		{ GPlatesFileIO::ReadErrors::PoleTakesLongRotationPathRelativeToPrevPole,
 				QT_TR_NOOP("Stage rotation takes long path"),
 				QT_TR_NOOP("Stage rotation between consecutive enabled poles takes long path.") },
+		{ GPlatesFileIO::ReadErrors::PolesNotInTimeOrder,
+				QT_TR_NOOP("Poles not in time order"),
+				QT_TR_NOOP("The poles of a sequence were not in time order (from most recent to least recent).") },
 
 		// Error descriptions for GPML format files:
 		{ GPlatesFileIO::ReadErrors::DuplicateProperty,
@@ -413,6 +416,12 @@ namespace
 		{ GPlatesFileIO::ReadErrors::NoGeometriesFoundInMultiGeometry,
 				QT_TR_NOOP("No geometries were found in the multi-geometry."),
 				QT_TR_NOOP("No geometries were found in the multi-geometry.") },
+		{ GPlatesFileIO::ReadErrors::ErrorReadingOgrMappingFile,
+				QT_TR_NOOP("Error reading the attribute mapping file."),
+				QT_TR_NOOP("The '.gplates.xml' file recording how attributes map to model properties could not be parsed.") },
+		{ GPlatesFileIO::ReadErrors::ErrorWritingOgrMappingFile,
+				QT_TR_NOOP("Error writing the attribute mapping file."),
+				QT_TR_NOOP("The '.gplates.xml' file recording how attributes map to model properties could not be written.") },
 
 		// Errors relating to raster files in general
 		{ GPlatesFileIO::ReadErrors::InsufficientMemoryToLoadRaster,
@@ -426,6 +435,10 @@ namespace
 		{ GPlatesFileIO::ReadErrors::UnrecognisedRasterFileType,
 				QT_TR_NOOP("Unrecognised raster file type."),
 				QT_TR_NOOP("The raster file was of an unrecognised type.") },
+		{ GPlatesFileIO::ReadErrors::RasterReaderNotAvailable,
+				QT_TR_NOOP("Raster reader not available."),
+				QT_TR_NOOP("The raster file is of a recognised type, but the reader for that type "
+					"is not available in this build (it is part of the GPlates desktop application).") },
 		{ GPlatesFileIO::ReadErrors::ErrorReadingRasterFile,
 				QT_TR_NOOP("Error reading raster file."),
 				QT_TR_NOOP("An error was encountered while opening a raster file for reading.") },
@@ -540,6 +553,8 @@ namespace
 				QT_TR_NOOP("The pole was discarded.") },
 		{ GPlatesFileIO::ReadErrors::PoleAdjustedToShortRotationPathRelativeToPrevPole,
 				QT_TR_NOOP("Adjusted stage rotation between consecutive enabled poles to take short path.") },
+		{ GPlatesFileIO::ReadErrors::PolesSortedByTime,
+				QT_TR_NOOP("The poles of the sequence were sorted by time (from most recent to least recent).") },
 
 		// Error results from GPML format files:
 		// GPlatesFileIO::ReadErrors::ElementIgnored FIXME: unused.
@@ -583,6 +598,10 @@ namespace
 		  QT_TR_NOOP("No right Plate-id was created for this feature.") },
 		{ GPlatesFileIO::ReadErrors::AttributeIgnored,
 				QT_TR_NOOP("The attribute was not mapped to a model property.") },
+		{ GPlatesFileIO::ReadErrors::NoMappingLoadedForFile,
+				QT_TR_NOOP("No attribute mapping was loaded for the file; you will be asked to map its attributes.") },
+		{ GPlatesFileIO::ReadErrors::MappingNotSavedForFile,
+				QT_TR_NOOP("The attribute mapping was not saved; you will be asked to map the attributes again next time.") },
 		{ GPlatesFileIO::ReadErrors::UnclassifiedOgrFeatureCreated,
 				QT_TR_NOOP("An unclassifiedFeature was created.") },
 		{ GPlatesFileIO::ReadErrors::FeatureIgnored,

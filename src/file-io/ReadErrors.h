@@ -62,6 +62,7 @@ namespace GPlatesFileIO
 			SamePlateIdsButDuplicateGeoTime,
 			SamePlateIdsButEarlierGeoTime,
 			PoleTakesLongRotationPathRelativeToPrevPole,
+			PolesNotInTimeOrder,
 
 			// The following are specific to PLATES line-format reading.
 			InvalidPlatesRegionNumber,
@@ -123,12 +124,15 @@ namespace GPlatesFileIO
 			InvalidShapefileSpreadingAsymmetry,
 			InvalidShapefileGeometryImportTime,
 			UnableToMatchOgrGeometryWithFeature,
+			ErrorReadingOgrMappingFile,
+			ErrorWritingOgrMappingFile,
 			NoGeometriesFoundInMultiGeometry,
 			
 			// The following relate to raster files in general.
 			InsufficientMemoryToLoadRaster,
 			ErrorGeneratingTexture,
 			UnrecognisedRasterFileType,
+			RasterReaderNotAvailable,
 			ErrorReadingRasterFile,
 			ErrorReadingRasterBand,
 			InvalidRegionInRaster,
@@ -234,6 +238,7 @@ namespace GPlatesFileIO
 			NewOverlappingSequenceBegun,
 			PoleDiscarded,
 			PoleAdjustedToShortRotationPathRelativeToPrevPole,
+			PolesSortedByTime,
 
 			// The following are specific to PLATES line-format reading.
 			UnclassifiedFeatureCreated,
@@ -254,6 +259,8 @@ namespace GPlatesFileIO
 			NoRightPlateIdCreatedForFeature,
 			AttributeIgnored,
 			UnclassifiedOgrFeatureCreated,
+			NoMappingLoadedForFile,
+			MappingNotSavedForFile,
 			FeatureIgnored,
 
 			// The following relate to time-dependent raster file sets.

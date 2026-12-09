@@ -27,10 +27,8 @@
 // parameters that you can send to a boost python function.
 #define BOOST_PYTHON_MAX_ARITY 16
 
-// Workaround for compile error in <pyport.h> for Python versions less than 2.7.13 and 3.5.3.
-// See https://bugs.python.org/issue10910
-// Workaround involves including "global/python.h" at the top of some source files
-// to ensure <Python.h> is included before <ctype.h>.
+// Python requires <Python.h> to be included before any standard header (it can define macros
+// that change how they are compiled), so include "global/python.h" first.
 #include "global/python.h"
 
 #include <QDebug>
@@ -43,7 +41,7 @@
 #include "global/CompilerWarnings.h"
 
 #include "HellingerDialog.h"
-#include "HellingerModel.h"
+#include "app-logic/HellingerModel.h"
 #include "HellingerThread.h"
 #include "QtWidgetUtils.h"
 
@@ -54,7 +52,7 @@ const QString TEMP_RES_FILENAME("temp_pick_res");
 
 GPlatesQtWidgets::HellingerThread::HellingerThread(
 		HellingerDialog *hellinger_dialog,
-		HellingerModel *hellinger_model):
+		GPlatesAppLogic::HellingerModel *hellinger_model):
 	QThread(0),
 	d_hellinger_dialog_ptr(hellinger_dialog),
 	d_hellinger_model_ptr(hellinger_model),
@@ -84,10 +82,10 @@ GPlatesQtWidgets::HellingerThread::calculate_two_way_fit()
 	boost::python::object main = boost::python::import("__main__");
 
 	boost::python::object global(main.attr("__dict__"));
-	boost::python::object ignored = boost::python::exec_file(d_python_file.toStdString().c_str(),global, global);
+	boost::python::object ignored = boost::python::exec(d_python_code.c_str(), global, global);
 	boost::python::object pythonCode = global["calculate_pole_2_way"];
 
-	HellingerPoleEstimate estimate_12 = d_hellinger_model_ptr->get_initial_guess_12();
+	GPlatesAppLogic::HellingerPoleEstimate estimate_12 = d_hellinger_model_ptr->get_initial_guess_12();
 
 	boost::python::extract<std::string>(pythonCode(
 											temp_file.toStdString().c_str(),
@@ -118,11 +116,11 @@ GPlatesQtWidgets::HellingerThread::calculate_three_way_fit()
 	boost::python::object main = boost::python::import("__main__");
 
 	boost::python::object global(main.attr("__dict__"));
-	boost::python::object ignored = boost::python::exec_file(d_python_file.toStdString().c_str(),global, global);
+	boost::python::object ignored = boost::python::exec(d_python_code.c_str(), global, global);
 	boost::python::object pythonCode = global["calculate_pole_3_way"];
 
-	HellingerPoleEstimate estimate_12 = d_hellinger_model_ptr->get_initial_guess_12();
-	HellingerPoleEstimate estimate_13 = d_hellinger_model_ptr->get_initial_guess_13();
+	GPlatesAppLogic::HellingerPoleEstimate estimate_12 = d_hellinger_model_ptr->get_initial_guess_12();
+	GPlatesAppLogic::HellingerPoleEstimate estimate_13 = d_hellinger_model_ptr->get_initial_guess_13();
 
 	boost::python::extract<std::string>(pythonCode(
 											pick_file.toStdString().c_str(),
@@ -152,10 +150,10 @@ GPlatesQtWidgets::HellingerThread::calculate_two_way_uncertainties()
 
 	boost::python::object main = boost::python::import("__main__");
 	boost::python::object global(main.attr("__dict__"));
-	boost::python::object ignored = boost::python::exec_file(d_python_file.toStdString().c_str(),global, global);
+	boost::python::object ignored = boost::python::exec(d_python_code.c_str(), global, global);
 	boost::python::object pythonCode = global["calculate_uncertainty_2_way"];
 
-	HellingerPoleEstimate estimate_12 = d_hellinger_model_ptr->get_initial_guess_12();
+	GPlatesAppLogic::HellingerPoleEstimate estimate_12 = d_hellinger_model_ptr->get_initial_guess_12();
 
 	boost::python::extract<std::string>(pythonCode(
 											pick_file.toStdString().c_str(),
@@ -187,11 +185,11 @@ GPlatesQtWidgets::HellingerThread::calculate_three_way_uncertainties()
 	boost::python::object main = boost::python::import("__main__");
 
 	boost::python::object global(main.attr("__dict__"));
-	boost::python::object ignored = boost::python::exec_file(d_python_file.toStdString().c_str(),global, global);
+	boost::python::object ignored = boost::python::exec(d_python_code.c_str(), global, global);
 	boost::python::object pythonCode = global["calculate_uncertainty_3_way"];
 
-	HellingerPoleEstimate estimate_12 = d_hellinger_model_ptr->get_initial_guess_12();
-	HellingerPoleEstimate estimate_13 = d_hellinger_model_ptr->get_initial_guess_13();
+	GPlatesAppLogic::HellingerPoleEstimate estimate_12 = d_hellinger_model_ptr->get_initial_guess_12();
+	GPlatesAppLogic::HellingerPoleEstimate estimate_13 = d_hellinger_model_ptr->get_initial_guess_13();
 
 	boost::python::extract<std::string>(pythonCode(
 											pick_file.toStdString().c_str(),
@@ -234,7 +232,6 @@ GPlatesQtWidgets::HellingerThread::run()
 	qDebug() << "temp file par: " << temp_file_par;
 	qDebug() << "temp_file_res: " << temp_file_res;
 	qDebug() << "about to run thread. result file: " << temp_file_temp_result;
-	qDebug() << "python file: " << d_python_file;
 #endif
 
 
@@ -294,12 +291,12 @@ GPlatesQtWidgets::HellingerThread::temp_par_filename() const
 
 void
 GPlatesQtWidgets::HellingerThread::initialise(
-		const QString &python_file,
+		const std::string &python_code,
 		const QString &output_path,
 		const QString &results_filename_root,
 		const QString &temporary_path)
 {
-	d_python_file = python_file;
+	d_python_code = python_code;
 	d_output_path = output_path;
 	d_results_filename_root = results_filename_root;
 	d_path_for_temporary_files = temporary_path;

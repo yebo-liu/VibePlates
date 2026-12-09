@@ -4,7 +4,7 @@
  * @file 
  * This file contains the implementation of the functions in the
  * GpmlStructuralTypeReaderUtils namespace.  You should read the documentation
- * found in the file  "src/file-io/HOWTO-add_support_for_a_new_property_type"
+ * found in "docs/howto/add-support-for-a-new-property-type.txt"
  * before editting this file.
  *
  * Most recent change:
@@ -400,7 +400,7 @@ GPlatesFileIO::GpmlStructuralTypeReaderUtils::create_gpml_interpolation_function
 }
 
 
-GPlatesPropertyValues::GpmlKeyValueDictionaryElement
+GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type
 GPlatesFileIO::GpmlStructuralTypeReaderUtils::create_gpml_key_value_dictionary_element(
 		const GPlatesModel::XmlElementNode::non_null_ptr_type &parent,
 		const GpmlPropertyStructuralTypeReader &structural_type_reader,
@@ -428,7 +428,7 @@ GPlatesFileIO::GpmlStructuralTypeReaderUtils::create_gpml_key_value_dictionary_e
 				&GpmlPropertyStructuralTypeReaderUtils::create_xs_string,
 				KEY, gpml_version, read_errors);
 
-	return GPlatesPropertyValues::GpmlKeyValueDictionaryElement(key, value, type);
+	return GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(key, value, type);
 }
 
 
@@ -512,7 +512,7 @@ GPlatesFileIO::GpmlStructuralTypeReaderUtils::create_gpml_time_dependent_propert
 }
 
 
-GPlatesPropertyValues::GpmlTimeSample
+GPlatesPropertyValues::GpmlTimeSample::non_null_ptr_type
 GPlatesFileIO::GpmlStructuralTypeReaderUtils::create_gpml_time_sample(
 		const GPlatesModel::XmlElementNode::non_null_ptr_type &parent,
 		const GpmlPropertyStructuralTypeReader &structural_type_reader,
@@ -547,23 +547,21 @@ GPlatesFileIO::GpmlStructuralTypeReaderUtils::create_gpml_time_sample(
 		is_disabled = find_and_create_optional(elem, &create_boolean,
 				IS_DISABLED, gpml_version, read_errors);
 
-	boost::intrusive_ptr<GPlatesPropertyValues::XsString> desc;
+	boost::optional<GPlatesPropertyValues::XsString::non_null_ptr_type> desc;
 	if (description) {
-		GPlatesPropertyValues::XsString::non_null_ptr_type tmp = 
-			GPlatesPropertyValues::XsString::create(
+		desc = GPlatesPropertyValues::XsString::create(
 				GPlatesUtils::make_icu_string_from_qstring(*description));
-		desc = GPlatesUtils::get_intrusive_ptr(tmp);
 	}
 
 	if (is_disabled) {
-		return GPlatesPropertyValues::GpmlTimeSample(
+		return GPlatesPropertyValues::GpmlTimeSample::create(
 				value, valid_time, desc, type, *is_disabled);
 	}
-	return GPlatesPropertyValues::GpmlTimeSample(value, valid_time, desc, type);
+	return GPlatesPropertyValues::GpmlTimeSample::create(value, valid_time, desc, type);
 }
 
 
-GPlatesPropertyValues::GpmlTimeWindow
+GPlatesPropertyValues::GpmlTimeWindow::non_null_ptr_type
 GPlatesFileIO::GpmlStructuralTypeReaderUtils::create_gpml_time_window(
 		const GPlatesModel::XmlElementNode::non_null_ptr_type &parent,
 		const GpmlPropertyStructuralTypeReader &structural_type_reader,
@@ -591,7 +589,7 @@ GPlatesFileIO::GpmlStructuralTypeReaderUtils::create_gpml_time_window(
 		type = find_and_create_one(elem, &create_template_type_parameter_type,
 				VALUE_TYPE, gpml_version, read_errors);
 
-	return GPlatesPropertyValues::GpmlTimeWindow(time_dep_prop_val, time_period, type);
+	return GPlatesPropertyValues::GpmlTimeWindow::create(time_dep_prop_val, time_period, type);
 }
 
 
@@ -1249,7 +1247,6 @@ GPlatesFileIO::GpmlStructuralTypeReaderUtils::create_lon_lat_pos(
 	// NOTE: We are assuming GPML is using (lat,lon) ordering.
 	// See http://trac.gplates.org/wiki/CoordinateReferenceSystem for details.
 	const double lat = pos_2d.first;
-	// FIXME: Check is.status() here!
 	const double lon = pos_2d.second;
 
 	if ( ! (GPlatesMaths::LatLonPoint::is_valid_latitude(lat) &&
@@ -1280,6 +1277,16 @@ GPlatesFileIO::GpmlStructuralTypeReaderUtils::create_pos_2d(
 
 	is >> x;
 	is >> y;
+
+	// A failed extraction leaves its target untouched, so without this check a gml:pos that
+	// is not two numbers becomes the point (0, 0) - a plausible wrong answer rather than an
+	// error.
+	if (is.status() != QTextStream::Ok)
+	{
+		throw GpmlReaderException(GPLATES_EXCEPTION_SOURCE,
+				elem, GPlatesFileIO::ReadErrors::InvalidDouble,
+				EXCEPTION_SOURCE);
+	}
 
 	return std::make_pair(x, y);
 }
@@ -1314,7 +1321,6 @@ GPlatesFileIO::GpmlStructuralTypeReaderUtils::create_lon_lat_coordinates(
 	// NOTE: We are assuming GPML is using (lat,lon) ordering.
 	// See http://trac.gplates.org/wiki/CoordinateReferenceSystem for details.
 	const double lat = coordinates_2d.first;
-	// FIXME: Check is.status() here!
 	const double lon = coordinates_2d.second;
 
 	if ( ! (GPlatesMaths::LatLonPoint::is_valid_latitude(lat) &&
@@ -1338,23 +1344,32 @@ GPlatesFileIO::GpmlStructuralTypeReaderUtils::create_coordinates_2d(
 
 	// XXX: Currently assuming srsDimension is 2!!
 
-	QStringList tokens = str.split(",");
+	const QStringList tokens = str.split(",");
+
+	// Falling through with the coordinates untouched, as this used to, turns a gml:coordinates
+	// that is not two numbers into the point (0, 0) - a plausible wrong answer rather than an
+	// error. (This is the gml:pos check in 'create_pos_2d()', for the other spelling.)
+	if (tokens.count() != 2)
+	{
+		throw GpmlReaderException(GPLATES_EXCEPTION_SOURCE,
+				elem, GPlatesFileIO::ReadErrors::InvalidDouble,
+				EXCEPTION_SOURCE);
+	}
 
 	double x = 0.0;
 	double y = 0.0;
 
-	if (tokens.count() == 2)
+	try
 	{
-		try
-		{
-			GPlatesUtils::Parse<double> parse;
-			x = parse(tokens.at(0));
-			y = parse(tokens.at(1));
-		}
-		catch (...)
-		{
-			// Do nothing, fall through.
-		}
+		GPlatesUtils::Parse<double> parse;
+		x = parse(tokens.at(0));
+		y = parse(tokens.at(1));
+	}
+	catch (const GPlatesUtils::ParseError &)
+	{
+		throw GpmlReaderException(GPLATES_EXCEPTION_SOURCE,
+				elem, GPlatesFileIO::ReadErrors::InvalidDouble,
+				EXCEPTION_SOURCE);
 	}
 
 	return std::make_pair(x, y);

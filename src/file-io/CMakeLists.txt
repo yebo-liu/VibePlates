@@ -1,12 +1,9 @@
 #
 # List the non-generated source files (*.h, *.cc, *.ui, *.qrc).
 #
-# You can either explicitly add/remove source files here, or
-# run 'python cmake/add_sources.py' to automatically list them (here).
-#
-# Note that CMake discourages use of the 'file(GLOB)' CMake command to automatically collect source files.
-# One of the reasons is if source files are added or removed, CMake is not automatically re-run,
-# so the build is unaware of the change.
+# Add and remove source files here by hand, keeping the list in alphabetical order.
+# (CMake discourages 'file(GLOB)': if source files are added or removed, CMake is not
+# automatically re-run, so the build would be unaware of the change.)
 #
 set(srcs
     AgeModelReader.cc
@@ -128,6 +125,8 @@ set(srcs
     GsmlPropertyDef.h
     GsmlPropertyHandlers.cc
     GsmlPropertyHandlers.h
+    GsmlXmlQuery.cc
+    GsmlXmlQuery.h
     GzipFile.cc
     GzipFile.h
     HellingerReader.cc
@@ -223,6 +222,8 @@ set(srcs
     ScalarField3DFileFormat.h
     ScalarField3DFileFormatReader.cc
     ScalarField3DFileFormatReader.h
+    ShapefileAttributeFinder.cc
+    ShapefileAttributeFinder.h
     ShapefileXmlReader.cc
     ShapefileXmlReader.h
     ShapefileXmlWriter.cc
@@ -242,5 +243,85 @@ set(srcs
     XmlWriter.h
 )
 
+
+# GPlates-only sources: excluded from the pygplates module, whose source list is the
+# include closure of the pyGPlates API (see "cmake/pygplates_source_closure.py"; the
+# pygplates-source-closure test fails if this list drifts from that closure).
+# Keep ".h"/".cc" pairs together: AUTOMOC mocs any Q_OBJECT header listed in the
+# module's sources, and a moc'ed header whose ".cc" is excluded fails at link time.
+set(gplates_only_srcs
+    AgeModelReader.cc
+    AgeModelReader.h
+    CitcomsFormatVelocityVectorFieldExport.cc
+    CitcomsFormatVelocityVectorFieldExport.h
+    CitcomsGMTFormatResolvedTopologicalBoundaryExport.cc
+    CitcomsGMTFormatResolvedTopologicalBoundaryExport.h
+    CitcomsResolvedTopologicalBoundaryExport.cc
+    CitcomsResolvedTopologicalBoundaryExport.h
+    CptReader.cc
+    CptReader.h
+    DeformationExport.cc
+    DeformationExport.h
+    ExportTemplateFilenameSequence.cc
+    ExportTemplateFilenameSequence.h
+    ExportTemplateFilenameSequenceFormats.cc
+    ExportTemplateFilenameSequenceFormats.h
+    ExportTemplateFilenameSequenceImpl.cc
+    ExportTemplateFilenameSequenceImpl.h
+    GMTFormatDeformationExport.cc
+    GMTFormatDeformationExport.h
+    GMTFormatMultiPointVectorFieldExport.cc
+    GMTFormatMultiPointVectorFieldExport.h
+    GMTFormatReconstructedScalarCoverageExport.cc
+    GMTFormatReconstructedScalarCoverageExport.h
+    GdalRasterWriter.cc
+    GdalRasterWriter.h
+    GpmlFormatDeformationExport.cc
+    GpmlFormatDeformationExport.h
+    GpmlFormatMultiPointVectorFieldExport.cc
+    GpmlFormatMultiPointVectorFieldExport.h
+    GpmlFormatReconstructedScalarCoverageExport.cc
+    GpmlFormatReconstructedScalarCoverageExport.h
+    HellingerReader.cc
+    HellingerReader.h
+    HellingerWriter.cc
+    HellingerWriter.h
+    LogToFileHandler.cc
+    LogToFileHandler.h
+    MultiPointVectorFieldExport.cc
+    MultiPointVectorFieldExport.h
+    RasterWriter.cc
+    RasterWriter.h
+    ReadErrorMessages.cc
+    ReadErrorMessages.h
+    ReadErrorUtils.cc
+    ReadErrorUtils.h
+    ReconstructedScalarCoverageExport.cc
+    ReconstructedScalarCoverageExport.h
+    RgbaRasterReader.cc
+    RgbaRasterReader.h
+    RgbaRasterWriter.cc
+    RgbaRasterWriter.h
+    ScalarField3DFileFormat.cc
+    ScalarField3DFileFormat.h
+    ScalarField3DFileFormatReader.cc
+    ScalarField3DFileFormatReader.h
+    SymbolFileReader.cc
+    SymbolFileReader.h
+    TerraFormatVelocityVectorFieldExport.cc
+    TerraFormatVelocityVectorFieldExport.h
+    XmlOutputInterface.cc
+    XmlOutputInterface.h
+)
+# Guard against stale entries (eg, after a file rename).
+foreach(gplates_only_src ${gplates_only_srcs})
+    if (NOT gplates_only_src IN_LIST srcs)
+        message(FATAL_ERROR "'${gplates_only_src}' is not in srcs")
+    endif()
+endforeach()
+if (NOT TARGET gplates-lib)
+    list(REMOVE_ITEM srcs ${gplates_only_srcs})
+endif()
+
 # Add the source files to the gplates static library (or pygplates extension module).
-target_sources_util(${SOURCE_TARGET} PRIVATE ${srcs})
+target_sources(${SOURCE_TARGET} PRIVATE ${srcs})

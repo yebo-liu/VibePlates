@@ -36,11 +36,13 @@
 #include <boost/optional.hpp>
 #include <opengl/OpenGL.h>
 
+#include <QtGlobal>
 #include <QDebug>
+#include <QOpenGLContext>
 #include <QLinearGradient>
 #include <QLocale>
 #include <QPainter>
-#include <QtGui/QMouseEvent>
+#include <QMouseEvent>
 #include <QSizePolicy>
 
 #include "GlobeCanvas.h"
@@ -51,7 +53,7 @@
 #include "global/PreconditionViolationError.h"
 
 #include "gui/Colour.h"
-#include "gui/ColourScheme.h"
+#include "gui/ColourQt.h"
 #include "gui/GlobeVisibilityTester.h"
 #include "gui/SimpleGlobeOrientation.h"
 #include "gui/TextOverlay.h"
@@ -85,8 +87,25 @@
  */
 const GLfloat GPlatesQtWidgets::GlobeCanvas::FRAMING_RATIO = static_cast<GLfloat>(1.07);
 
-namespace 
+namespace
 {
+	/**
+	 * Returns the position of a mouse event in local widget coordinates as a QPointF.
+	 *
+	 * QMouseEvent::position() was introduced in Qt6; QMouseEvent::localPos() is the Qt5
+	 * equivalent (both return the event position in local widget coordinates).
+	 */
+	QPointF
+	get_mouse_event_position(
+			const QMouseEvent *mouse_event)
+	{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+		return mouse_event->position();
+#else
+		return mouse_event->localPos();
+#endif
+	}
+
 	/**
 	 * The view is initially oriented such that the global x-axis points out of the screen.
 	 * So set our viewpoint to be along the positive x-axis (looking at the origin).
@@ -344,20 +363,15 @@ GPlatesQtWidgets::GlobeCanvas::centre_of_viewport()
 }
 
 
-// Public constructor
 GPlatesQtWidgets::GlobeCanvas::GlobeCanvas(
 		GPlatesPresentation::ViewState &view_state,
-		GPlatesGui::ColourScheme::non_null_ptr_type colour_scheme,
 		QWidget *parent_):
-	QGLWidget(
-			GPlatesOpenGL::GLContext::get_qgl_format_to_create_context_with(),
-			parent_),
+	QOpenGLWidget(parent_),
 	d_view_state(view_state),
 	d_gl_context(
 			GPlatesOpenGL::GLContext::create(
 					boost::shared_ptr<GPlatesOpenGL::GLContext::Impl>(
-							new GPlatesOpenGL::GLContextImpl::QGLWidgetImpl(*this)))),
-	d_make_context_current(*d_gl_context),
+							new GPlatesOpenGL::GLContextImpl::QOpenGLWidgetImpl(*this)))),
 	d_initialisedGL(false),
 	d_gl_visual_layers(
 			GPlatesOpenGL::GLVisualLayers::create(
@@ -371,7 +385,6 @@ GPlatesQtWidgets::GlobeCanvas::GlobeCanvas(
 			view_state.get_rendered_geometry_collection(),
 			view_state.get_visual_layers(),
 			GPlatesGui::GlobeVisibilityTester(*this),
-			colour_scheme,
 			devicePixelRatio()),
 	d_text_overlay(
 			new GPlatesGui::TextOverlay(
@@ -379,82 +392,8 @@ GPlatesQtWidgets::GlobeCanvas::GlobeCanvas(
 	d_velocity_legend_overlay(
 			new GPlatesGui::VelocityLegendOverlay())
 {
-	init();
-}
-
-
-// Private constructor
-GPlatesQtWidgets::GlobeCanvas::GlobeCanvas(
-		GlobeCanvas *existing_globe_canvas,
-		GPlatesPresentation::ViewState &view_state_,
-		GPlatesMaths::PointOnSphere &virtual_mouse_pointer_pos_on_globe_,
-		bool mouse_pointer_is_on_globe_,
-		GPlatesGui::Globe &existing_globe_,
-		GPlatesGui::ColourScheme::non_null_ptr_type colour_scheme_,
-		QWidget *parent_) :
-	QGLWidget(
-			GPlatesOpenGL::GLContext::get_qgl_format_to_create_context_with(),
-			parent_,
-			// Share texture objects, vertex buffer objects, etc...
-			existing_globe_canvas),
-	d_view_state(view_state_),
-	d_gl_context(isSharing() // Mirror the sharing of OpenGL context state (if sharing)...
-			? GPlatesOpenGL::GLContext::create(
-					boost::shared_ptr<GPlatesOpenGL::GLContext::Impl>(
-							new GPlatesOpenGL::GLContextImpl::QGLWidgetImpl(*this)),
-					*existing_globe_canvas->d_gl_context)
-			: GPlatesOpenGL::GLContext::create(
-					boost::shared_ptr<GPlatesOpenGL::GLContext::Impl>(
-							new GPlatesOpenGL::GLContextImpl::QGLWidgetImpl(*this)))),
-	d_make_context_current(*d_gl_context),
-	d_initialisedGL(false),
-	d_gl_visual_layers(
-			// Attempt to share OpenGL resources across contexts.
-			// This will depend on whether the two 'GLContext's share any state.
-			GPlatesOpenGL::GLVisualLayers::create(
-					d_gl_context,
-					existing_globe_canvas->d_gl_visual_layers,
-					view_state_.get_application_state())),
-	d_virtual_mouse_pointer_pos_on_globe(virtual_mouse_pointer_pos_on_globe_),
-	d_mouse_pointer_is_on_globe(mouse_pointer_is_on_globe_),
-	d_globe(
-			existing_globe_,
-			d_gl_visual_layers,
-			GPlatesGui::GlobeVisibilityTester(*this),
-			colour_scheme_,
-			devicePixelRatio()),
-	d_text_overlay(
-			new GPlatesGui::TextOverlay(
-				d_view_state.get_application_state())),
-	d_velocity_legend_overlay(
-			new GPlatesGui::VelocityLegendOverlay())
-{
-	if (!isSharing())
-	{
-		qWarning() << "Unable to share an OpenGL context between QGLWidgets.";
-	}
-
-	init();
-}
-
-
-GPlatesQtWidgets::GlobeCanvas::~GlobeCanvas()
-{  }
-
-
-void
-GPlatesQtWidgets::GlobeCanvas::init()
-{
-	// Since we're using a QPainter inside 'paintEvent()' or more specifically 'paintGL()'
-	// (which is called from 'paintEvent()') then we turn off automatic swapping of the OpenGL
-	// front and back buffers after each 'paintGL()' call. This is because QPainter::end(),
-	// or QPainter's destructor, automatically calls QGLWidget::swapBuffers() if auto buffer swap
-	// is enabled - and this results in two calls to QGLWidget::swapBuffers() - one from QPainter
-	// and one from 'paintEvent()'. So we disable auto buffer swapping and explicitly call it ourself.
-	//
-	// Also we don't want to swap buffers when we're just rendering to a QImage (using OpenGL)
-	// and not rendering to the QGLWidget itself, otherwise the widget will have the wrong content.
-	setAutoBufferSwap(false);
+	// QOpenGLWidget renders into an internal framebuffer object and composites it automatically,
+	// so there is no manual front/back buffer swapping to manage (unlike the old QGLWidget).
 
 	// Don't fill the background - we already clear the background using OpenGL in 'render_scene()' anyway.
 	//
@@ -504,20 +443,9 @@ GPlatesQtWidgets::GlobeCanvas::init()
 	setAttribute(Qt::WA_NoSystemBackground);
 }
 
-GPlatesQtWidgets::GlobeCanvas *
-GPlatesQtWidgets::GlobeCanvas::clone(
-		GPlatesGui::ColourScheme::non_null_ptr_type colour_scheme,
-		QWidget *parent_)
-{
-	return new GlobeCanvas(
-			this,
-			d_view_state,
-			d_virtual_mouse_pointer_pos_on_globe,
-			d_mouse_pointer_is_on_globe,
-			d_globe,
-			colour_scheme,
-			parent_);
-}
+
+GPlatesQtWidgets::GlobeCanvas::~GlobeCanvas()
+{  }
 
 
 double
@@ -654,29 +582,55 @@ GPlatesQtWidgets::GlobeCanvas::force_mouse_pointer_pos_change()
 }
 
 
-void 
-GPlatesQtWidgets::GlobeCanvas::initializeGL_if_necessary() 
+bool
+GPlatesQtWidgets::GlobeCanvas::initializeGL_if_necessary()
 {
 	// Return early if we've already initialised OpenGL.
-	// This is now necessary because it's not only 'paintEvent()' and other QGLWidget methods
+	// This is now necessary because it's not only 'paintEvent()' and other QOpenGLWidget methods
 	// that call our 'initializeGL()' method - we also now it when a client wants to render the
-	// scene to an image (instead of render/update the QGLWidget itself).
+	// scene to an image (instead of render/update the QOpenGLWidget itself).
 	if (d_initialisedGL)
 	{
-		return;
+		return true;
 	}
 
 	// Make sure the OpenGL context is current.
 	// We can't use 'd_gl_context' yet because it hasn't been initialised.
 	makeCurrent();
 
+	// QOpenGLWidget creates its OpenGL context lazily - on its first paint, after it has been shown
+	// and the event loop has processed the show. If we reach here before that (eg, an off-screen
+	// render_to_qimage() issued synchronously right after show(), as when generating preview
+	// thumbnails), makeCurrent() cannot make a context current. Bail without initialising so we don't
+	// run GLEW/OpenGL with no context; the caller should skip rendering. This used to "just work"
+	// with QGLWidget because it created its context eagerly in its constructor.
+	if (QOpenGLContext::currentContext() == nullptr)
+	{
+		qWarning() << "GlobeCanvas: OpenGL context not available yet - deferring initialisation.";
+		return false;
+	}
+
 	initializeGL();
+
+	return d_initialisedGL;
 }
 
 
 void 
-GPlatesQtWidgets::GlobeCanvas::initializeGL() 
+GPlatesQtWidgets::GlobeCanvas::initializeGL()
 {
+	// QOpenGLWidget creates its OpenGL context lazily (on its first paint), so guard against being
+	// reached with no current context. This method is a QOpenGLWidget override - so Qt itself calls it
+	// (always with a current context) - but it can also be reached via initializeGL_if_necessary().
+	// Without a current context the OpenGL initialisation below (GLEW init, renderer/off-screen-context
+	// creation, GL object setup) would misbehave or crash, so bail out leaving 'd_initialisedGL' false.
+	if (QOpenGLContext::currentContext() == nullptr)
+	{
+		qWarning() << "GlobeCanvas: skipping OpenGL initialisation - no current OpenGL context yet "
+				"(a QOpenGLWidget's context is not created until its first paint).";
+		return;
+	}
+
 	// Initialise our context-like object first.
 	d_gl_context->initialise();
 
@@ -790,8 +744,12 @@ GPlatesQtWidgets::GlobeCanvas::render_to_qimage(
 		const QSize &image_size_in_device_independent_pixels,
 		const GPlatesGui::Colour &image_clear_colour)
 {
-	// Initialise OpenGL if we haven't already.
-	initializeGL_if_necessary();
+	// Initialise OpenGL if we haven't already. If the OpenGL context isn't available yet (the
+	// QOpenGLWidget hasn't been shown/painted) then we can't render - return a null image.
+	if (!initializeGL_if_necessary())
+	{
+		return QImage();
+	}
 
 	// We use a QPainter (attached to the canvas) since it is used for (OpenGL) text rendering.
 	QPainter painter(this);
@@ -843,7 +801,7 @@ GPlatesQtWidgets::GlobeCanvas::render_to_qimage(
 
 	// Fill the image with the clear colour in case there's an exception during rendering
 	// of one of the tiles and the image is incomplete.
-	image.fill(QColor(image_clear_colour).rgba());
+	image.fill(GPlatesGui::qcolor_from_colour(image_clear_colour).rgba());
 
 	// Get the frame buffer dimensions (in device pixels).
 	const std::pair<unsigned int/*width*/, unsigned int/*height*/> frame_buffer_dimensions =
@@ -1011,8 +969,12 @@ void
 GPlatesQtWidgets::GlobeCanvas::render_opengl_feedback_to_paint_device(
 		QPaintDevice &feedback_paint_device)
 {
-	// Initialise OpenGL if we haven't already.
-	initializeGL_if_necessary();
+	// Initialise OpenGL if we haven't already. If the OpenGL context isn't available yet (the
+	// QOpenGLWidget hasn't been shown/painted) then we can't render - nothing to do.
+	if (!initializeGL_if_necessary())
+	{
+		return;
+	}
 
 	// Note that we're not rendering to the OpenGL canvas here.
 	// The OpenGL rendering gets redirected into the QPainter (using OpenGL feedback) and
@@ -1190,16 +1152,9 @@ GPlatesQtWidgets::GlobeCanvas::paintEvent(
 // This paintEvent() method should be enabled, and the paintGL method disabled, when we wish to use Qt overpainting
 //  ( http://doc.trolltech.com/4.3/opengl-overpainting.html )
 
-	QGLWidget::paintEvent(paint_event);
-
-	// Explicitly swap the OpenGL front and back buffers.
-	// Note that we have already disabled auto buffer swapping because otherwise both the QPainter
-	// in 'paintGL()' and 'QGLWidget::paintEvent()' will call 'QGLWidget::swapBuffers()'
-	// essentially canceling each other out (or causing flickering).
-	if (doubleBuffer() && !autoBufferSwap())
-	{
-		swapBuffers();
-	}
+	// Let QOpenGLWidget paint the scene (this calls 'paintGL()') and composite its internal
+	// framebuffer - buffer swapping is handled automatically, so there's nothing to do here.
+	QOpenGLWidget::paintEvent(paint_event);
 
 	// If d_mouse_press_info is not boost::none, then mouse is down.
 	Q_EMIT repainted(static_cast<bool>(d_mouse_press_info));
@@ -1218,8 +1173,8 @@ GPlatesQtWidgets::GlobeCanvas::mousePressEvent(
 	}
 	d_mouse_press_info =
 			MousePressInfo(
-					press_event->x(),
-					press_event->y(),
+					qRound(get_mouse_event_position(press_event).x()),
+					qRound(get_mouse_event_position(press_event).y()),
 					virtual_mouse_pointer_pos_on_globe(),
 					mouse_pointer_is_on_globe(),
 					press_event->button(),
@@ -1247,8 +1202,8 @@ GPlatesQtWidgets::GlobeCanvas::mouseMoveEvent(
 		//  * the mouse moved at least 3 pixels in one direction.
 		//
 		// Otherwise, the user just has shaky hands or a very high-res screen.
-		int mouse_delta_x = move_event->x() - d_mouse_press_info->d_mouse_pointer_screen_pos_x;
-		int mouse_delta_y = move_event->y() - d_mouse_press_info->d_mouse_pointer_screen_pos_y;
+		int mouse_delta_x = qRound(get_mouse_event_position(move_event).x()) - d_mouse_press_info->d_mouse_pointer_screen_pos_x;
+		int mouse_delta_y = qRound(get_mouse_event_position(move_event).y()) - d_mouse_press_info->d_mouse_pointer_screen_pos_y;
 		if (mouse_delta_x*mouse_delta_x + mouse_delta_y*mouse_delta_y > 4) {
 			d_mouse_press_info->d_is_mouse_drag = true;
 		}
@@ -1306,8 +1261,8 @@ GPlatesQtWidgets::GlobeCanvas::mouseReleaseEvent(
 		return;
 	}
 
-	if (abs(release_event->x() - d_mouse_press_info->d_mouse_pointer_screen_pos_x) > 3 &&
-			abs(release_event->y() - d_mouse_press_info->d_mouse_pointer_screen_pos_y) > 3) {
+	if (abs(qRound(get_mouse_event_position(release_event).x()) - d_mouse_press_info->d_mouse_pointer_screen_pos_x) > 3 &&
+			abs(qRound(get_mouse_event_position(release_event).y()) - d_mouse_press_info->d_mouse_pointer_screen_pos_y) > 3) {
 		d_mouse_press_info->d_is_mouse_drag = true;
 	}
 	if (d_mouse_press_info->d_is_mouse_drag) {
@@ -1363,7 +1318,7 @@ GPlatesQtWidgets::GlobeCanvas::keyPressEvent(
 			break;
 
 		default:
-			QGLWidget::keyPressEvent(key_event);
+			QOpenGLWidget::keyPressEvent(key_event);
 	}
 }
 
@@ -1437,8 +1392,16 @@ void
 GPlatesQtWidgets::GlobeCanvas::update_mouse_pointer_pos(
 		QMouseEvent *mouse_event) 
 {
-	d_mouse_pointer_screen_pos_x = mouse_event->x();
-	d_mouse_pointer_screen_pos_y = mouse_event->y();
+	const QPoint mouse_pointer_screen_pos = mouse_event->
+#if QT_VERSION >= QT_VERSION_CHECK(6,0,0)
+			position().toPoint()
+#else
+			pos()
+#endif
+			;
+	
+	d_mouse_pointer_screen_pos_x = mouse_pointer_screen_pos.x();
+	d_mouse_pointer_screen_pos_y = mouse_pointer_screen_pos.y();
 
 	handle_mouse_pointer_pos_change();
 }

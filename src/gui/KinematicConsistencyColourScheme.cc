@@ -22,7 +22,10 @@
 #include "app-logic/ApplicationState.h"
 #include "app-logic/ReconstructionGeometryUtils.h"
 
-#include "utils/FeatureUtils.h"
+#include "model/PropertyName.h"
+#include "model/PropertyValueFinder.h"
+
+#include "property-values/GpmlPlateId.h"
 
 
 GPlatesGui::KinematicConsistencyColourScheme::KinematicConsistencyColourScheme(
@@ -81,13 +84,17 @@ GPlatesGui::KinematicConsistencyColourScheme::get_colour(
 	update_violation_cache();
 
 	// Get the plate ID from the feature.
-	boost::optional<GPlatesModel::integer_plate_id_type> plate_id =
-			GPlatesUtils::get_recon_plate_id_as_int(&feature);
-
-	if (!plate_id)
+	static const GPlatesModel::PropertyName GPML_RECONSTRUCTION_PLATE_ID =
+			GPlatesModel::PropertyName::create_gpml("reconstructionPlateId");
+	boost::optional<GPlatesPropertyValues::GpmlPlateId::non_null_ptr_to_const_type> gpml_plate_id =
+			GPlatesModel::get_property_value<GPlatesPropertyValues::GpmlPlateId>(
+					feature.reference(),
+					GPML_RECONSTRUCTION_PLATE_ID);
+	if (!gpml_plate_id)
 	{
 		return d_default_colour;
 	}
+	const boost::optional<GPlatesModel::integer_plate_id_type> plate_id = gpml_plate_id.get()->get_value();
 
 	// Check for convergent violation.
 	if (d_cached_violations.convergent_violation_plate_ids.find(*plate_id)

@@ -2,9 +2,19 @@
 
 ## Project Overview
 GPlates is an open-source plate tectonics reconstruction and visualization application.
-- Language: C++14, Qt5, OpenGL
+- Language: C++14, Qt (upstream defaults to Qt 6; gplates_cc is built with Homebrew Qt 5.15), OpenGL
 - Build system: CMake 3.16+
-- Key dependencies: Qt5 (5.6+), Boost (1.69+), CGAL, GDAL (2.0+), PROJ, GLEW, Qwt, ZLIB
+- Key dependencies: Qt 5.15 or 6, Boost, CGAL, GDAL, PROJ, GLEW, Qwt, ZLIB, Python (required)
+
+## Upstream sync (this is a fork)
+gplates_cc is a fork of GPlates/GPlates (remote `upstream`; fork remote `origin`). Upstream now
+develops GPlates and pyGPlates on one branch, `main`; release tags (`PyGPlates-1.1.0`, ...) live
+on `release/*` series branches. **Sync by merging `upstream/main`, never a release tag or series
+branch** - a series branch freezes the other product's version, and `VersionFromGit.cmake` then
+refuses to configure ("... has already been released N commit(s) back"). Last synced:
+2026-12-09, `upstream/main` 23ec197fd (pyGPlates 1.1.0 content, GPlates 2.6 pre-release).
+Upstream's own agent guidance (code style, versioning, changelogs) is in `AGENTS.md`; its build
+section assumes a conda environment, which this fork does not use (see the build notes below).
 
 ## Architecture (Layered MVC)
 
@@ -31,16 +41,17 @@ cli/                - Command-line interface
 
 ### Coloring Pipeline
 ```
-ColourScheme (abstract) -> GenericColourScheme<PropertyExtractor>
-  -> PropertyExtractor extracts property from ReconstructionGeometry
+Draw Style dialog -> StyleCategory -> StyleAdapter (DrawStyleAdapters.h; Python styles or C++ adapters)
+  -> ColourStyleAdapter wraps a ColourScheme -> GenericColourScheme<PropertyExtractor>
   -> ColourPalette<T> maps property value to Colour
-  -> ColourProxy wraps deferred color resolution
-  -> GlobeRenderedGeometryLayerPainter applies colors at render time
+  -> the Colour is fixed when the rendered geometry is created (no deferred resolution)
 ```
-- Categories: PLATE_ID, SINGLE_COLOUR, FEATURE_AGE, FEATURE_TYPE (enum in ColourSchemeContainer)
-- UI: ColouringDialog (src/qt-widgets/ColouringDialog.h)
-- Delegator: ColourSchemeDelegator manages active scheme per feature collection
-- Key files: src/gui/ColourScheme.h, ColourSchemeContainer.h, ColourSchemeDelegator.h, ColourProxy.h
+- Since the upstream merge (2026-12-09) there is no ColourSchemeContainer, ColourSchemeDelegator,
+  SingleColourScheme, ColourProxy or ColouringDialog - colouring is only via draw styles
+  (Features > Manage Colouring opens the Draw Style dialog). `RenderedGeometryFactory` takes a
+  plain `GPlatesGui::Colour`.
+- Key files: src/gui/ColourScheme.h, DrawStyleAdapters.h, DrawStyleManager.h,
+  src/qt-widgets/DrawStyleDialog.cc (built-in C++ categories are registered there)
 
 ### Topology & Subduction Zones
 - Topological boundaries: ResolvedTopologicalBoundary (polygon), ResolvedTopologicalNetwork (deforming)
@@ -76,7 +87,11 @@ Highlights plates whose motion contradicts their boundary type:
 - **Convergent violation** (red): SubductionZone/OrogenicBelt boundaries where plates diverge
 - **Divergent violation** (blue): MidOceanRidge/ContinentalRift boundaries where plates converge
 - Files: `src/app-logic/KinematicViolationDetector.h/.cc`, `src/gui/KinematicConsistencyColourScheme.h/.cc`
-- Integrated into `ColourSchemeContainer` as category `KINEMATIC_CONSISTENCY`
+- Exposed as a draw style: `KinematicConsistencyStyleAdapter` (src/gui/DrawStyleAdapters.h/.cc),
+  registered in `DrawStyleDialog.cc`; colours configurable in the Draw Style dialog
+- Left/right plate comes from `PolygonOnSphere::get_orientation()` via `PlateBoundaryStats`; before
+  the upstream merge, orientation could be wrong for concave plates (missing closing edge, fixed
+  upstream), which could swap left/right velocities and give false violations
 - Uses `PlateBoundaryStats` at ~10-degree spacing for convergence detection
 - Caches results per reconstruction time for performance
 
@@ -287,6 +302,17 @@ Qt 5 keg's `include/` first (`GPLATES_QT5_PREFIX`). Other Homebrew-upgrade break
 (`cmake -U '_Python3_*' -U 'Python3_*' -DPython3_EXECUTABLE=/opt/homebrew/bin/python3.XY .`),
 otherwise it starts with "Python Initialization Failed". Check with
 `otool -L build/bin/gplates.app/Contents/MacOS/gplates | grep -i python` (both must be the same 3.XY).
+
+Configuring a fresh build tree (Homebrew, Qt 5). Upstream's `find_package(QT NAMES Qt6 Qt5)` picks
+Qt 6 if it can, so pin Qt 5 with `QT_DIR`; upstream's FindQwt.cmake no longer searches Qt 5 kegs,
+so give Qwt explicitly:
+```
+cmake -S . -B build -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_PREFIX_PATH=/opt/homebrew/opt/qt@5 -DQT_DIR=/opt/homebrew/opt/qt@5/lib/cmake/Qt5 \
+  -DPython3_EXECUTABLE=/opt/homebrew/bin/python3.XY \
+  -DQWT_INCLUDE_DIR=/opt/homebrew/opt/qwt/lib/qwt.framework/Headers \
+  -DQWT_LIBRARY=/opt/homebrew/opt/qwt/lib/qwt.framework
+```
 
 ## Conventions
 - Smart pointers: GPlatesUtils::non_null_intrusive_ptr extensively used

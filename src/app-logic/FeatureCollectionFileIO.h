@@ -184,6 +184,8 @@ namespace GPlatesAppLogic
 				const QString& filename,
 				QByteArray &data);
 
+
+
 	Q_SIGNALS:
 		// NOTE: all signals/slots should use namespace scope for all arguments
 		//       otherwise differences between signals and slots will cause Qt

@@ -26,8 +26,7 @@
 #include "CloneOperation.h"
 
 #include "app-logic/ApplicationState.h"
-
-#include "feature-visitors/GeometryTypeFinder.h"
+#include "app-logic/GeometryTypeFinder.h"
 
 #include "gui/CanvasToolWorkflows.h"
 #include "gui/FeatureFocus.h"
@@ -36,6 +35,7 @@
 #include "model/FeatureCollectionHandle.h"
 #include "model/ModelUtils.h"
 #include "model/NotificationGuard.h"
+#include "model/TopLevelProperty.h"
 
 
 void
@@ -108,7 +108,26 @@ GPlatesViewOperations::CloneOperation::clone_focused_feature(
 		target_feature_collection = feature_ref->parent_ptr()->reference();
 	}
 
-	GPlatesModel::FeatureHandle::non_null_ptr_type new_feature_ptr = feature_ref->clone();
+	// FIXME: Temporary until FeatureHandle is revisionable. We don't use FeatureHandle::clone()
+	// here because it is a shallow copy - the clone would share TopLevelProperty/PropertyValue
+	// objects with the original feature, and (unlike the old gplates model) an in-place
+	// property-value edit can now mutate a shared property object without going through
+	// FeatureHandle::set(), silently modifying both features at once. So instead we build the
+	// clone by deep-cloning each property (TopLevelProperty::clone() is deep), mirroring the
+	// workaround already used in GPlatesApi::feature_handle_clone() (see src/api/PyFeature.cc).
+	// Deliberately not factored into a shared helper, since it is all code to delete: once
+	// FeatureHandle uses the same revisioning system as TopLevelProperty and PropertyValue
+	// (see the 'feature/pygplates-model-revisions' branch) both call sites should go back to
+	// FeatureHandle::clone() directly.
+	GPlatesModel::FeatureHandle::non_null_ptr_type new_feature_ptr =
+			GPlatesModel::FeatureHandle::create(feature_ref->feature_type());
+	for (GPlatesModel::FeatureHandle::iterator properties_iter = feature_ref->begin();
+			properties_iter != feature_ref->end();
+			++properties_iter)
+	{
+		GPlatesModel::TopLevelProperty::non_null_ptr_type feature_property = *properties_iter;
+		new_feature_ptr->add(feature_property->clone());
+	}
 
 	target_feature_collection->add(new_feature_ptr);
 		
@@ -125,10 +144,10 @@ GPlatesViewOperations::CloneOperation::clone_focused_feature(
 		feature_ref,
 		feature_collection_ref,
 		get_view_state().get_application_state().get_model_interface(),
-		&GPlatesFeatureVisitors::is_not_geometry_property);
+		&GPlatesAppLogic::is_not_geometry_property);
 
 	GPlatesModel::FeatureHandle::children_iterator geo_property_iter =
-		*GPlatesFeatureVisitors::find_first_geometry_property(feature_ref);
+		*GPlatesAppLogic::find_first_geometry_property(feature_ref);
 
 	//create the geometry property and append to feature
 	GPlatesModel::ModelUtils::append_property_value_to_feature(

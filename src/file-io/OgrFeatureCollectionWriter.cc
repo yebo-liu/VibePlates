@@ -34,15 +34,17 @@
 #include <QMap>
 #include <QString>
 
+#include "ErrorWritingFeatureCollectionToFileFormatException.h"
 #include "FeatureCollectionFileFormatConfigurations.h"
 #include "FileInfo.h"
 #include "OgrException.h"
 #include "PropertyMapper.h"
 #include "OgrUtils.h"
-#include "feature-visitors/GeometryTypeFinder.h"
-#include "feature-visitors/KeyValueDictionaryFinder.h"
-#include "feature-visitors/PropertyValueFinder.h"
-#include "feature-visitors/ToQvariantConverter.h"
+#include "app-logic/FlowlineUtils.h"
+#include "app-logic/GeometryTypeFinder.h"
+#include "model/KeyValueDictionaryFinder.h"
+#include "model/PropertyValueFinder.h"
+#include "model/ToQvariantConverter.h"
 
 #include "maths/MultiPointOnSphere.h"
 #include "maths/PolygonOnSphere.h"
@@ -100,19 +102,19 @@ namespace
 	 * Returns an iterator to the kvd element of @param dictionary which corresponds
 	 * to the key @key.
 	 */
-	std::vector<GPlatesPropertyValues::GpmlKeyValueDictionaryElement>::iterator
+	GPlatesModel::RevisionedVector<GPlatesPropertyValues::GpmlKeyValueDictionaryElement>::iterator
 	find_element_by_key(
 			const QString &key,
-			GPlatesPropertyValues::GpmlKeyValueDictionary::non_null_ptr_type dictionary)
+			GPlatesModel::RevisionedVector<GPlatesPropertyValues::GpmlKeyValueDictionaryElement> &elements)
 	{
 
-		std::vector<GPlatesPropertyValues::GpmlKeyValueDictionaryElement>::iterator
-				it = dictionary->elements().begin(),
-				end = dictionary->elements().end();
+		GPlatesModel::RevisionedVector<GPlatesPropertyValues::GpmlKeyValueDictionaryElement>::iterator
+				it = elements.begin(),
+				end = elements.end();
 
 		for (; it != end ; ++it)
 		{
-			QString key_string = GPlatesUtils::make_qstring_from_icu_string(it->key()->value().get());
+			QString key_string = GPlatesUtils::make_qstring_from_icu_string(it->key()->get_value().get());
 			if (key == key_string)
 			{
 				break;
@@ -129,17 +131,18 @@ namespace
 	 */
 	void
 	add_or_replace_kvd_element(
-			const GPlatesPropertyValues::GpmlKeyValueDictionaryElement &new_element,
+			const GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type &new_element,
 			const QString &key_string,
 			GPlatesPropertyValues::GpmlKeyValueDictionary::non_null_ptr_type dictionary)
 	{
+		GPlatesModel::RevisionedVector<GPlatesPropertyValues::GpmlKeyValueDictionaryElement> &elements =
+				dictionary->elements();
 
-		std::vector<GPlatesPropertyValues::GpmlKeyValueDictionaryElement>::iterator element =
-				find_element_by_key(key_string,dictionary);
-
-		if (element == dictionary->elements().end())
+		GPlatesModel::RevisionedVector<GPlatesPropertyValues::GpmlKeyValueDictionaryElement>::iterator
+				element = find_element_by_key(key_string, elements);
+		if (element == elements.end())
 		{
-			dictionary->elements().push_back(new_element);
+			elements.push_back(new_element);
 		}
 		else
 		{
@@ -167,10 +170,11 @@ namespace
 				GPlatesPropertyValues::XsString::create(GPlatesUtils::make_icu_string_from_qstring(
 															key_string));
 
-		GPlatesPropertyValues::GpmlKeyValueDictionaryElement new_element(
-					key,
-					value,
-					type);
+		GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type new_element =
+				GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+						key,
+						value,
+						type);
 
 		add_or_replace_kvd_element(new_element,key_string,dictionary);
 	}
@@ -390,7 +394,7 @@ namespace
 			GPlatesPropertyValues::GpmlKeyValueDictionary::non_null_ptr_type dictionary)
 	{
 		GPlatesPropertyValues::XsInteger::non_null_ptr_type value =
-				GPlatesPropertyValues::XsInteger::create(old_plates_header->region_number());
+				GPlatesPropertyValues::XsInteger::create(old_plates_header->get_region_number());
 
 		QString key_string("REGION_NO");
 
@@ -407,7 +411,7 @@ namespace
 			GPlatesPropertyValues::GpmlKeyValueDictionary::non_null_ptr_type dictionary)
 	{
 		GPlatesPropertyValues::XsInteger::non_null_ptr_type value =
-				GPlatesPropertyValues::XsInteger::create(old_plates_header->reference_number());
+				GPlatesPropertyValues::XsInteger::create(old_plates_header->get_reference_number());
 
 		QString key_string("REF_NO");
 
@@ -423,7 +427,7 @@ namespace
 			GPlatesPropertyValues::GpmlKeyValueDictionary::non_null_ptr_type dictionary)
 	{
 		GPlatesPropertyValues::XsInteger::non_null_ptr_type value =
-				GPlatesPropertyValues::XsInteger::create(old_plates_header->string_number());
+				GPlatesPropertyValues::XsInteger::create(old_plates_header->get_string_number());
 
 		QString key_string("STRING_NO");
 		
@@ -439,7 +443,7 @@ namespace
 			GPlatesPropertyValues::GpmlKeyValueDictionary::non_null_ptr_type dictionary)
 	{
 		GPlatesPropertyValues::XsInteger::non_null_ptr_type value =
-				GPlatesPropertyValues::XsInteger::create(old_plates_header->data_type_code_number());
+				GPlatesPropertyValues::XsInteger::create(old_plates_header->get_data_type_code_number());
 
 		QString key_string("TYPE_NO");
 
@@ -456,7 +460,7 @@ namespace
 			GPlatesPropertyValues::GpmlKeyValueDictionary::non_null_ptr_type dictionary)
 	{
 		GPlatesPropertyValues::XsString::non_null_ptr_type value =
-				GPlatesPropertyValues::XsString::create(old_plates_header->data_type_code_number_additional());
+				GPlatesPropertyValues::XsString::create(old_plates_header->get_data_type_code_number_additional());
 
 		QString key_string("TYPE_NO_ADD");
 
@@ -473,7 +477,7 @@ namespace
 			GPlatesPropertyValues::GpmlKeyValueDictionary::non_null_ptr_type dictionary)
 	{
 		GPlatesPropertyValues::XsInteger::non_null_ptr_type value =
-				GPlatesPropertyValues::XsInteger::create(old_plates_header->colour_code());
+				GPlatesPropertyValues::XsInteger::create(old_plates_header->get_colour_code());
 
 		QString key_string("COLOUR");
 
@@ -490,7 +494,7 @@ namespace
 			GPlatesPropertyValues::GpmlKeyValueDictionary::non_null_ptr_type dictionary)
 	{
 		GPlatesPropertyValues::XsInteger::non_null_ptr_type value =
-				GPlatesPropertyValues::XsInteger::create(old_plates_header->number_of_points());
+				GPlatesPropertyValues::XsInteger::create(old_plates_header->get_number_of_points());
 
 		QString key_string("NPOINTS");
 
@@ -510,7 +514,7 @@ namespace
 				GPlatesModel::PropertyName::create_gpml("oldPlatesHeader");
 
 		boost::optional<GPlatesPropertyValues::GpmlOldPlatesHeader::non_null_ptr_to_const_type> old_plates_header =
-				GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::GpmlOldPlatesHeader>(
+				GPlatesModel::get_property_value<GPlatesPropertyValues::GpmlOldPlatesHeader>(
 						feature_handle.reference(), old_plates_header_property_name);
 		if (old_plates_header)
 		{
@@ -602,7 +606,7 @@ namespace
 
 		for ( ; p_iter != p_iter_end ; ++p_iter)
 		{
-			GPlatesModel::PropertyName property_name = (*p_iter)->property_name();
+			GPlatesModel::PropertyName property_name = (*p_iter)->get_property_name();
 			QString q_prop_name = GPlatesUtils::make_qstring_from_icu_string(property_name.get_name());
 			if (q_prop_name == "shapefileAttributes")
 			{
@@ -625,13 +629,13 @@ namespace
 			const GPlatesPropertyValues::GmlTimeInstant &time_instant)
 	{
 
-		if (time_instant.time_position().is_real()) {
-			return time_instant.time_position().value();
+		if (time_instant.get_time_position().is_real()) {
+			return time_instant.get_time_position().value();
 		}
-		else if (time_instant.time_position().is_distant_past()) {
+		else if (time_instant.get_time_position().is_distant_past()) {
 			return 999.;
 		}
-		else if (time_instant.time_position().is_distant_future()) {
+		else if (time_instant.get_time_position().is_distant_future()) {
 			return -999.;
 		}
 		else {
@@ -652,7 +656,7 @@ namespace
 				GPlatesModel::PropertyName::create_gpml("reconstructionPlateId");
 
 		boost::optional<GPlatesPropertyValues::GpmlPlateId::non_null_ptr_to_const_type> recon_plate_id =
-				GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::GpmlPlateId>(
+				GPlatesModel::get_property_value<GPlatesPropertyValues::GpmlPlateId>(
 						feature, plate_id_property_name);
 		if (recon_plate_id)
 		{
@@ -660,7 +664,7 @@ namespace
 			//qDebug() << "fill_kvd: found plate-id " << recon_plate_id->value();
 
 			GPlatesPropertyValues::XsInteger::non_null_ptr_type value =
-					GPlatesPropertyValues::XsInteger::create(recon_plate_id.get()->value());
+					GPlatesPropertyValues::XsInteger::create(recon_plate_id.get()->get_value());
 
 			QMap <QString,QString>::const_iterator it = model_to_shapefile_map.find(
 						ShapefileAttributes::model_properties[ShapefileAttributes::PLATEID]);
@@ -672,10 +676,11 @@ namespace
 				GPlatesPropertyValues::XsString::non_null_ptr_type key =
 						GPlatesPropertyValues::XsString::create(GPlatesUtils::make_icu_string_from_qstring(key_string));
 
-				GPlatesPropertyValues::GpmlKeyValueDictionaryElement new_element(
-							key,
-							value,
-							GPlatesPropertyValues::StructuralType::create_xsi("integer"));
+				GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type new_element =
+						GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+								key,
+								value,
+								GPlatesPropertyValues::StructuralType::create_xsi("integer"));
 
 				add_or_replace_kvd_element(new_element,key_string,dictionary);
 
@@ -693,13 +698,13 @@ namespace
 				GPlatesModel::PropertyName::create_gpml("conjugatePlateId");
 
 		boost::optional<GPlatesPropertyValues::GpmlPlateId::non_null_ptr_to_const_type> conjugate_plate_id =
-				GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::GpmlPlateId>(
+				GPlatesModel::get_property_value<GPlatesPropertyValues::GpmlPlateId>(
 						feature, conjugate_plate_id_property_name);
 		if (conjugate_plate_id)
 		{
 			// The feature has a conjugate plate ID
 			GPlatesPropertyValues::XsInteger::non_null_ptr_type value =
-					GPlatesPropertyValues::XsInteger::create(conjugate_plate_id.get()->value());
+					GPlatesPropertyValues::XsInteger::create(conjugate_plate_id.get()->get_value());
 
 			QMap <QString,QString>::const_iterator it = model_to_shapefile_map.find(
 						ShapefileAttributes::model_properties[ShapefileAttributes::CONJUGATE_PLATE_ID]);
@@ -711,10 +716,11 @@ namespace
 				GPlatesPropertyValues::XsString::non_null_ptr_type key =
 						GPlatesPropertyValues::XsString::create(GPlatesUtils::make_icu_string_from_qstring(key_string));
 
-				GPlatesPropertyValues::GpmlKeyValueDictionaryElement new_element(
-							key,
-							value,
-							GPlatesPropertyValues::StructuralType::create_xsi("integer"));
+				GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type new_element =
+						GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+								key,
+								value,
+								GPlatesPropertyValues::StructuralType::create_xsi("integer"));
 
 				add_or_replace_kvd_element(new_element,key_string,dictionary);
 
@@ -732,13 +738,13 @@ namespace
 				GPlatesModel::PropertyName::create_gpml("leftPlate");
 
 		boost::optional<GPlatesPropertyValues::GpmlPlateId::non_null_ptr_to_const_type> left_plate_id =
-				GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::GpmlPlateId>(
+				GPlatesModel::get_property_value<GPlatesPropertyValues::GpmlPlateId>(
 						feature, left_plate_id_property_name);
 		if (left_plate_id)
 		{
 			// The feature has a left plate ID
 			GPlatesPropertyValues::XsInteger::non_null_ptr_type value =
-					GPlatesPropertyValues::XsInteger::create(left_plate_id.get()->value());
+					GPlatesPropertyValues::XsInteger::create(left_plate_id.get()->get_value());
 
 			QMap <QString,QString>::const_iterator it = model_to_shapefile_map.find(
 						ShapefileAttributes::model_properties[ShapefileAttributes::LEFT_PLATE]);
@@ -750,10 +756,11 @@ namespace
 				GPlatesPropertyValues::XsString::non_null_ptr_type key =
 						GPlatesPropertyValues::XsString::create(GPlatesUtils::make_icu_string_from_qstring(key_string));
 
-				GPlatesPropertyValues::GpmlKeyValueDictionaryElement new_element(
-							key,
-							value,
-							GPlatesPropertyValues::StructuralType::create_xsi("integer"));
+				GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type new_element =
+						GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+								key,
+								value,
+								GPlatesPropertyValues::StructuralType::create_xsi("integer"));
 
 				add_or_replace_kvd_element(new_element,key_string,dictionary);
 
@@ -770,13 +777,13 @@ namespace
 				GPlatesModel::PropertyName::create_gpml("rightPlate");
 
 		boost::optional<GPlatesPropertyValues::GpmlPlateId::non_null_ptr_to_const_type> right_plate_id =
-				GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::GpmlPlateId>(
+				GPlatesModel::get_property_value<GPlatesPropertyValues::GpmlPlateId>(
 						feature, right_plate_id_property_name);
 		if (right_plate_id)
 		{
 			// The feature has a right plate ID
 			GPlatesPropertyValues::XsInteger::non_null_ptr_type value =
-					GPlatesPropertyValues::XsInteger::create(right_plate_id.get()->value());
+					GPlatesPropertyValues::XsInteger::create(right_plate_id.get()->get_value());
 
 			QMap <QString,QString>::const_iterator it = model_to_shapefile_map.find(
 						ShapefileAttributes::model_properties[ShapefileAttributes::RIGHT_PLATE]);
@@ -788,10 +795,11 @@ namespace
 				GPlatesPropertyValues::XsString::non_null_ptr_type key =
 						GPlatesPropertyValues::XsString::create(GPlatesUtils::make_icu_string_from_qstring(key_string));
 
-				GPlatesPropertyValues::GpmlKeyValueDictionaryElement new_element(
-							key,
-							value,
-							GPlatesPropertyValues::StructuralType::create_xsi("integer"));
+				GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type new_element =
+						GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+								key,
+								value,
+								GPlatesPropertyValues::StructuralType::create_xsi("integer"));
 
 				add_or_replace_kvd_element(new_element,key_string,dictionary);
 
@@ -810,7 +818,7 @@ namespace
 				GPlatesModel::PropertyName::create_gpml("reconstructionMethod");
 
 		boost::optional<GPlatesPropertyValues::Enumeration::non_null_ptr_to_const_type> recon_method =
-				GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::Enumeration>(
+				GPlatesModel::get_property_value<GPlatesPropertyValues::Enumeration>(
 						feature, recon_method_property_name);
 		if (recon_method)
 		{
@@ -827,10 +835,11 @@ namespace
 				GPlatesPropertyValues::XsString::non_null_ptr_type key =
 						GPlatesPropertyValues::XsString::create(GPlatesUtils::make_icu_string_from_qstring(key_string));
 
-				GPlatesPropertyValues::GpmlKeyValueDictionaryElement new_element(
-							key,
-							value,
-							GPlatesPropertyValues::StructuralType::create_xsi("string"));
+				GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type new_element =
+						GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+								key,
+								value,
+								GPlatesPropertyValues::StructuralType::create_xsi("string"));
 
 				add_or_replace_kvd_element(new_element,key_string,dictionary);
 			}
@@ -849,7 +858,7 @@ namespace
 				GPlatesModel::PropertyName::create_gpml("spreadingAsymmetry");
 
 		boost::optional<GPlatesPropertyValues::XsDouble::non_null_ptr_to_const_type> spreading_asymmetry =
-				GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::XsDouble>(
+				GPlatesModel::get_property_value<GPlatesPropertyValues::XsDouble>(
 						feature, spreading_asymmetry_property_name);
 		if (spreading_asymmetry)
 		{
@@ -866,10 +875,11 @@ namespace
 				GPlatesPropertyValues::XsString::non_null_ptr_type key =
 						GPlatesPropertyValues::XsString::create(GPlatesUtils::make_icu_string_from_qstring(key_string));
 
-				GPlatesPropertyValues::GpmlKeyValueDictionaryElement new_element(
-							key,
-							value,
-							GPlatesPropertyValues::StructuralType::create_xsi("double"));
+				GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type new_element =
+						GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+								key,
+								value,
+								GPlatesPropertyValues::StructuralType::create_xsi("double"));
 
 				add_or_replace_kvd_element(new_element,key_string,dictionary);
 			}
@@ -886,16 +896,28 @@ namespace
 		static const GPlatesModel::PropertyName geometry_import_time_property_name =
 				GPlatesModel::PropertyName::create_gpml("geometryImportTime");
 
+		boost::optional<double> geometry_import_time;
 		boost::optional<GPlatesPropertyValues::GmlTimeInstant::non_null_ptr_to_const_type> time_instant =
-				GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::GmlTimeInstant>(
+				GPlatesModel::get_property_value<GPlatesPropertyValues::GmlTimeInstant>(
 						feature, geometry_import_time_property_name);
 		if (time_instant)
 		{
+			geometry_import_time = get_time_from_time_instant(*time_instant.get());
+		}
+		else
+		{
+			// A flowline without one spreads from its youngest time. Write that, rather than no
+			// value, since the flowline's times aren't written: read back, it then keeps spreading
+			// from there whatever times it is given. (No value is read back as none, except by
+			// OGR-GMT, which can't store it and reads back 0.)
+			geometry_import_time =
+					GPlatesAppLogic::FlowlineUtils::get_default_geometry_import_time(feature);
+		}
 
-			const double geometry_import_time = get_time_from_time_instant(*time_instant.get());
-
+		if (geometry_import_time)
+		{
 			GPlatesPropertyValues::XsDouble::non_null_ptr_type value =
-					GPlatesPropertyValues::XsDouble::create(geometry_import_time);
+					GPlatesPropertyValues::XsDouble::create(geometry_import_time.get());
 
 			QMap <QString,QString>::const_iterator it = model_to_shapefile_map.find(
 						ShapefileAttributes::model_properties[ShapefileAttributes::GEOMETRY_IMPORT_TIME]);
@@ -908,7 +930,8 @@ namespace
 				GPlatesPropertyValues::XsString::non_null_ptr_type key =
 						GPlatesPropertyValues::XsString::create(GPlatesUtils::make_icu_string_from_qstring(key_string));
 
-				GPlatesPropertyValues::GpmlKeyValueDictionaryElement new_element(
+				GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type new_element =
+						GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
 							key,
 							value,
 							GPlatesPropertyValues::StructuralType::create_xsi("double"));
@@ -939,10 +962,11 @@ namespace
 		GPlatesModel::PropertyValue::non_null_ptr_type gpgim_value =
 			GPlatesPropertyValues::XsString::create(GPlatesUtils::make_icu_string_from_qstring(gpgim_feature_type));
 
-		GPlatesPropertyValues::GpmlKeyValueDictionaryElement gpgim_element(
-					gpgim_key,
-					gpgim_value,
-					GPlatesPropertyValues::StructuralType::create_xsi("string"));
+		GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type gpgim_element =
+				GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+						gpgim_key,
+						gpgim_value,
+						GPlatesPropertyValues::StructuralType::create_xsi("string"));
 
 		add_or_replace_kvd_element(gpgim_element,QString("GPGIM_TYPE"),dictionary);
 
@@ -985,10 +1009,11 @@ namespace
 			GPlatesPropertyValues::XsString::non_null_ptr_type key =
 					GPlatesPropertyValues::XsString::create(GPlatesUtils::make_icu_string_from_qstring(key_string));
 
-			GPlatesPropertyValues::GpmlKeyValueDictionaryElement new_element(
-						key,
-						value,
-						GPlatesPropertyValues::StructuralType::create_xsi("string"));
+			GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type new_element =
+					GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+							key,
+							value,
+							GPlatesPropertyValues::StructuralType::create_xsi("string"));
 
 			add_or_replace_kvd_element(new_element,key_string,dictionary);
 		}
@@ -1005,7 +1030,7 @@ namespace
 				GPlatesModel::PropertyName::create_gml("validTime");
 
 		boost::optional<GPlatesPropertyValues::GmlTimePeriod::non_null_ptr_to_const_type> time_period =
-				GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::GmlTimePeriod>(
+				GPlatesModel::get_property_value<GPlatesPropertyValues::GmlTimePeriod>(
 						feature, valid_time_property_name);
 		if (time_period)
 		{
@@ -1030,10 +1055,11 @@ namespace
 				GPlatesPropertyValues::XsString::non_null_ptr_type key =
 						GPlatesPropertyValues::XsString::create(GPlatesUtils::make_icu_string_from_qstring(key_string));
 
-				GPlatesPropertyValues::GpmlKeyValueDictionaryElement new_element(
-							key,
-							begin_value,
-							GPlatesPropertyValues::StructuralType::create_xsi("double"));
+				GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type new_element =
+						GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+								key,
+								begin_value,
+								GPlatesPropertyValues::StructuralType::create_xsi("double"));
 
 				add_or_replace_kvd_element(new_element,key_string,dictionary);
 			}
@@ -1049,10 +1075,11 @@ namespace
 				GPlatesPropertyValues::XsString::non_null_ptr_type key =
 						GPlatesPropertyValues::XsString::create(GPlatesUtils::make_icu_string_from_qstring(key_string));
 
-				GPlatesPropertyValues::GpmlKeyValueDictionaryElement new_element(
-							key,
-							end_value,
-							GPlatesPropertyValues::StructuralType::create_xsi("double"));
+				GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type new_element =
+						GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+								key,
+								end_value,
+								GPlatesPropertyValues::StructuralType::create_xsi("double"));
 
 				add_or_replace_kvd_element(new_element,key_string,dictionary);
 			}
@@ -1071,7 +1098,7 @@ namespace
 				GPlatesModel::PropertyName::create_gml("name");
 
 		boost::optional<GPlatesPropertyValues::XsString::non_null_ptr_to_const_type> name =
-				GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::XsString>(
+				GPlatesModel::get_property_value<GPlatesPropertyValues::XsString>(
 						feature, name_property_name);
 		if (name)
 		{
@@ -1088,10 +1115,11 @@ namespace
 				GPlatesPropertyValues::XsString::non_null_ptr_type key =
 						GPlatesPropertyValues::XsString::create(GPlatesUtils::make_icu_string_from_qstring(key_string));
 
-				GPlatesPropertyValues::GpmlKeyValueDictionaryElement new_element(
-							key,
-							value,
-							GPlatesPropertyValues::StructuralType::create_xsi("string"));
+				GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type new_element =
+						GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+								key,
+								value,
+								GPlatesPropertyValues::StructuralType::create_xsi("string"));
 
 				add_or_replace_kvd_element(new_element,key_string,dictionary);
 			}
@@ -1110,7 +1138,7 @@ namespace
 				GPlatesModel::PropertyName::create_gml("description");
 
 		boost::optional<GPlatesPropertyValues::XsString::non_null_ptr_to_const_type> description =
-				GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::XsString>(
+				GPlatesModel::get_property_value<GPlatesPropertyValues::XsString>(
 						feature, description_property_name);
 		if (description)
 		{
@@ -1127,10 +1155,11 @@ namespace
 				GPlatesPropertyValues::XsString::non_null_ptr_type key =
 						GPlatesPropertyValues::XsString::create(GPlatesUtils::make_icu_string_from_qstring(key_string));
 
-				GPlatesPropertyValues::GpmlKeyValueDictionaryElement new_element(
-							key,
-							value,
-							GPlatesPropertyValues::StructuralType::create_xsi("string"));
+				GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type new_element =
+						GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+								key,
+								value,
+								GPlatesPropertyValues::StructuralType::create_xsi("string"));
 
 				add_or_replace_kvd_element(new_element,key_string,dictionary);
 			}
@@ -1158,10 +1187,11 @@ namespace
 			GPlatesPropertyValues::XsString::non_null_ptr_type key =
 					GPlatesPropertyValues::XsString::create(GPlatesUtils::make_icu_string_from_qstring(key_string));
 
-			GPlatesPropertyValues::GpmlKeyValueDictionaryElement new_element(
-						key,
-						value,
-						GPlatesPropertyValues::StructuralType::create_xsi("string"));
+			GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type new_element =
+					GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+							key,
+							value,
+							GPlatesPropertyValues::StructuralType::create_xsi("string"));
 
 			add_or_replace_kvd_element(new_element, key_string, dictionary);
 		}
@@ -1174,7 +1204,7 @@ namespace
 			boost::optional<GPlatesPropertyValues::GpmlKeyValueDictionary::non_null_ptr_type> &default_key_value_dictionary,
 			const QMap< QString,QString > &model_to_shapefile_map)
 	{
-		std::vector<GPlatesPropertyValues::GpmlKeyValueDictionaryElement> elements;
+		std::vector<GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type> elements;
 
 		// Add a plate ID entry.
 		QMap<QString,QString>::const_iterator it =
@@ -1187,17 +1217,19 @@ namespace
 		GPlatesPropertyValues::XsInteger::non_null_ptr_type plate_id_value =
 				GPlatesPropertyValues::XsInteger::create(0);
 
-		GPlatesPropertyValues::GpmlKeyValueDictionaryElement plate_id_element(
-					key,
-					plate_id_value,
-					GPlatesPropertyValues::StructuralType::create_xsi("integer"));
+		GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type plate_id_element =
+				GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+						key,
+						plate_id_value,
+						GPlatesPropertyValues::StructuralType::create_xsi("integer"));
 		elements.push_back(plate_id_element);
 
 		// Add a feature type entry.
-		GPlatesPropertyValues::GpmlKeyValueDictionaryElement gpgim_type_element(
-					GPlatesPropertyValues::XsString::create(GPlatesUtils::UnicodeString("GPGIM_TYPE")),
-					GPlatesPropertyValues::XsString::create(GPlatesUtils::UnicodeString()),
-					GPlatesPropertyValues::StructuralType::create_xsi("string"));
+		GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type gpgim_type_element =
+				GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+						GPlatesPropertyValues::XsString::create(GPlatesUtils::UnicodeString("GPGIM_TYPE")),
+						GPlatesPropertyValues::XsString::create(GPlatesUtils::UnicodeString()),
+						GPlatesPropertyValues::StructuralType::create_xsi("string"));
 		elements.push_back(gpgim_type_element);
 
 		QString type_key;
@@ -1218,10 +1250,11 @@ namespace
 		GPlatesPropertyValues::XsString::non_null_ptr_type type_value =
 				GPlatesPropertyValues::XsString::create(GPlatesUtils::UnicodeString());
 
-		GPlatesPropertyValues::GpmlKeyValueDictionaryElement type_element(
-					key,
-					type_value,
-					GPlatesPropertyValues::StructuralType::create_xsi("string"));
+		GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type type_element =
+				GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+						key,
+						type_value,
+						GPlatesPropertyValues::StructuralType::create_xsi("string"));
 		elements.push_back(type_element);
 
 		// Add a time-of-appearance entry.
@@ -1231,10 +1264,11 @@ namespace
 		GPlatesPropertyValues::XsDouble::non_null_ptr_type begin_value =
 				GPlatesPropertyValues::XsDouble::create(0.0);
 
-		GPlatesPropertyValues::GpmlKeyValueDictionaryElement begin_element(
-					key,
-					begin_value,
-					GPlatesPropertyValues::StructuralType::create_xsi("double"));
+		GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type begin_element =
+				GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+						key,
+						begin_value,
+						GPlatesPropertyValues::StructuralType::create_xsi("double"));
 		elements.push_back(begin_element);
 
 		// Add a time-of-disappearance entry.
@@ -1244,10 +1278,11 @@ namespace
 		GPlatesPropertyValues::XsDouble::non_null_ptr_type end_value =
 				GPlatesPropertyValues::XsDouble::create(0.0);
 
-		GPlatesPropertyValues::GpmlKeyValueDictionaryElement end_element(
-					key,
-					end_value,
-					GPlatesPropertyValues::StructuralType::create_xsi("double"));
+		GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type end_element =
+				GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+						key,
+						end_value,
+						GPlatesPropertyValues::StructuralType::create_xsi("double"));
 		elements.push_back(end_element);
 
 		// Add a name entry.
@@ -1257,10 +1292,11 @@ namespace
 		GPlatesPropertyValues::XsString::non_null_ptr_type name_value =
 				GPlatesPropertyValues::XsString::create(GPlatesUtils::UnicodeString());
 
-		GPlatesPropertyValues::GpmlKeyValueDictionaryElement name_element(
-					key,
-					name_value,
-					GPlatesPropertyValues::StructuralType::create_xsi("string"));
+		GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type name_element =
+				GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+						key,
+						name_value,
+						GPlatesPropertyValues::StructuralType::create_xsi("string"));
 		elements.push_back(name_element);
 
 		// Add a description entry.
@@ -1270,10 +1306,11 @@ namespace
 		GPlatesPropertyValues::XsString::non_null_ptr_type description_value =
 				GPlatesPropertyValues::XsString::create(GPlatesUtils::UnicodeString());
 
-		GPlatesPropertyValues::GpmlKeyValueDictionaryElement description_element(
-					key,
-					description_value,
-					GPlatesPropertyValues::StructuralType::create_xsi("string"));
+		GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type description_element =
+				GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+						key,
+						description_value,
+						GPlatesPropertyValues::StructuralType::create_xsi("string"));
 		elements.push_back(description_element);
 		
 		
@@ -1284,10 +1321,11 @@ namespace
 		GPlatesPropertyValues::XsString::non_null_ptr_type feature_id_value =
 				GPlatesPropertyValues::XsString::create(GPlatesUtils::UnicodeString());
 
-		GPlatesPropertyValues::GpmlKeyValueDictionaryElement feature_id_element(
-					key,
-					feature_id_value,
-					GPlatesPropertyValues::StructuralType::create_xsi("string"));
+		GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type feature_id_element =
+				GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+						key,
+						feature_id_value,
+						GPlatesPropertyValues::StructuralType::create_xsi("string"));
 		elements.push_back(feature_id_element);
 		
 		// Add a conjugate plate id entry.
@@ -1298,10 +1336,11 @@ namespace
 		GPlatesPropertyValues::XsInteger::non_null_ptr_type conjugate_plate_id_value =
 				GPlatesPropertyValues::XsInteger::create(0);
 
-		GPlatesPropertyValues::GpmlKeyValueDictionaryElement conjugate_plate_id_element(
-					key,
-					conjugate_plate_id_value,
-					GPlatesPropertyValues::StructuralType::create_xsi("integer"));
+		GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type conjugate_plate_id_element =
+				GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+						key,
+						conjugate_plate_id_value,
+						GPlatesPropertyValues::StructuralType::create_xsi("integer"));
 		elements.push_back(conjugate_plate_id_element);
 
 		// Add a left plate id entry.
@@ -1312,10 +1351,11 @@ namespace
 		GPlatesPropertyValues::XsInteger::non_null_ptr_type left_plate_id_value =
 				GPlatesPropertyValues::XsInteger::create(0);
 
-		GPlatesPropertyValues::GpmlKeyValueDictionaryElement left_plate_id_element(
-					key,
-					left_plate_id_value,
-					GPlatesPropertyValues::StructuralType::create_xsi("integer"));
+		GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type left_plate_id_element =
+				GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+						key,
+						left_plate_id_value,
+						GPlatesPropertyValues::StructuralType::create_xsi("integer"));
 		elements.push_back(left_plate_id_element);
 
 		// Add a right plate id entry.
@@ -1326,10 +1366,11 @@ namespace
 		GPlatesPropertyValues::XsInteger::non_null_ptr_type right_plate_id_value =
 				GPlatesPropertyValues::XsInteger::create(0);
 
-		GPlatesPropertyValues::GpmlKeyValueDictionaryElement right_plate_id_element(
-					key,
-					right_plate_id_value,
-					GPlatesPropertyValues::StructuralType::create_xsi("integer"));
+		GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type right_plate_id_element =
+				GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+						key,
+						right_plate_id_value,
+						GPlatesPropertyValues::StructuralType::create_xsi("integer"));
 		elements.push_back(right_plate_id_element);
 
 		// Add a reconstruction method entry
@@ -1340,10 +1381,11 @@ namespace
 		GPlatesPropertyValues::XsString::non_null_ptr_type recon_method_value =
 				GPlatesPropertyValues::XsString::create(GPlatesUtils::UnicodeString());
 
-		GPlatesPropertyValues::GpmlKeyValueDictionaryElement recon_method_element(
-					key,
-					recon_method_value,
-					GPlatesPropertyValues::StructuralType::create_xsi("string"));
+		GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type recon_method_element =
+				GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+						key,
+						recon_method_value,
+						GPlatesPropertyValues::StructuralType::create_xsi("string"));
 		elements.push_back(recon_method_element);
 
 		// Add a spreading asymmetry entry
@@ -1354,10 +1396,11 @@ namespace
 		GPlatesPropertyValues::XsDouble::non_null_ptr_type spreading_asymmetry_value =
 				GPlatesPropertyValues::XsDouble::create(0.);
 
-		GPlatesPropertyValues::GpmlKeyValueDictionaryElement spreading_asymmetry_element(
-					key,
-					spreading_asymmetry_value,
-					GPlatesPropertyValues::StructuralType::create_xsi("double"));
+		GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type spreading_asymmetry_element =
+				GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+						key,
+						spreading_asymmetry_value,
+						GPlatesPropertyValues::StructuralType::create_xsi("double"));
 		elements.push_back(spreading_asymmetry_element);
 
 		// Add a geometry import time entry
@@ -1368,10 +1411,11 @@ namespace
 		GPlatesPropertyValues::XsDouble::non_null_ptr_type geometry_import_time_value =
 				GPlatesPropertyValues::XsDouble::create(0.);
 
-		GPlatesPropertyValues::GpmlKeyValueDictionaryElement geometry_import_time_element(
-					key,
-					geometry_import_time_value,
-					GPlatesPropertyValues::StructuralType::create_xsi("double"));
+		GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type geometry_import_time_element =
+				GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+						key,
+						geometry_import_time_value,
+						GPlatesPropertyValues::StructuralType::create_xsi("double"));
 		elements.push_back(geometry_import_time_element);
 
 		// Add them all to the default kvd.
@@ -1545,7 +1589,7 @@ GPlatesFileIO::OgrFeatureCollectionWriter::OgrFeatureCollectionWriter(
 
 	// Check what types of geometries exist in the feature collection.
 
-	GPlatesFeatureVisitors::GeometryTypeFinder finder;
+	GPlatesAppLogic::GeometryTypeFinder finder;
 
 	GPlatesModel::FeatureCollectionHandle::const_iterator
 			iter = feature_collection_ref->begin(),
@@ -1554,6 +1598,18 @@ GPlatesFileIO::OgrFeatureCollectionWriter::OgrFeatureCollectionWriter(
 	for ( ; iter != end ; ++iter)
 	{
 		finder.visit_feature(iter);
+	}
+
+	// With no geometry to write (eg, an empty collection, or only topological features) no file is
+	// created, so say so rather than returning as if the file had been written. Throw before
+	// creating the OgrWriter, which would otherwise remove an existing file of the same name.
+	if (!finder.has_found_geometries())
+	{
+		throw ErrorWritingFeatureCollectionToFileFormatException(
+				GPLATES_EXCEPTION_SOURCE,
+				"There are no point, multi-point, polyline or polygon geometries to write "
+				"(topological geometries are not written to this file format).",
+				false/*file_written_to*/);
 	}
 
 	// Set up an appropriate OgrWriter.
@@ -1626,8 +1682,7 @@ GPlatesFileIO::OgrFeatureCollectionWriter::OgrFeatureCollectionWriter(
 		create_default_kvd_from_map(non_const_default_key_value_dictionary, d_model_to_shapefile_map);
 	}
 	d_default_key_value_dictionary.reset(
-			GPlatesPropertyValues::GpmlKeyValueDictionary::create(
-					non_const_default_key_value_dictionary.get()->elements()));
+			non_const_default_key_value_dictionary.get()->clone());
 
 	// Export the newly created map as a .gplates.xml file.
 	QString ogr_xml_filename = OgrUtils::make_ogr_xml_filename(file_info.get_qfileinfo());
@@ -1727,7 +1782,7 @@ GPlatesFileIO::OgrFeatureCollectionWriter::finalise_post_feature_properties(
 		// changes, so we need to update it now. We create a new dictionary which we'll use
 		// (once we've updated it) to replace the feature's kvd.
 		GPlatesPropertyValues::GpmlKeyValueDictionary::non_null_ptr_type dictionary =
-				GPlatesPropertyValues::GpmlKeyValueDictionary::create((*d_key_value_dictionary)->elements());
+				d_key_value_dictionary.get()->clone();
 
 		// For now, let's not add any missing mapping keys, we'll only add keys for those mapped properties
 		// existing in the feature (using 'fill_kvd_values_from_feature()').
@@ -1759,21 +1814,21 @@ void
 GPlatesFileIO::OgrFeatureCollectionWriter::visit_gml_point(
 		const GPlatesPropertyValues::GmlPoint &gml_point)
 {
-	d_point_geometries.push_back(gml_point.point());
+	d_point_geometries.push_back(gml_point.get_point());
 }
 
 void
 GPlatesFileIO::OgrFeatureCollectionWriter::visit_gml_multi_point(
 		const GPlatesPropertyValues::GmlMultiPoint &gml_multi_point)
 {
-	d_multi_point_geometries.push_back(gml_multi_point.multipoint());
+	d_multi_point_geometries.push_back(gml_multi_point.get_multipoint());
 }
 
 void
 GPlatesFileIO::OgrFeatureCollectionWriter::visit_gml_line_string(
 		const GPlatesPropertyValues::GmlLineString &gml_line_string)
 {
-	d_polyline_geometries.push_back(gml_line_string.polyline());
+	d_polyline_geometries.push_back(gml_line_string.get_polyline());
 }
 
 void
@@ -1787,7 +1842,7 @@ void
 GPlatesFileIO::OgrFeatureCollectionWriter::visit_gml_polygon(
 		const GPlatesPropertyValues::GmlPolygon &gml_polygon)
 {
-	d_polygon_geometries.push_back(gml_polygon.polygon());
+	d_polygon_geometries.push_back(gml_polygon.get_polygon());
 }
 
 void

@@ -39,12 +39,10 @@
 #include "FeatureFocus.h"
 
 #include "app-logic/ApplicationState.h"
-#include "app-logic/ReconstructGraph.h"
+#include "app-logic/GeometryFinder.h"
 #include "app-logic/ReconstructedFeatureGeometry.h"
+#include "app-logic/ReconstructGraph.h"
 #include "app-logic/ReconstructionGeometryUtils.h"
-
-#include "feature-visitors/GeometryFinder.h"
-#include "feature-visitors/PropertyValueFinder.h"
 
 #include "maths/LatLonPoint.h"
 #include "maths/PointOnSphere.h"
@@ -52,8 +50,9 @@
 #include "maths/PolylineOnSphere.h"
 #include "maths/ConstGeometryOnSphereVisitor.h"
 
-#include "model/types.h"
 #include "model/FeatureHandle.h"
+#include "model/PropertyValueFinder.h"
+#include "model/types.h"
 
 #include "property-values/GmlTimePeriod.h"
 #include "property-values/GpmlPlateId.h"
@@ -128,7 +127,7 @@ namespace
 				GPlatesModel::PropertyName::create_gpml("reconstructionPlateId");
 
 		boost::optional<GPlatesPropertyValues::GpmlPlateId::non_null_ptr_to_const_type> recon_plate_id =
-				GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::GpmlPlateId>(
+				GPlatesModel::get_property_value<GPlatesPropertyValues::GpmlPlateId>(
 						feature, plate_id_property_name);
 		if (recon_plate_id)
 		{
@@ -137,7 +136,7 @@ namespace
 				std::cerr << "Debug log: No cached reconstruction plate ID in RFG,\n"
 						<< "but reconstruction plate ID found in feature." << std::endl;
 			}
-			return QVariant(static_cast<quint32>(recon_plate_id.get()->value()));
+			return QVariant(static_cast<quint32>(recon_plate_id.get()->get_value()));
 		} else {
 			// The feature doesn't have a reconstruction plate ID.
 			return QVariant();
@@ -180,11 +179,11 @@ namespace
 			const GPlatesPropertyValues::GmlTimeInstant &time_instant)
 	{
 		QLocale locale;
-		if (time_instant.time_position().is_real()) {
-			return locale.toString(time_instant.time_position().value());
-		} else if (time_instant.time_position().is_distant_past()) {
+		if (time_instant.get_time_position().is_real()) {
+			return locale.toString(time_instant.get_time_position().value());
+		} else if (time_instant.get_time_position().is_distant_past()) {
 			return QObject::tr("past");
-		} else if (time_instant.time_position().is_distant_future()) {
+		} else if (time_instant.get_time_position().is_distant_future()) {
 			return QObject::tr("future");
 		} else {
 			return QObject::tr("<invalid>");
@@ -214,7 +213,7 @@ namespace
 		if (weak_ref)
 		{
 			boost::optional<GPlatesPropertyValues::GmlTimePeriod::non_null_ptr_to_const_type> time_period =
-					GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::GmlTimePeriod>(
+					GPlatesModel::get_property_value<GPlatesPropertyValues::GmlTimePeriod>(
 							*weak_ref, valid_time_property_name);
 			if (time_period)
 			{
@@ -241,7 +240,7 @@ namespace
 		if (weak_ref)
 		{
 			boost::optional<GPlatesPropertyValues::GmlTimePeriod::non_null_ptr_to_const_type> time_period =
-					GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::GmlTimePeriod>(
+					GPlatesModel::get_property_value<GPlatesPropertyValues::GmlTimePeriod>(
 							*weak_ref, valid_time_property_name);
 			if (time_period)
 			{
@@ -269,13 +268,13 @@ namespace
 		if (weak_ref)
 		{
 			boost::optional<GPlatesPropertyValues::XsString::non_null_ptr_to_const_type> name =
-					GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::XsString>(
+					GPlatesModel::get_property_value<GPlatesPropertyValues::XsString>(
 							*weak_ref, name_property_name);
 			if (name)
 			{
 				// The feature has one or more name properties.  Use the first one
 				// for now.
-				return GPlatesUtils::make_qstring(name.get()->value());
+				return GPlatesUtils::make_qstring(name.get()->get_value());
 			}
 		}
 		return QVariant();
@@ -294,13 +293,13 @@ namespace
 		if (weak_ref)
 		{
 			boost::optional<GPlatesPropertyValues::XsString::non_null_ptr_to_const_type> description =
-					GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::XsString>(
+					GPlatesModel::get_property_value<GPlatesPropertyValues::XsString>(
 							*weak_ref, description_property_name);
 			if (description)
 			{
 				// The feature has one or more description properties.  Use the
 				// first one for now.
-				return GPlatesUtils::make_qstring(description.get()->value());
+				return GPlatesUtils::make_qstring(description.get()->get_value());
 			}
 		}
 		return QVariant();
@@ -479,7 +478,7 @@ namespace
 		boost::optional<GPlatesModel::FeatureHandle::iterator> property =
 				get_geometry_property_if_valid(geometry);
 		if (property) {
-			GPlatesFeatureVisitors::GeometryFinder geometry_finder;
+			GPlatesAppLogic::GeometryFinder geometry_finder;
 			(**property)->accept_visitor(geometry_finder);
 			if (geometry_finder.has_found_geometries()) {
 				GeometryOnSphereSummaryAsStringVisitor geometry_visitor;
@@ -498,7 +497,7 @@ namespace
 		boost::optional<GPlatesModel::FeatureHandle::iterator> property =
 				get_geometry_property_if_valid(geometry);
 		if (property) {
-			return QVariant(convert_qualified_xml_name_to_qstring((**property)->property_name()));
+			return QVariant(convert_qualified_xml_name_to_qstring((**property)->get_property_name()));
 		}
 		return QVariant();
 	}
@@ -512,7 +511,7 @@ namespace
 				get_feature_weak_ref_if_valid(geometry);
 		if (weak_ref_opt) {
 			// Convert raw time_t into a more useful QDateTime.
-			QDateTime created = QDateTime::fromTime_t((*weak_ref_opt)->creation_time());
+			QDateTime created = QDateTime::fromSecsSinceEpoch((*weak_ref_opt)->creation_time());
 			return GPlatesUtils::qdatetime_to_elapsed_duration(created);
 		}
 		return QVariant();

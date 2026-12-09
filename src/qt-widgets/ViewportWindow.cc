@@ -24,11 +24,6 @@
  * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 
-#if defined(_MSC_VER) && _MSC_VER <= 1400
-////Visual C++ 2005
-#pragma warning( disable : 4005 )
-#endif 
-
 #include <iostream>
 #include <iterator>
 #include <memory>
@@ -115,7 +110,6 @@
 
 #include "gui/AnimationController.h"
 #include "gui/CanvasToolWorkflows.h"
-#include "gui/ColourSchemeDelegator.h"
 #include "gui/DockState.h"
 #include "gui/Dialogs.h"
 #include "gui/FeatureFocus.h"
@@ -445,13 +439,6 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 
 	// Synchronise "Show Stars" with what's in ViewState.
 	action_Show_Stars->setChecked(get_view_state().get_show_stars());
-
-	// Repaint the globe/map when the colour scheme delegator's target changes.
-	QObject::connect(
-			get_view_state().get_colour_scheme_delegator().get(),
-			SIGNAL(changed()),
-			this,
-			SLOT(handle_colour_scheme_delegator_changed()));
 
 	// NOTE: upstream opened the Layers window automatically when the first layer was added.
 	// gplates_cc starts with the Layers panel (a dock) hidden; it is shown only via
@@ -925,16 +912,8 @@ GPlatesQtWidgets::ViewportWindow::connect_view_menu_actions()
 void
 GPlatesQtWidgets::ViewportWindow::connect_features_menu_actions()
 {
-	if(!GPlatesUtils::ComponentManager::instance().is_enabled(GPlatesUtils::ComponentManager::Component::python()))
-	{
-		QObject::connect(action_Manage_Colouring, SIGNAL(triggered()),
-				&dialogs(), SLOT(pop_up_colouring_dialog()));
-	}
-	else
-	{
-		QObject::connect(action_Manage_Colouring, SIGNAL(triggered()),
-			&dialogs(), SLOT(pop_up_draw_style_dialog()));
-	}
+	QObject::connect(action_Manage_Colouring, SIGNAL(triggered()),
+		&dialogs(), SLOT(pop_up_draw_style_dialog()));
 	// ----
 	QObject::connect(action_Load_Symbol, SIGNAL(triggered()),
 			this, SLOT(handle_load_symbol_file()));
@@ -1010,23 +989,15 @@ GPlatesQtWidgets::ViewportWindow::connect_utilities_menu_actions()
 
 	}
 
-	if(GPlatesUtils::ComponentManager::instance().is_enabled(
-			GPlatesUtils::ComponentManager::Component::python()))
-	{
-		d_utilities_menu_ptr = new GPlatesGui::UtilitiesMenu(
-				menu_Utilities,
-				action_Open_Python_Console,
-				get_view_state().get_python_manager(),
-				this);
-		
-		// ----
-		QObject::connect(action_Open_Python_Console, SIGNAL(triggered()),
-				this, SLOT(pop_up_python_console()));
-	}
-	else
-	{
-		hide_python_menu();
-	}
+	d_utilities_menu_ptr = new GPlatesGui::UtilitiesMenu(
+			menu_Utilities,
+			action_Open_Python_Console,
+			get_view_state().get_python_manager(),
+			this);
+
+	// ----
+	QObject::connect(action_Open_Python_Console, SIGNAL(triggered()),
+			this, SLOT(pop_up_python_console()));
 }
 
 
@@ -1934,13 +1905,6 @@ GPlatesQtWidgets::ViewportWindow::install_gui_debug_menu()
 }
 
 
-void
-GPlatesQtWidgets::ViewportWindow::handle_colour_scheme_delegator_changed()
-{
-	d_reconstruction_view_widget_ptr->globe_and_map_widget().update_canvas();
-}
-
-
 namespace
 {
 	/**
@@ -2318,7 +2282,7 @@ GPlatesQtWidgets::ViewportWindow::update_redo_action_tooltip()
 void
 GPlatesQtWidgets::ViewportWindow::open_online_documentation()
 {
-	QDesktopServices::openUrl(QUrl("http://www.gplates.org/docs.html"));
+	QDesktopServices::openUrl(QUrl("https://www.gplates.org/docs/"));
 }
 
 

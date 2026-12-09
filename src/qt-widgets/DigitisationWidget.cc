@@ -37,7 +37,9 @@
 #include "DigitisationWidget.h"
 
 #include "ActionButtonBox.h"
+
 #include "ConnectWFSDialog.h"
+
 #include "CreateFeatureDialog.h"
 #include "ExportCoordinatesDialog.h"
 #include "LatLonCoordinatesTable.h"
@@ -206,6 +208,8 @@ GPlatesQtWidgets::DigitisationWidget::handle_use_in_wfs()
 	}
 }
 
+
+
 void
 GPlatesQtWidgets::DigitisationWidget::make_signal_slot_connections()
 {
@@ -289,6 +293,7 @@ GPlatesQtWidgets::DigitisationWidget::handle_geometry_changed()
 	bool has_geometry = d_new_geom_builder->has_geometry();
 	emit_clear_action_enabled_changed(has_geometry);
 	button_export_coordinates->setEnabled(has_geometry);
+
 	button_use_in_wfs->setEnabled(has_geometry);
 }
 

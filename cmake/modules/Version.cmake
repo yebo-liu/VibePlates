@@ -12,11 +12,20 @@
 #       Update: We no longer support building Debian packages for pyGPlates (instead using conda and pip).
 #               However we still only support *either* GPlates or pyGPlates (even though we could potentially go back to supporting both).
 #
-# NOTE: THIS IS CURRENTLY THE GPLATES BRANCH (SO 'GPLATES_BUILD_GPLATES' DEFAULTS TO 'TRUE').
-#       YOU SHOULD ONLY BUILD 'gplates'. YOU SHOULDN'T BUILD 'pygplates' UNTIL THE PYGPLATES BRANCH IS FULLY MERGED INTO GPLATES
-#       (WHICH CAN ONLY HAPPEN ONCE WE'VE COMPLETELY UPDATED THE INTERNAL MODEL IN THE PYGPLATES BRANCH).
+# NOTE: THIS BRANCH BUILDS BOTH GPLATES AND PYGPLATES (ONE PRODUCT PER CMAKE BUILD).
+#       'GPLATES_BUILD_GPLATES' DEFAULTS TO 'TRUE' (BUILDS 'gplates'). SET IT TO 'FALSE' TO BUILD 'pygplates'.
 #
 option(GPLATES_BUILD_GPLATES "True to build GPlates (false to build pyGPlates)." true)
+
+
+#
+# How the two versions below are resolved: a hand-edited release target
+# ('VersionRelease.cmake') plus a development number counted from this repository's git
+# tags ('VersionFromGit.cmake'). Neither version is written out by hand any more - the
+# development number has to reflect the order in which branches *merge*, which is not
+# knowable while editing a file.
+#
+include("${CMAKE_CURRENT_LIST_DIR}/VersionFromGit.cmake")
 
 
 #
@@ -32,6 +41,10 @@ option(GPLATES_BUILD_GPLATES "True to build GPlates (false to build pyGPlates)."
 #       - 'alpha' followed by '.' followed by a number for alpha pre-releases (eg, alpha.1, alpha.2, etc),
 #       - 'beta' followed by '.' followed by a number for beta pre-releases (eg, beta.1, beta.2, etc),
 #       - 'rc' followed by '.' followed by a number for pre-release candidates (eg, rc.1, rc.2, etc).
+#       An alpha/beta/rc pre-release may itself carry a development number as a further
+#       '.'-separated number (eg, alpha.1.2, rc.1.8). That is what a release branch produces:
+#       the release target names the candidate being prepared (eg, '2.6.0-rc.1') and commits
+#       on the branch count up from the tag of the previous one.
 #
 # For example (in order of precedence):
 #
@@ -42,12 +55,16 @@ option(GPLATES_BUILD_GPLATES "True to build GPlates (false to build pyGPlates)."
 #   2.5.1
 #   2.6.0-1
 #   2.6.0-2
-#   2.6.0-rc1
-#   2.6.0-rc2
+#   2.6.0-rc.1
+#   2.6.0-rc.1.8
+#   2.6.0-rc.2
 #   2.6.0
 #   2.6.1
 #
-set(GPLATES_SEMANTIC_VERSION 2.6.0-2)
+# Resolved from the GPlates release target plus the development number counted from git.
+# Override it with -DGPLATES_SEMANTIC_VERSION=<version>, or an environment variable of the
+# same name, when building from a source archive that has no git repository.
+gplates_resolve_version(gplates GPLATES_SEMANTIC_VERSION)
 
 
 #
@@ -78,7 +95,11 @@ set(GPLATES_SEMANTIC_VERSION 2.6.0-2)
 #   1.0.0
 #   1.0.1
 #
-set(PYGPLATES_PEP440_VERSION 1.0.0)
+# Resolved from the pyGPlates release target plus the development number counted from git.
+# Override it with -DPYGPLATES_PEP440_VERSION=<version>, or an environment variable of the
+# same name - which is how the version reaches a wheel built inside a container without git,
+# and how conda-build pins it to the recipe version.
+gplates_resolve_version(pygplates PYGPLATES_PEP440_VERSION)
 
 
 ##################
@@ -107,6 +128,14 @@ set(PYGPLATES_PEP440_VERSION 1.0.0)
 # GPLATES_VERSION_PRERELEASE_USER           - Human-readable version that inserts 'dev' for development pre-releases.
 #                                             Useful for any string the user might see.
 #                                             Does not maintain correct version precedence (eg, 'dev1' > 'alpha.1' whereas '1' < 'alpha.1').
+#
+# GPLATES_VERSION_INSTALL_SLOT              - Major.Minor ('2.6'), or Major.Minor-dev ('2.6-dev') for any pre-release.
+#                                             For things that name an installed *location* rather than a file: the
+#                                             Windows install directory and uninstall registry key, and the macOS
+#                                             drag-and-drop folder. Since the development number now changes with
+#                                             every commit, keying those on the full version would leave a separate
+#                                             program directory and uninstall entry behind for every build installed.
+#                                             Package *filenames* keep the full version - they must stay unique.
 #
 
 #
@@ -142,8 +171,11 @@ set(PYGPLATES_PEP440_VERSION 1.0.0)
 #
 
 # Extract version information from GPLATES_SEMANTIC_VERSION.
-if (NOT GPLATES_SEMANTIC_VERSION MATCHES [[^([0-9]+)\.([0-9]+)\.([0-9]+)([-]([0-9]+|alpha\.[0-9]+|beta\.[0-9]+|rc\.[0-9]+))?$]])
-	message(FATAL_ERROR "${GPLATES_SEMANTIC_VERSION} should be X.Y.Z or a pre-release X.Y.Z-N, X.Y.Z-alpha.N, X.Y.Z-beta.N or X.Y.Z-rc.N")
+# NOTE: An alpha/beta/rc pre-release may carry a trailing development number (eg, "2.6.0-rc.1.8"),
+#       which is what a release branch produces. The regex has 8 capture groups, under the 9 that
+#       CMake's regex engine (cmsys) can compile - see the same note in the pyGPlates regex below.
+if (NOT GPLATES_SEMANTIC_VERSION MATCHES [[^([0-9]+)\.([0-9]+)\.([0-9]+)([-]([0-9]+|alpha\.[0-9]+(\.[0-9]+)?|beta\.[0-9]+(\.[0-9]+)?|rc\.[0-9]+(\.[0-9]+)?))?$]])
+	message(FATAL_ERROR "${GPLATES_SEMANTIC_VERSION} should be X.Y.Z or a pre-release X.Y.Z-N, X.Y.Z-alpha.N[.M], X.Y.Z-beta.N[.M] or X.Y.Z-rc.N[.M]")
 endif()
 set(GPLATES_VERSION_MAJOR ${CMAKE_MATCH_1})
 set(GPLATES_VERSION_MINOR ${CMAKE_MATCH_2})
@@ -152,7 +184,11 @@ set(GPLATES_VERSION_PATCH ${CMAKE_MATCH_3})
 # (matches the version generated by 'project()' which does not support pre-release suffixes).
 set(GPLATES_VERSION ${GPLATES_VERSION_MAJOR}.${GPLATES_VERSION_MINOR}.${GPLATES_VERSION_PATCH})
 # If a pre-release suffix was specified.
-if (CMAKE_MATCH_COUNT EQUAL 5)
+# (Testing the group itself, not CMAKE_MATCH_COUNT: the optional groups of the
+#  "alpha|beta|rc" alternatives above come after it and move the count around.
+#  The expansion is quoted because a non-participating group leaves CMAKE_MATCH_5
+#  *undefined*, and STREQUAL compares an undefined name as a literal string.)
+if (NOT "${CMAKE_MATCH_5}" STREQUAL "")
 	set(GPLATES_VERSION_PRERELEASE_SUFFIX ${CMAKE_MATCH_5})
 	set(GPLATES_VERSION_PRERELEASE ${GPLATES_VERSION}-${GPLATES_VERSION_PRERELEASE_SUFFIX})
 	# A human-readable pre-release version (unset/empty if not a pre-release).
@@ -171,6 +207,18 @@ else()
 	set(GPLATES_VERSION_PRERELEASE_SUFFIX_USER "")
 	set(GPLATES_VERSION_PRERELEASE ${GPLATES_VERSION})
 	set(GPLATES_VERSION_PRERELEASE_USER ${GPLATES_VERSION})
+endif()
+
+# The installed-location slot (see the description above).
+#
+# Every pre-release of a version shares the one slot, so installing a newer development build
+# replaces the previous one instead of accumulating beside it. Different releases still get
+# their own slot, so 2.5 and 2.6 can be installed side by side as they always could. Patch
+# releases share a slot deliberately: 2.6.1 is meant to replace 2.6.0.
+if (GPLATES_VERSION_PRERELEASE_SUFFIX STREQUAL "")
+	set(GPLATES_VERSION_INSTALL_SLOT ${GPLATES_VERSION_MAJOR}.${GPLATES_VERSION_MINOR})
+else()
+	set(GPLATES_VERSION_INSTALL_SLOT ${GPLATES_VERSION_MAJOR}.${GPLATES_VERSION_MINOR}-dev)
 endif()
 
 
@@ -201,17 +249,29 @@ endif()
 #
 
 # Extract version information from PYGPLATES_PEP440_VERSION.
-if (NOT PYGPLATES_PEP440_VERSION MATCHES [[^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)((a|b|rc)(0|[1-9][0-9]*))?(\.post(0|[1-9][0-9]*))?(\.dev(0|[1-9][0-9]*))?$]])
+#
+# NOTE: The pre/post/dev *number* subexpressions use a plain "[0-9]+" rather than a capturing
+#       "(0|[1-9][0-9]*)". This keeps the total number of capture groups down to 7, because CMake's
+#       regex engine (cmsys) supports at most 9 capture groups (CMAKE_MATCH_1 to CMAKE_MATCH_9), and
+#       older CMake versions (eg, 3.22) fail to even *compile* a regex with more than 9 capture groups
+#       ("Too many parentheses"). Newer CMake (eg, 4.4) raised that limit, which is why it accepts the
+#       previous 10-capture-group form.
+#
+#       Unlike "(0|[1-9][0-9]*)", the plainer "[0-9]+" also accepts leading zeros (eg, ".dev0010"), but
+#       that is harmless: PEP 440 integer normalization treats numeric segments as integers and drops any
+#       leading zeros (eg, ".dev0010" normalizes to ".dev10"), so such a version is still valid PEP 440.
+#       (Major/Minor/Patch keep the stricter "(0|[1-9][0-9]*)" form; they must be capture groups anyway.)
+if (NOT PYGPLATES_PEP440_VERSION MATCHES [[^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)((a|b|rc)[0-9]+)?(\.post[0-9]+)?(\.dev[0-9]+)?$]])
 	message(FATAL_ERROR "${PYGPLATES_PEP440_VERSION} should match X.Y.Z[{a|b|rc}N][.postN][.devN]")
 endif()
 
 # Copy capture groups in a list.
 #
-# NOTE: Our regular expression actually has 10 capture groups (excluding CMAKE_MATCH_0 which captures entire expression).
-#       However, CMake only has capture groups CMAKE_MATCH_1 to CMAKE_MATCH_9.
-#       So we can't capture the last group (if all pre/post/dev version segments are specified in the version).
-#       For example, "1.0.0rc1.post1.dev1" would normally capture 1, 0, 0, rc1, rc, 1, .post1, 1, .dev1, 1, but the last '1' isn't captured.
-#       But that's OK because we're only interested in 1, 0, 0, rc1, .post1 and .dev1 (groups 1, 2, 3, 4, 7 and 9).
+# NOTE: Our regular expression has 7 capture groups (excluding CMAKE_MATCH_0 which captures the entire match):
+#       1, 2, 3 are Major, Minor, Patch; 4 is the pre-release suffix "{a|b|rc}N" (with a nested group 5 for "{a|b|rc}");
+#       6 is the post-release suffix ".postN"; 7 is the dev-release suffix ".devN".
+#       For example, "1.0.0rc1.post1.dev1" captures 1, 0, 0, rc1, rc, .post1, .dev1.
+#       Major/Minor/Patch are read by index below; the pre/post/dev segments are then classified in the loop further down.
 set(_VERSION_SEGMENT_LIST)
 set(_VERSION_SEGMENT_INDEX 1)
 while (_VERSION_SEGMENT_INDEX LESS_EQUAL ${CMAKE_MATCH_COUNT})

@@ -26,6 +26,7 @@
 #ifndef GPLATES_QTWIDGETS_DIGITISATIONWIDGET_H
 #define GPLATES_QTWIDGETS_DIGITISATIONWIDGET_H
 
+#include <QtGlobal>
 #include <QDebug>
 #include <QWidget>
 #include <QTreeWidget>
@@ -150,6 +151,7 @@ namespace GPlatesQtWidgets
 		 */
 		void
 		handle_export();
+
 
 		/**
 		 * Feeds the ExportCoordinatesDialog a GeometryOnSphere, and

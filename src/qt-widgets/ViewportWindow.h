@@ -34,7 +34,7 @@
 #include <boost/optional.hpp>
 #include <boost/scoped_ptr.hpp>
 #include <boost/weak_ptr.hpp>
-#include <QtCore/QTimer>
+#include <QTimer>
 #include <QCloseEvent>
 #include <QFileSystemWatcher>
 #include <QMainWindow>
@@ -252,12 +252,6 @@ namespace GPlatesQtWidgets
 		{
 			action_Load_Symbol->setVisible(false);
 			action_Unload_Symbol->setVisible(false);
-		}
-
-		void
-		hide_python_menu()
-		{
-			action_Open_Python_Console->setVisible(false);
 		}
 
 	protected:
@@ -489,9 +483,6 @@ namespace GPlatesQtWidgets
 
 		void
 		pop_up_import_scalar_field_3d_dialog();
-
-		void
-		handle_colour_scheme_delegator_changed();
 
 		void
 		open_new_window();

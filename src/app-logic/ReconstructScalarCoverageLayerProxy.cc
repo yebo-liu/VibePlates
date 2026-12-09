@@ -38,12 +38,11 @@
 #include "ScalarCoverageEvolution.h"
 #include "TopologyReconstructedFeatureGeometry.h"
 
-#include "feature-visitors/PropertyValueFinder.h"
-
 #include "global/AssertionFailureException.h"
 #include "global/GPlatesAssert.h"
 
 #include "model/PropertyName.h"
+#include "model/PropertyValueFinder.h"
 
 #include "property-values/GmlTimeInstant.h"
 
@@ -403,7 +402,7 @@ GPlatesAppLogic::ReconstructScalarCoverageLayerProxy::cache_scalar_types()
 			{
 				for (const auto &scalar_data : coverage.range)
 				{
-					unique_scalar_types.insert(scalar_data->value_object_type());
+					unique_scalar_types.insert(scalar_data->get_value_object_type());
 				}
 			}
 		}
@@ -501,11 +500,12 @@ GPlatesAppLogic::ReconstructScalarCoverageLayerProxy::cache_topology_reconstruct
 			ScalarCoverageTimeSpan::initial_scalar_coverage_type initial_scalar_coverage;
 			for (const auto &scalar_data : scalar_coverage.range)
 			{
-				const GPlatesPropertyValues::ValueObjectType &scalar_type = scalar_data->value_object_type();
+				const GPlatesPropertyValues::ValueObjectType &scalar_type = scalar_data->get_value_object_type();
+				const GPlatesPropertyValues::GmlDataBlockCoordinateList::coordinates_type &scalar_values = scalar_data->get_coordinates();
 
 				initial_scalar_coverage[scalar_type].assign(
-						scalar_data->coordinates_begin(),
-						scalar_data->coordinates_end());
+						scalar_values.begin(),
+						scalar_values.end());
 			}
 
 			// Find the geometry time span associated with the geometry property of the current coverage (if any).
@@ -541,7 +541,8 @@ GPlatesAppLogic::ReconstructScalarCoverageLayerProxy::cache_topology_reconstruct
 							scalar_coverage.domain_property,
 							scalar_coverage_time_span_mapped_type(
 									scalar_coverage.range_property,
-									scalar_coverage_time_span)));
+									scalar_coverage_time_span,
+									scalar_coverage.exterior_ring_only)));
 		}
 
 		// Cache all scalar coverages (of specified scalar type) for the current feature.
@@ -584,11 +585,12 @@ GPlatesAppLogic::ReconstructScalarCoverageLayerProxy::cache_non_topology_reconst
 			ScalarCoverageTimeSpan::initial_scalar_coverage_type initial_scalar_coverage;
 			for (const auto &scalar_data : scalar_coverage.range)
 			{
-				const GPlatesPropertyValues::ValueObjectType &scalar_type = scalar_data->value_object_type();
+				const GPlatesPropertyValues::ValueObjectType &scalar_type = scalar_data->get_value_object_type();
+				const GPlatesPropertyValues::GmlDataBlockCoordinateList::coordinates_type &scalar_values = scalar_data->get_coordinates();
 
 				initial_scalar_coverage[scalar_type].assign(
-						scalar_data->coordinates_begin(),
-						scalar_data->coordinates_end());
+						scalar_values.begin(),
+						scalar_values.end());
 			}
 
 			// Create a time span of only the extracted scalar values (they're not evolved over time).
@@ -609,7 +611,8 @@ GPlatesAppLogic::ReconstructScalarCoverageLayerProxy::cache_non_topology_reconst
 							scalar_coverage.domain_property,
 							scalar_coverage_time_span_mapped_type(
 									scalar_coverage.range_property,
-									scalar_coverage_time_span)));
+									scalar_coverage_time_span,
+									scalar_coverage.exterior_ring_only)));
 		}
 
 		// Cache all scalar coverages for the current feature.
@@ -667,9 +670,9 @@ GPlatesAppLogic::ReconstructScalarCoverageLayerProxy::cache_reconstructed_scalar
 		}
 
 		GPlatesModel::FeatureHandle::iterator scalar_coverage_range_property =
-				scalar_coverage_time_span_iter->second.first;
+				scalar_coverage_time_span_iter->second.range_property;
 		ScalarCoverageTimeSpan::non_null_ptr_type scalar_coverage_time_span =
-				scalar_coverage_time_span_iter->second.second;
+				scalar_coverage_time_span_iter->second.scalar_coverage_time_span;
 
 		// If the geometry has not been subducted/consumed at the reconstruction time then
 		// create a reconstructed scalar coverage.
@@ -686,6 +689,7 @@ GPlatesAppLogic::ReconstructScalarCoverageLayerProxy::cache_reconstructed_scalar
 							scalar_coverage_range_property,
 							scalar_type,
 							scalar_coverage_time_span,
+							scalar_coverage_time_span_iter->second.exterior_ring_only,
 							reconstruction_info.cached_reconstructed_scalar_coverages_handle.get()));
 		}
 	}

@@ -22,13 +22,15 @@
  * with this program; if not, write to Free Software Foundation, Inc.,
  * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
-#include <fstream>
 #include <utility>
 #include <boost/foreach.hpp>
+#include <QFile>
+#include <QtGlobal>
+#include <QTextStream>
 
 #include "app-logic/ReconstructionLayerProxy.h"
 #include "app-logic/ReconstructedFeatureGeometry.h"
-#include "feature-visitors/ShapefileAttributeFinder.h"
+#include "file-io/ShapefileAttributeFinder.h"
 #include "file-io/FeatureCollectionFileFormatRegistry.h"
 #include "global/LogException.h"
 #include "maths/GeometryDistance.h"
@@ -103,7 +105,7 @@ GPlatesDataMining::DataMiningUtils::shortest_distance(
 				// If either (or both) geometry is a polygon then the distance will be zero
 				// if the other geometry overlaps its interior...
 				true/*geometry1_interior_is_solid*/,
-				true/*geometry2_interior_is_solid*/);
+				true/*geometry2_interior_is_solid*/).get();
 
 		const double dist_between_geos = angular_dist_between_geos.calculate_angle().dval() *
 				GPlatesUtils::Earth::EQUATORIAL_RADIUS_KMS;
@@ -157,7 +159,7 @@ GPlatesDataMining::DataMiningUtils::get_property_value_by_name(
 
 	for(; it != it_end; it++)
 	{
-		if((*it)->property_name().get_name() == UnicodeString(name))
+		if((*it)->get_property_name().get_name() == UnicodeString(name))
 		{
 			GetValueFromPropertyVisitor visitor;
 			(*it)->accept_visitor(visitor);
@@ -176,18 +178,24 @@ GPlatesDataMining::OpaqueData
 GPlatesDataMining::DataMiningUtils::convert_qvariant_to_Opaque_data(
 		const QVariant& data)
 {
-	switch (data.type())
+	switch (data.
+#if QT_VERSION >= QT_VERSION_CHECK(6,0,0)
+		typeId()
+#else
+		userType()
+#endif
+		)
 	{
-	case QVariant::Bool:
+	case QMetaType::Bool:
 		return OpaqueData(data.toBool());
 
-	case QVariant::Int:
+	case QMetaType::Int:
 		return OpaqueData(data.toInt());
 		
-	case QVariant::Double:
+	case QMetaType::Double:
 		return OpaqueData(data.toDouble());
 
-	case QVariant::String:
+	case QMetaType::QString:
 		return OpaqueData(data.toString());
 	
 	default:
@@ -205,9 +213,9 @@ GPlatesDataMining::DataMiningUtils::get_shape_file_value_by_name(
 	
 	for(; it != it_end; it++)
 	{
-		if((*it)->property_name().get_name() == "shapefileAttributes")
+		if((*it)->get_property_name().get_name() == "shapefileAttributes")
 		{
-			GPlatesFeatureVisitors::ShapefileAttributeFinder visitor(name);
+			GPlatesFileIO::ShapefileAttributeFinder visitor(name);
 			(*it)->accept_visitor(visitor);
 			if(1 < std::distance(visitor.found_qvariants_begin(),visitor.found_qvariants_end()))
 			{
@@ -225,73 +233,42 @@ GPlatesDataMining::DataMiningUtils::get_shape_file_value_by_name(
 	return EmptyData;
 }
 
-GPlatesFileIO::File::non_null_ptr_type
-GPlatesDataMining::DataMiningUtils::load_file(
-		const QString fn,
-		const GPlatesFileIO::FeatureCollectionFileFormat::Registry &file_format_registry,
-		GPlatesFileIO::ReadErrorAccumulation* read_errors)
-{
-	using namespace GPlatesFileIO;
-	GPlatesModel::ModelInterface model;
-	GPlatesModel::FeatureCollectionHandle::weak_ref ret;
-	ReadErrorAccumulation acc;
-	if(!read_errors)
-		read_errors = &acc;
-
-	File::non_null_ptr_type file = File::create_file(FileInfo(fn));
-	file_format_registry.read_feature_collection(file->get_reference(), *read_errors);
-
-	return file;	
-}
-
-std::vector<GPlatesModel::FeatureCollectionHandle::weak_ref>
-GPlatesDataMining::DataMiningUtils::load_files(
-		const std::vector<QString>& filenames,
-		std::vector<GPlatesFileIO::File::non_null_ptr_type>& files,
-		const GPlatesFileIO::FeatureCollectionFileFormat::Registry &file_format_registry,
-		GPlatesFileIO::ReadErrorAccumulation* read_errors)
-{
-	using namespace GPlatesFileIO;
-	GPlatesModel::ModelInterface model;
-	std::vector<GPlatesModel::FeatureCollectionHandle::weak_ref> ret;
-	ReadErrorAccumulation acc;
-	if(!read_errors)
-		read_errors = &acc;
-
-	BOOST_FOREACH(const QString& filename, filenames)
-	{
-		File::non_null_ptr_type file = File::create_file(FileInfo(filename));
-		files.push_back(file);
-		file_format_registry.read_feature_collection(file->get_reference(), *read_errors);
-		ret.push_back(file->get_reference().get_feature_collection());
-	}
-	return ret;
-}
-
 std::vector<QString>
 GPlatesDataMining::DataMiningUtils::load_cfg(
 		const QString& cfg_filename,
 		const QString& section_name)
 {
-	std::string str;
 	std::vector<QString> ret;
-	// FIXME: We should replace usage of std::ifstream with the appropriate Qt class.
-	std::ifstream ifs ( cfg_filename.toStdString().c_str() , std::ifstream::in );
 
-	while (ifs.good()) // go to the line starting with section_name.
+	// Read the file through QFile rather than std::ifstream so that paths containing
+	// non-ASCII characters work. QString::toStdString() encodes as UTF-8, but the narrow
+	// std::ifstream constructor interprets its path using the process' ANSI code page on
+	// Windows, so any path outside that code page silently failed to open.
+	QFile cfg_file(cfg_filename);
+	if (!cfg_file.open(QIODevice::ReadOnly | QIODevice::Text))
 	{
-		std::getline(ifs,str);
-		QString s(str.c_str());
-		s = s.trimmed().simplified();
+		return ret;
+	}
+
+	QTextStream cfg_stream(&cfg_file);
+	// The replaced code decoded each line as UTF-8 via QString(const char *), so ask for
+	// UTF-8 explicitly rather than inheriting the locale codec under Qt5.
+#if QT_VERSION >= QT_VERSION_CHECK(6,0,0)
+	cfg_stream.setEncoding(QStringConverter::Utf8);
+#else
+	cfg_stream.setCodec("UTF-8");
+#endif
+
+	while (!cfg_stream.atEnd()) // go to the line starting with section_name.
+	{
+		const QString s = cfg_stream.readLine().trimmed().simplified();
 		if(s.startsWith(section_name))
 			break;
 	}
 
-	while (ifs.good())
+	while (!cfg_stream.atEnd())
 	{
-		std::getline(ifs,str);
-		QString s(str.c_str());
-		s = s.trimmed().simplified();
+		const QString s = cfg_stream.readLine().trimmed().simplified();
 
 		if(s.startsWith("#"))//skip comments
 			continue;

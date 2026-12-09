@@ -23,15 +23,12 @@
  * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 
-#include <boost/static_assert.hpp>
 #include <QMessageBox>
 
 #include "ChangePropertyWidget.h"
 
 #include "ChoosePropertyWidget.h"
 #include "QtWidgetUtils.h"
-
-#include "global/CompilerWarnings.h"
 
 #include "gui/FeatureFocus.h"
 
@@ -94,7 +91,7 @@ GPlatesQtWidgets::ChangePropertyWidget::populate(
 		// Set up the combobox.
 		d_property_destinations_widget->populate(new_feature_type, feature_property_type, feature_ref);
 
-		const GPlatesModel::PropertyName &curr_property_name = (*feature_property)->property_name();
+		const GPlatesModel::PropertyName &curr_property_name = (*feature_property)->get_property_name();
 
 		// Get the user-friendly property name from the GPGIM.
 		boost::optional<GPlatesModel::GpgimProperty::non_null_ptr_to_const_type> curr_gpgim_property =
@@ -139,10 +136,6 @@ GPlatesQtWidgets::ChangePropertyWidget::populate(
 	}
 }
 
-
-// For the BOOST_STATIC_ASSERT below with GCC 4.2.
-PUSH_GCC_WARNINGS
-DISABLE_GCC_WARNING("-Wold-style-cast")
 
 void
 GPlatesQtWidgets::ChangePropertyWidget::process(
@@ -196,6 +189,4 @@ GPlatesQtWidgets::ChangePropertyWidget::process(
 		}
 	}
 }
-
-POP_GCC_WARNINGS
 

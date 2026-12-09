@@ -45,16 +45,15 @@
 #include "app-logic/ApplicationState.h"
 #include "app-logic/FeatureCollectionFileState.h"
 #include "app-logic/ReconstructUtils.h"
-
-#include "feature-visitors/PropertyValueFinder.h"
-#include "feature-visitors/TotalReconstructionSequencePlateIdFinder.h"
-#include "feature-visitors/TotalReconstructionSequenceTimePeriodFinder.h"
+#include "app-logic/TotalReconstructionSequencePlateIdFinder.h"
+#include "app-logic/TotalReconstructionSequenceTimePeriodFinder.h"
 
 #include "global/LogException.h"
 
 #include "maths/MathsUtils.h"
 
 #include "model/ModelUtils.h"
+#include "model/PropertyValueFinder.h"
 
 #include "presentation/ViewState.h"
 
@@ -654,7 +653,7 @@ namespace
             const GPlatesPropertyValues::GpmlFiniteRotation &finite_rotation,
             const QLocale &locale_)
     {
-        const GPlatesMaths::FiniteRotation &fr = finite_rotation.finite_rotation();
+        const GPlatesMaths::FiniteRotation &fr = finite_rotation.get_finite_rotation();
         const GPlatesMaths::UnitQuaternion3D &uq = fr.unit_quat();
         if (GPlatesMaths::represents_identity_rotation(uq)) {
             // It's an identity rotation (ie, a rotation of angle == 0.0), so there's
@@ -735,7 +734,7 @@ namespace
 
         // Obtain the IrregularSampling that contains the TimeSamples.
 		boost::optional<GPlatesPropertyValues::GpmlIrregularSampling::non_null_ptr_to_const_type> irreg_sampling =
-				GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::GpmlIrregularSampling>(
+				GPlatesModel::get_property_value<GPlatesPropertyValues::GpmlIrregularSampling>(
 						feature_ref, 
 						totalReconstructionPole_prop_name());
         if (!irreg_sampling)
@@ -753,19 +752,19 @@ namespace
         QLocale locale_;
 
         using namespace GPlatesPropertyValues;
-        GpmlIrregularSampling *samples = 
-            const_cast<GpmlIrregularSampling*>(irreg_sampling.get().get()); 
-        std::vector<GpmlTimeSample>::iterator iter =
-                samples->time_samples().begin();
-        std::vector<GpmlTimeSample>::iterator end =
-                samples->time_samples().end();
+		// FIXME: This const cast bypasses the model revisioning system.
+		GPlatesModel::RevisionedVector<GpmlTimeSample>::const_iterator iter =
+                irreg_sampling.get()->time_samples().begin();
+		GPlatesModel::RevisionedVector<GpmlTimeSample>::const_iterator end =
+                irreg_sampling.get()->time_samples().end();
         for ( ; iter != end; ++iter) {
             // First, append a new tree-widget-item for this TimeSample.
             QTreeWidgetItem *item_for_pole = new QTreeWidgetItem(
                     parent_item_for_sequence, 
                     UserItemTypes::POLE_ITEM_TYPE);
             QVariant qv;
-            qv.setValue(&(*iter));
+			// FIXME: This const cast bypasses the model revisioning system.
+            qv.setValue(const_cast<GpmlTimeSample *>((*iter).get_element().get()));
             item_for_pole->setData(0,Qt::UserRole,qv);
 
 #if 0
@@ -785,7 +784,7 @@ namespace
 
             // Now display the geo-time instant of the TimeSample.
             fill_tree_widget_pole_time_instant(item_for_pole,
-                    iter->valid_time()->time_position(),
+                    iter->valid_time()->get_time_position(),
                     locale_);
             
             // Display the pole's FiniteRotation (the expected value of the TimeSample).
@@ -796,7 +795,7 @@ namespace
             // Display the pole comment (the TimeSample description), if present.
             if (iter->description()) {
                 QString comment = GPlatesUtils::make_qstring_from_icu_string(
-                        iter->description()->value().get());
+                        iter->description().get()->get_value().get());
                 item_for_pole->setText(ColumnNames::COMMENT, comment);
                 sequence->append_new_pole(comment, item_for_pole);
             } else {
@@ -818,10 +817,8 @@ namespace
             GPlatesQtWidgets::TotalReconstructionSequencesSearchIndex::File *file,
             GPlatesQtWidgets::tree_item_to_feature_map_type &tree_item_to_feature_map)
     {
-        using namespace GPlatesFeatureVisitors;
-
-        TotalReconstructionSequencePlateIdFinder plate_id_finder;
-        TotalReconstructionSequenceTimePeriodFinder time_period_finder(false);
+        GPlatesAppLogic::TotalReconstructionSequencePlateIdFinder plate_id_finder;
+        GPlatesAppLogic::TotalReconstructionSequenceTimePeriodFinder time_period_finder(false);
 
         GPlatesModel::FeatureCollectionHandle::iterator iter = fc->begin();
         GPlatesModel::FeatureCollectionHandle::iterator end = fc->end();
@@ -1404,7 +1401,7 @@ GPlatesQtWidgets::TotalReconstructionSequencesDialog::show_metadata()
 						FeatureHandle::iterator it = feature_ref->begin();
 						for(;it != feature_ref->end(); it++)
 						{
-							if((*it)->property_name() == mprs_attrs)
+							if((*it)->get_property_name() == mprs_attrs)
 							{
 								d_metadata_dlg->set_data(it, current_item);
 							}
@@ -1692,9 +1689,29 @@ GPlatesQtWidgets::TotalReconstructionSequencesDialog::update_current_sequence(
     trs_finder.visit_feature(feature_ref);
     if (trs_finder.can_process_trs())
     {
-        **trs_finder.irregular_sampling_property_iterator() = trs;	
-        **trs_finder.moving_ref_frame_property_iterator() = moving_plate_id;
-        **trs_finder.fixed_ref_frame_property_iterator() = fix_plate_id;
+        // Note: Cannot use '**trs_finder.<...>_property_iterator() = ...' since dereferencing a
+        // feature properties iterator returns a temporary pointer (so assigning to it does nothing) -
+        // instead set the property via the feature (which also notifies model listeners, eg, to
+        // flag unsaved changes).
+        const FeatureHandle::iterator irregular_sampling_iter =
+                *trs_finder.irregular_sampling_property_iterator();
+        const FeatureHandle::iterator moving_ref_frame_iter =
+                *trs_finder.moving_ref_frame_property_iterator();
+        const FeatureHandle::iterator fixed_ref_frame_iter =
+                *trs_finder.fixed_ref_frame_property_iterator();
+
+        if (irregular_sampling_iter.is_still_valid())
+        {
+            feature_ref->set(irregular_sampling_iter, trs);
+        }
+        if (moving_ref_frame_iter.is_still_valid())
+        {
+            feature_ref->set(moving_ref_frame_iter, moving_plate_id);
+        }
+        if (fixed_ref_frame_iter.is_still_valid())
+        {
+            feature_ref->set(fixed_ref_frame_iter, fix_plate_id);
+        }
     }
 
 	//Step 2: update the pole data in PlatesRotationFileProxy
@@ -1721,10 +1738,11 @@ GPlatesQtWidgets::TotalReconstructionSequencesDialog::update_current_sequence(
             }
             if(std::fabs(iter_new->time - iter_old->time) < std::numeric_limits<double>::epsilon())
             {
-                if(!((*iter_old) == (*iter_new)))
-                {
-                    proxy->update_pole(*iter_old, *iter_new);
-                }
+                // Update every pole, not only those that compare unequal: RotationPoleData's
+                // operator== compares to four significant figures, so a smaller edit (45.123 to
+                // 45.124) would leave the file's copy stale, and the save would rewrite the file
+                // from the model, losing its layout. Updating an unchanged pole changes nothing.
+                proxy->update_pole(*iter_old, *iter_new);
                 iter_new++; iter_old++;
             }
             else if(iter_new->time > iter_old->time)
@@ -1783,12 +1801,11 @@ GPlatesQtWidgets::TotalReconstructionSequencesDialog::get_pole_data_from_feature
         GPlatesModel::FeatureHandle::weak_ref feature_ref)
 {
     using namespace GPlatesModel;
-    using namespace GPlatesFeatureVisitors;
     using namespace GPlatesPropertyValues;
     using namespace GPlatesFileIO;
 
     std::vector<RotationPoleData> ret;
-    TotalReconstructionSequencePlateIdFinder id_finder;
+    GPlatesAppLogic::TotalReconstructionSequencePlateIdFinder id_finder;
     id_finder.visit_feature(feature_ref);
     integer_plate_id_type 
         moving_plate_id = id_finder.moving_ref_frame_plate_id() ?  
@@ -1797,13 +1814,12 @@ GPlatesQtWidgets::TotalReconstructionSequencesDialog::get_pole_data_from_feature
 			*id_finder.fixed_ref_frame_plate_id() : 0;
 
 	boost::optional<GpmlIrregularSampling::non_null_ptr_to_const_type> irreg_sampling =
-			get_property_value<GpmlIrregularSampling>(
+			GPlatesModel::get_property_value<GpmlIrregularSampling>(
 					feature_ref, 
 					totalReconstructionPole_prop_name());
     if (irreg_sampling)
     {
-
-        std::vector<GpmlTimeSample>::const_iterator 
+		RevisionedVector<GpmlTimeSample>::const_iterator 
             iter =	irreg_sampling.get()->time_samples().begin(),
             end =	irreg_sampling.get()->time_samples().end();
         for ( ; iter != end; ++iter) 
@@ -1813,10 +1829,10 @@ GPlatesQtWidgets::TotalReconstructionSequencesDialog::get_pole_data_from_feature
             if(time_sample_value)
             {
                 RotationPoleData pole(
-                        time_sample_value->finite_rotation(),
+                        time_sample_value->get_finite_rotation(),
                         moving_plate_id,
                         fixed_plate_id,
-                        iter->valid_time()->time_position().value(),
+                        iter->valid_time()->get_time_position().value(),
 						iter->is_disabled());
                 ret.push_back(pole);
             }
@@ -1849,7 +1865,7 @@ GPlatesQtWidgets::TotalReconstructionSequencesDialog::get_current_fc_metadata()
     using namespace GPlatesModel;
     FeatureCollectionMetadata ret;
     GPlatesModel::FeatureHandle::iterator iter = get_current_metadata_property();
-    boost::optional<PropertyValue::non_null_ptr_to_const_type> value = 
+    boost::optional<PropertyValue::non_null_ptr_type> value = 
         ModelUtils::get_property_value(**iter);
     if(value)
     {
@@ -1911,7 +1927,7 @@ GPlatesQtWidgets::TotalReconstructionSequencesDialog::is_seq_disabled(
 	if(feature_ref.is_valid())
 	{
 		boost::optional<GPlatesPropertyValues::GpmlIrregularSampling::non_null_ptr_to_const_type> irreg_sampling_const =
-				GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::GpmlIrregularSampling>(
+				GPlatesModel::get_property_value<GPlatesPropertyValues::GpmlIrregularSampling>(
 						feature_ref,
 						totalReconstructionPole_prop_name());
 		if (irreg_sampling_const)
@@ -1929,7 +1945,6 @@ GPlatesQtWidgets::TotalReconstructionSequencesDialog::set_seq_disabled(
 		bool flag)
 {
 	using namespace GPlatesPropertyValues;
-	using namespace GPlatesFeatureVisitors;
 	using namespace GPlatesModel;
 	if(!feature_ref.is_valid())
 	{
@@ -1940,9 +1955,12 @@ GPlatesQtWidgets::TotalReconstructionSequencesDialog::set_seq_disabled(
 	trs_finder.visit_feature(feature_ref);
 	if (trs_finder.can_process_trs())
 	{
+		const FeatureHandle::iterator irregular_sampling_iter =
+			*trs_finder.irregular_sampling_property_iterator();
+
 		TopLevelProperty::non_null_ptr_type
-			trs = (**trs_finder.irregular_sampling_property_iterator())->deep_clone();
-		boost::optional<PropertyValue::non_null_ptr_type> trs_value = 
+			trs = (*irregular_sampling_iter)->clone();
+		boost::optional<PropertyValue::non_null_ptr_type> trs_value =
 			ModelUtils::get_property_value(*trs);
 		if(trs_value)
 		{
@@ -1953,7 +1971,15 @@ GPlatesQtWidgets::TotalReconstructionSequencesDialog::set_seq_disabled(
 				irreg_sampling->set_disabled(flag);
 			}
 		}
-		(**trs_finder.irregular_sampling_property_iterator()) = trs;
+
+		// Note: Cannot use '(**trs_finder.irregular_sampling_property_iterator()) = trs' since
+		// dereferencing a feature properties iterator returns a temporary pointer (so assigning to
+		// it does nothing) - instead set the property via the feature (which also notifies model
+		// listeners, eg, to flag unsaved changes).
+		if (irregular_sampling_iter.is_still_valid())
+		{
+			feature_ref->set(irregular_sampling_iter, trs);
+		}
 	}
 	
 	//step 2: update the pole metadata in PlatesRotationFileProxy so that
@@ -1962,7 +1988,7 @@ GPlatesQtWidgets::TotalReconstructionSequencesDialog::set_seq_disabled(
 	if(proxy)
 	{
 		boost::optional<GpmlIrregularSampling::non_null_ptr_to_const_type> irreg_sampling_const =
-				get_property_value<GpmlIrregularSampling>(
+				GPlatesModel::get_property_value<GpmlIrregularSampling>(
 						feature_ref, 
 						totalReconstructionPole_prop_name());
 		if (!irreg_sampling_const)
@@ -1970,7 +1996,7 @@ GPlatesQtWidgets::TotalReconstructionSequencesDialog::set_seq_disabled(
 			qWarning() << "Failed to get GpmlIrregularSampling value. This is an impossible situation.";
 			return;
 		}
-		TotalReconstructionSequencePlateIdFinder plate_id_finder;
+		GPlatesAppLogic::TotalReconstructionSequencePlateIdFinder plate_id_finder;
 		plate_id_finder.reset();
 		plate_id_finder.visit_feature(feature_ref);
 		if (( ! plate_id_finder.fixed_ref_frame_plate_id()) ||
@@ -1981,18 +2007,19 @@ GPlatesQtWidgets::TotalReconstructionSequencesDialog::set_seq_disabled(
 		int fixed_plate_id = static_cast<int>(*plate_id_finder.fixed_ref_frame_plate_id());
 		int moving_plate_id =  static_cast<int>(*plate_id_finder.moving_ref_frame_plate_id());
 
-		const std::vector<GpmlTimeSample> samples =	irreg_sampling_const.get()->time_samples();
-		BOOST_FOREACH(const GpmlTimeSample &sample, samples)
+		const RevisionedVector<GpmlTimeSample> &samples =
+				irreg_sampling_const.get()->time_samples();
+		BOOST_FOREACH(GpmlTimeSample::non_null_ptr_to_const_type sample, samples)
 		{
 			const GpmlFiniteRotation *trs_pole = 
-				dynamic_cast<const GpmlFiniteRotation *>(sample.value().get());
+				dynamic_cast<const GpmlFiniteRotation *>(sample->value().get());
 			if(trs_pole)
 			{
-				double time = sample.valid_time()->time_position().value();
+				double time = sample->valid_time()->get_time_position().value();
 				proxy->update_pole_metadata(
-						trs_pole->metadata(), 
+						trs_pole->get_metadata(), 
 						GPlatesFileIO::RotationPoleData(
-								trs_pole->finite_rotation(),
+								trs_pole->get_finite_rotation(),
 								moving_plate_id, 
 								fixed_plate_id,
 								time));

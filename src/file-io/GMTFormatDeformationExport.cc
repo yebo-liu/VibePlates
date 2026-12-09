@@ -40,7 +40,7 @@
 #include "app-logic/ReconstructionGeometryUtils.h"
 #include "app-logic/TopologyReconstructedFeatureGeometry.h"
 
-#include "feature-visitors/PropertyValueFinder.h"
+#include "model/PropertyValueFinder.h"
 
 #include "file-io/FileInfo.h"
 
@@ -236,12 +236,12 @@ namespace GPlatesFileIO
 
 				// Print the feature name.
 				boost::optional<GPlatesPropertyValues::XsString::non_null_ptr_to_const_type> gml_name =
-						GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::XsString>(
+						GPlatesModel::get_property_value<GPlatesPropertyValues::XsString>(
 								deformed_feature_geometry.get_feature_ref(),
 								GPlatesModel::PropertyName::create_gml("name"));
 				if (gml_name)
 				{
-					output_stream << "> Name=" << gml_name.get()->value().get().qstring() << "\n";
+					output_stream << "> Name=" << gml_name.get()->get_value().get().qstring() << "\n";
 				}
 				else
 				{
@@ -250,13 +250,13 @@ namespace GPlatesFileIO
 
 				// Print the feature's time period.
 				boost::optional<GPlatesPropertyValues::GmlTimePeriod::non_null_ptr_to_const_type> gml_valid_time =
-						GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::GmlTimePeriod>(
+						GPlatesModel::get_property_value<GPlatesPropertyValues::GmlTimePeriod>(
 								deformed_feature_geometry.get_feature_ref(),
 								GPlatesModel::PropertyName::create_gml("validTime"));
 				if (gml_valid_time)
 				{
-					const GPlatesPropertyValues::GeoTimeInstant &begin_time = gml_valid_time.get()->begin()->time_position();
-					const GPlatesPropertyValues::GeoTimeInstant &end_time = gml_valid_time.get()->end()->time_position();
+					const GPlatesPropertyValues::GeoTimeInstant &begin_time = gml_valid_time.get()->begin()->get_time_position();
+					const GPlatesPropertyValues::GeoTimeInstant &end_time = gml_valid_time.get()->end()->get_time_position();
 
 					output_stream << "> ValidTime=(";
 					if (begin_time.is_real())
@@ -293,12 +293,12 @@ namespace GPlatesFileIO
 
 				// Print the feature's reconstruction plate ID.
 				boost::optional<GPlatesPropertyValues::GpmlPlateId::non_null_ptr_to_const_type> gpml_reconstruction_plate_id =
-						GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::GpmlPlateId>(
+						GPlatesModel::get_property_value<GPlatesPropertyValues::GpmlPlateId>(
 								deformed_feature_geometry.get_feature_ref(),
 								GPlatesModel::PropertyName::create_gpml("reconstructionPlateId"));
 				if (gpml_reconstruction_plate_id)
 				{
-					output_stream << "> ReconstructionPlateId=" << gpml_reconstruction_plate_id.get()->value() << "\n";
+					output_stream << "> ReconstructionPlateId=" << gpml_reconstruction_plate_id.get()->get_value() << "\n";
 				}
 				else
 				{

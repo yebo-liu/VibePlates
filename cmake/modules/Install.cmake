@@ -11,29 +11,11 @@
 include(GNUInstallDirs)
 
 #
-# The following shows how to configure CMake for either 'gplates' or 'pygplates', build it and then
-# install it into a 'staging' sub-directory. It assumes the source code is in a directory 'gplates-src'
-# and that you are creating a sibling directory 'gplates-build' or 'pygplates-build' (or both).
+# See the top-level BUILD-Windows.md / BUILD-macOS.md / BUILD-Linux.md for how to configure, build and
+# install 'gplates' or 'pygplates' (including the GPLATES_BUILD_GPLATES and GPLATES_INSTALL_STANDALONE
+# options used below).
 #
-# For 'gplates':
-#
-#   mkdir gplates-build  # You should now see 'gplates-src/' and 'gplates-build/' side-by-side
-#   cd gplates-build
-#   cmake -D GPLATES_BUILD_GPLATES:BOOL=TRUE ../gplates-src  # Note the TRUE for building gplates
-#   cmake --build .
-#   cmake --install . --prefix staging  # Should now have a 'gplates-build/staging/' directory
-#
-# For 'pygplates':
-#
-#   mkdir pygplates-build  # You should now see 'gplates-src/' and 'pygplates-build/' side-by-side
-#   cd pygplates-build
-#   cmake -D GPLATES_BUILD_GPLATES:BOOL=FALSE ../gplates-src  # Note the FALSE for building pygplates
-#   cmake --build .
-#   cmake --install . --prefix staging  # Should now have a 'pygplates-build/staging/' directory
-#
-# For GPlates, in most cases you wouldn't typically install directly like this. More likely you'd create a package
-# using CPack (see Package.cmake) which will, in turn, install to its own staging area prior to creating a package.
-# However for pyGPlates, the install phase is used by scikit-build-core to create a Python wheel (see pyproject.toml).
+# For pyGPlates, the install phase is also used by scikit-build-core to create a Python wheel (see pyproject.toml).
 #
 
 #
@@ -64,6 +46,58 @@ if (GPLATES_INSTALL_STANDALONE)
                     "
             )
         endif()
+    endif()
+
+    # On Windows, require Qt6 when installing.
+    #
+    # With the official pre-built Qt binaries, the default graphics driver is:
+    # - Qt5: OpenGL 2.1  (see https://doc.qt.io/qt-5/windows-requirements.html#graphics-drivers)
+    # - Qt6: Direct3D 11 (see https://doc.qt.io/qt-6/windows-graphics.html)
+    #
+    # Since Qt5 defaults to OpenGL it will look for a desktop OpenGL driver and if that does not support OpenGL 2.1 then it will
+    # fallback to the ANGLE or software DLLs (because the pre-built Qt binaries are configured for 'dynamic' OpenGL).
+    # This fallback relies on the ANGLE or software DLLs being present. They are dynamically loaded, rather than being dynamically linked, and
+    # so are not found by file(GET_RUNTIME_DEPENDENCIES) and so are not deployed. (However 'windeployqt' will include those ANGLE and software DLLs).
+    # Qt6, on the other hand, uses Direct3D by default (instead of OpenGL) and also does not use ANGLE (as a fallback when using OpenGL; although it
+    # still falls back to the software DLL). So we should not get an error that 'libEGL' or 'opengl32sw' DLLs cannot be loaded (due to not being present).
+    #
+    # So, on Windows, we require Qt6 (instead of Qt5) when installing GPlates/pyGPlates.
+    if (WIN32)
+        # Check at *install* time thus allowing users to build on Windows using Qt5 instead of Qt6
+        # (if they just plan to run the build locally and don't plan to deploy to other machines).
+        install(
+                CODE "
+                    set(QT_VERSION_MAJOR [[${QT_VERSION_MAJOR}]])
+                    if (QT_VERSION_MAJOR LESS 6)
+                        message(FATAL_ERROR [[Installing on Windows requires Qt6 or above (not Qt5)]])
+                    endif()
+                "
+        )
+    endif()
+
+    # Installing Qt6 plugins does not work with Qt versions 6.0 - 6.3 (according to https://bugreports.qt.io/browse/QTBUG-94066).
+    # Note that intalling Qt5 plugins is fine though.
+    #
+    # Check at *install* time thus allowing users to build with Qt versions 6.0 - 6.3
+    # (if they just plan to run the build locally and don't plan to deploy to other machines).
+    #
+    # This should not affect Linux platforms since they are not usually built as standalone
+    # (because the Linux binary package manager is used to install dependencies on the user's system).
+    # If it is an issue then an option is to use Qt5 (instead of Qt6).
+    #
+    # For Windows and macOS this just means Qt 6.4 (or above) should be installed if you want to deploy.
+    #
+    # Only GPlates installs Qt plugins (see "Install Qt plugins" below for why pyGPlates does not).
+    if (GPLATES_BUILD_GPLATES)  # GPlates ...
+        install(
+                CODE "
+                    set(QT_VERSION_MAJOR [[${QT_VERSION_MAJOR}]])
+                    set(QT_VERSION_MINOR [[${QT_VERSION_MINOR}]])
+                    if (QT_VERSION_MAJOR EQUAL 6 AND QT_VERSION_MINOR LESS 4)
+                        message(FATAL_ERROR [[Installing Qt6 plugins requires Qt version 6.4 or above]])
+                    endif()
+                "
+        )
     endif()
 endif()
 
@@ -159,64 +193,96 @@ else()  # pyGPlates ...
     ########################################################################################################################
     #
     # This is because pygplates is a "Python package" where the pygplates module library is in the *base* 'pygplates/' directory as well as '__init__.py'.
-    set(PYGPLATES_INIT_PY "${CMAKE_CURRENT_BINARY_DIR}/__init__.py")
+    #
+    # We generate it into the build tree *beside* the built pygplates library (whose output directory is a 'pygplates/'
+    # sub-directory of the build output directory - see the pygplates target in 'src/CMakeLists.txt') and install it from
+    # there. So the build tree is the very same Python package that we install, which means our tests, and the type stub
+    # generator, exercise the layout that actually ships.
+    #
+    # Note that "$<TARGET_FILE_DIR:pygplates>" is that 'pygplates/' package directory, and file(GENERATE) writes a
+    # separate file per build configuration (which is what we want, since that directory is configuration-specific
+    # for a multi-config generator such as Visual Studio).
     #
     # Notes for the "__init__.py" source code:
     #
-    # Previously, once we imported symbols from the pygplates shared library (C++) into the namespace of this package (also called pygplates),
-    # we used to delete 'pygplates.pygplates' (after renaming it to something more private with a leading underscore).
-    # However we no longer do this because the '__module__' attribute of objects in pygplates remain as 'pygplates.pygplates'
-    # (since 'pygplates.{pyd,so}' is in 'pygplates/' package). And the '__module__' attribute is used during pickling
-    # (at least 'dill' appears to use it), so deleting what it references interferes with pickling (at least for 'dill').
+    # Once the symbols from the pygplates shared library (C++) are imported into the namespace of this package (which is
+    # also called pygplates) we have both 'pygplates.<symbol>' and 'pygplates.pygplates.<symbol>'. The former is the
+    # public API. We used to delete the latter (by renaming 'pygplates.pygplates' to something private with a leading
+    # underscore), but we no longer do - it turns out to be load-bearing, for the following reasons.
     #
-    # This does mean we have both pygplates.<symbol> and pygplates.pygplates.<symbol>. The former being the public API.
+    # 1) Pickling. Boost.Python's 'pickle_suite' (see 'src/api/PythonPickle.h') pickles our classes *by reference*, so a
+    #    pickle stream records each class' '__module__', and that is 'pygplates.pygplates' (because the pygplates shared
+    #    library 'pygplates.{pyd,so}' lives *inside* the 'pygplates/' package).
     #
-    # We could change the name of the module to '_pygplates' (so that we have pygplates.<symbol> and pygplates._pygplates.<symbol>) but it would
-    # require a lot of potentially confusing changes. For example, pygplates tests run on the build target (rather than the installed Python package),
-    # which would be '_pygplates'.{pyd,so}, and therefore the tests would need to 'import _pygplates' instead of 'import pygplates'.
-    # Also GPlates embeds 'pygplates' (not '_pygplates') and so we'd need to use a module name of 'pygplates' when building GPlates
-    # and '_pygplates' when building pyGPlates. So it's easier just to keep it as 'pygplates' (instead of '_pygplates').
+    #    - The standard library 'pickle' resolves that name through 'sys.modules', and so would survive a rename. This is
+    #      why our pickle round-trip tests stayed green throughout the attempt to rename it to '_impl' (commit 622931ac6,
+    #      reverted by f015a03d4).
+    #    - However 'dill' resolves a dotted module name as 'getattr(__import__(parent, None, None, [child]), child)' (see
+    #      '_import_module' in 'dill/_dill.py') - an *attribute* lookup on the parent package. Deleting or renaming that
+    #      attribute makes the lookup raise (and note that re-importing does *not* restore a deleted attribute), whereupon
+    #      dill falls back to pickling the class by value, which cannot work for a Boost.Python class.
+    #    - And a rename would invalidate every pickle written by an already released pyGPlates, since those streams embed
+    #      'pygplates.pygplates.<Class>' (and 'pygplates.pygplates.PickleBytes'). So it is a file format break, not just
+    #      a rename.
+    #
+    #    The 'pygplates-test' ctest guards this (see 'pygplates/test/test.py') - which it is only able to do because the
+    #    build tree is the very same 'pygplates/' package that we install (see above).
+    #
+    # 2) Exception names. 'src/api/PyExceptions.cc' derives the qualified name of each pygplates exception from the live
+    #    module '__name__', so a rename would change the text of every user-visible traceback.
+    #
+    # 3) GPlates embeds 'pygplates' (not '_pygplates') via 'PyImport_AppendInittab' (see 'src/gui/PythonManager.cc'), so
+    #    a rename would mean using a module name of 'pygplates' when building GPlates and '_pygplates' when building
+    #    pyGPlates.
+    #
+    # Note that '_post_import' is imported explicitly (like '__version__' and '__doc__') because "import *" skips names
+    # with a leading underscore. This also makes it available as 'pygplates._post_import', which is what the type stub
+    # 'pygplates/stub/__init__.pyi' declares.
     #
     # Note that we allow no indentation in the file content to avoid Python 'unexpected indent' errors.
-    file(WRITE "${PYGPLATES_INIT_PY}" [[
+    file(GENERATE
+        OUTPUT "$<TARGET_FILE_DIR:pygplates>/__init__.py"
+        CONTENT [[
 # Import the pygplates shared library (C++).
 from .pygplates import *
 # Import any private symbols (with leading underscore).
 from .pygplates import __version__
 from .pygplates import __doc__
+from .pygplates import _post_import
 
 # Let the pygplates shared library (C++) know of its imported location.
 import os.path
-pygplates._post_import(os.path.dirname(__file__))
+_post_import(os.path.dirname(__file__))
 ]])
-    install(FILES "${PYGPLATES_INIT_PY}" DESTINATION ${PYGPLATES_PYTHON_PACKAGE_DIR})
+    install(FILES "$<TARGET_FILE_DIR:pygplates>/__init__.py" DESTINATION ${PYGPLATES_PYTHON_PACKAGE_DIR})
+
+    # Copy the type stub ('__init__.pyi') and PEP 561 marker ('py.typed') for pygplates into the built
+    # 'pygplates' package (beside the pygplates library and the '__init__.py' generated above), and install
+    # them from there - so the build tree is a *complete*, typed package, just like the installed one.
+    #
+    # The stub is generated by 'pygplates/stub/generate_stub.py' and committed to source control
+    # (the 'pygplates-stub-test' ctest checks it stays up-to-date with the built pygplates module).
+    #
+    # Note: file(GENERATE) is used simply to copy each file (it evaluates generator expressions in the input,
+    #       and neither file contains any), because the destination directory is configuration-specific and
+    #       so can only be named with a generator expression.
+    file(GENERATE
+        OUTPUT "$<TARGET_FILE_DIR:pygplates>/__init__.pyi"
+        INPUT "${PROJECT_SOURCE_DIR}/pygplates/stub/__init__.pyi")
+    file(GENERATE
+        OUTPUT "$<TARGET_FILE_DIR:pygplates>/py.typed"
+        INPUT "${PROJECT_SOURCE_DIR}/pygplates/stub/py.typed")
+    install(FILES
+            "$<TARGET_FILE_DIR:pygplates>/__init__.pyi"
+            "$<TARGET_FILE_DIR:pygplates>/py.typed"
+        DESTINATION ${PYGPLATES_PYTHON_PACKAGE_DIR})
 
 endif()
 
-
-#
-# Install Python scripts (but only for the gplates target).
-#
-if (GPLATES_BUILD_GPLATES)  # GPlates ...
-    foreach (_script hellinger.py hellinger_maths.py)
-        if (EXISTS "${PROJECT_SOURCE_DIR}/scripts/${_script}")
-            if (GPLATES_INSTALL_STANDALONE)
-                # For standalone we want to bundle everything together so it's relocatable.
-                if (APPLE)
-                    install(FILES "${PROJECT_SOURCE_DIR}/scripts/${_script}" DESTINATION ${STANDALONE_BASE_INSTALL_DIR}/gplates.app/Contents/Resources/scripts)
-                else()
-                    install(FILES "${PROJECT_SOURCE_DIR}/scripts/${_script}" DESTINATION ${STANDALONE_BASE_INSTALL_DIR}/scripts)
-                endif()
-            else()
-                install(FILES "${PROJECT_SOURCE_DIR}/scripts/${_script}" DESTINATION share/gplates/scripts)
-            endif()
-        endif()
-    endforeach()
-endif()
 
 # Install geodata if requested (but only for the gplates target).
 #
-# The variables GPLATES_INSTALL_GEO_DATA and GPLATES_INSTALL_GEO_DATA_DIR are cache variables that the user can set to control this.
+# The variables GPLATES_INSTALL_GEO_DATA and GPLATES_INSTALL_GEO_DATA_SOURCE_DIR are cache variables that the user can set to control this.
 #
 if (GPLATES_BUILD_GPLATES)  # GPlates ...
     if (GPLATES_INSTALL_GEO_DATA)
@@ -226,7 +292,7 @@ if (GPLATES_BUILD_GPLATES)  # GPlates ...
         #   "The last component of each directory name is appended to the destination directory but
         #    a trailing slash may be used to avoid this because it leaves the last component empty"
         #
-        string(REGEX REPLACE "/+$" "" _SOURCE_GEO_DATA_DIR "${GPLATES_INSTALL_GEO_DATA_DIR}")
+        string(REGEX REPLACE "/+$" "" _SOURCE_GEO_DATA_DIR "${GPLATES_INSTALL_GEO_DATA_SOURCE_DIR}")
 
         #
         # Note: Depending on the installation location ${CMAKE_INSTALL_PREFIX} a path length limit might be
@@ -251,14 +317,17 @@ if (GPLATES_BUILD_GPLATES)  # GPlates ...
 endif()
 
 # Install Linux man page (but only for the gplates target).
+#
+# Note: the EXISTS guard skips the install *silently*, so check this path whenever the man page
+#       moves (an out-of-date path once dropped it from every Linux install unnoticed).
 if (GPLATES_BUILD_GPLATES)  # GPlates ...
     if (CMAKE_SYSTEM_NAME STREQUAL "Linux")  # Linux
-        if (EXISTS "${PROJECT_SOURCE_DIR}/doc/gplates.1.gz")
+        if (EXISTS "${PROJECT_SOURCE_DIR}/docs/gplates/man/gplates.1.gz")
             if (GPLATES_INSTALL_STANDALONE)
                 # For standalone we want to bundle everything together so it's relocatable.
-                install(FILES  "${PROJECT_SOURCE_DIR}/doc/gplates.1.gz" DESTINATION ${STANDALONE_BASE_INSTALL_DIR}/man1)
+                install(FILES  "${PROJECT_SOURCE_DIR}/docs/gplates/man/gplates.1.gz" DESTINATION ${STANDALONE_BASE_INSTALL_DIR}/man1)
             else()
-                install(FILES  "${PROJECT_SOURCE_DIR}/doc/gplates.1.gz" DESTINATION share/man/man1)
+                install(FILES  "${PROJECT_SOURCE_DIR}/docs/gplates/man/gplates.1.gz" DESTINATION share/man/man1)
             endif()
         endif()
     endif()
@@ -270,6 +339,7 @@ endif()
 #
 # When GPLATES_INSTALL_STANDALONE is true then we install code to fix up GPlates (or pyGPlates) for deployment to another machine
 # (which mainly involves copying dependency libraries into the install location, which subsequently gets packaged).
+# A pyGPlates wheel leaves that copying to its repair tool (GPLATES_INSTALL_FOR_WHEEL_REPAIR; see 'ConfigDefault.cmake').
 # When this is false then we don't install dependencies, instead only installing the GPlates executable (or pyGPlates library) and a few non-dependency items.
 #
 if (GPLATES_INSTALL_STANDALONE)
@@ -278,13 +348,6 @@ if (GPLATES_INSTALL_STANDALONE)
     #
     # Note that we don't get Qt to deploy its libraries/plugins to our install location (using windeployqt/macdeployqt).
     # Instead we find the Qt library dependencies ourself and we explicitly list the Qt plugins we expect to use.
-    # On Windows: The official pre-built Qt binaries are configured for 'dynamic' OpenGL (see https://doc.qt.io/qt-5/windows-requirements.html).
-    #             This means the normal desktop OpenGL drivers will be used where sufficient, otherwise Qt falls back to ANGLE or software OpenGL.
-    #             This fallback relies on the ANGLE or software DLLs being present. They are dynamically loaded, rather than being dynamically linked, and
-    #             so are not found by file(GET_RUNTIME_DEPENDENCIES) and so are not deployed. However 'windeployqt' will include those ANGLE and software DLLs.
-    #             But the fact that we're not using 'windeployqt' is fine because GPlates uses OpenGL 3.3 which is above what ANGLE and software supports
-    #             and so Qt cannot fallback. Hence not deploying the ANGLE and software DLLs is not a problem. GPlates also tells Qt not to fall back by
-    #             specifying the Qt::AA_UseDesktopOpenGL attribute (in the C++ code).
     # On macOS:   The Qt deployment tool 'macdeployqt' actually deploys more than just the Qt libraries/plugins (and the libraries they depend on).
     #             It also deploys all libraries that GPlates depends on (eg, Boost, GDAL, etc). But we're already doing this via file(GET_RUNTIME_DEPENDENCIES)
     #             and we're explicitly listing the Qt plugins. So we don't really need to use 'macdeployqt'.
@@ -295,9 +358,6 @@ if (GPLATES_INSTALL_STANDALONE)
     #
     # This consists of a bunch of "install(CODE ...)" commands to install code into "cmake_install.cmake" that CMake in turn
     # executes at 'install' time into the install prefix location ${CMAKE_INSTALL_PREFIX} (evaluated at 'install' time).
-    #
-    # Note: The command "install(CODE)" requires CMake 3.14 since we're using generator expressions in the code.
-    #       And using FOLLOW_SYMLINK_CHAIN in file(INSTALL) requires CMake 3.15.
     #
     # Note: When using CODE with double quotes, as with install(CODE "<code>"), variable subsitution is *enabled*.
     #       So we use this when transferring variables.
@@ -323,14 +383,24 @@ if (GPLATES_INSTALL_STANDALONE)
         # Find the relative path from the Python prefix directory to the standard library directory.
         # We'll use this as the standard library install location relative to our install prefix.
         if (APPLE)
-            # On Apple we're expecting Python to be a framework. Later on, if we're also installing shared library dependencies, we will also
-            # install the Python framework library itself (and its Resources directory).
+            # On Apple, Python may either be a framework (eg, MacPorts) or a normal prefix layout (eg, conda).
             if (GPLATES_PYTHON_STDLIB_DIR MATCHES "/Python\\.framework/")
+                # Framework Python (eg, MacPorts). Later on, if we're also installing shared library dependencies,
+                # we will also install the Python framework library itself (and its Resources directory).
                 # Convert, for example, '/opt/local/Library/Frameworks/Python.framework/Versions/3.8/lib/python3.8' to
                 # 'gplates.app/Contents/Frameworks/Python.framework/Versions/3.8/lib/python3.8'.
                 string(REGEX REPLACE "^.*/(Python\\.framework/.*)$" "gplates.app/Contents/Frameworks/\\1" GPLATES_PYTHON_STDLIB_INSTALL_PREFIX ${GPLATES_PYTHON_STDLIB_DIR})
             else()
-                message(FATAL_ERROR "Expected Python to be a framework")
+                # Non-framework Python (eg, conda). Install the standard library under 'gplates.app/Contents/Resources/'
+                # using its path relative to the Python prefix (eg, 'gplates.app/Contents/Resources/lib/python3.14').
+                # It must go under 'Contents/Resources/' (not 'Contents/Frameworks/') because a plain directory tree of
+                # '.py'/'.so' files is neither a framework nor a dylib, and code-signing rejects such content in the
+                # reserved 'Contents/Frameworks/' directory ("bundle format unrecognized, invalid, or unsuitable").
+                # This must match GPLATES_STANDALONE_PYTHON_STDLIB_DIR in Config_h.cmake and the runtime location in
+                # 'src/file-io/StandaloneBundle.cc'. The non-framework libpython itself is a regular '.dylib' and is
+                # copied into 'Contents/MacOS/' via the shared-library-dependency install below.
+                file(RELATIVE_PATH _python_stdlib_relative_to_prefix ${GPLATES_PYTHON_PREFIX_DIR} ${GPLATES_PYTHON_STDLIB_DIR})
+                set(GPLATES_PYTHON_STDLIB_INSTALL_PREFIX gplates.app/Contents/Resources/${_python_stdlib_relative_to_prefix})
             endif()
         else() # Windows or Linux
             file(RELATIVE_PATH GPLATES_PYTHON_STDLIB_INSTALL_PREFIX ${GPLATES_PYTHON_PREFIX_DIR} ${GPLATES_PYTHON_STDLIB_DIR})
@@ -361,15 +431,32 @@ if (GPLATES_INSTALL_STANDALONE)
     # Copy the Proj library data into standalone bundle (to avoid Proj error finding 'proj.db') #
     #############################################################################################
     #
+    # Note: A bundle whose Proj cannot find 'proj.db' is broken, not merely incomplete: it fails to
+    #       resolve coordinate reference systems at run time, reporting "Cannot find proj.db" to
+    #       stderr and otherwise carrying on - which no test of ours notices, and which a warning
+    #       buried in a configure log does not get noticed either (pyGPlates shipped Windows wheels
+    #       like that). So failing to locate the data is an error rather than a warning.
+    #
+    #       It is reported at *install* time, as the code-signing and Qt version checks near the top
+    #       of this file are, so that it stops a broken bundle being produced without stopping a
+    #       build. GPLATES_INSTALL_STANDALONE defaults to true on Windows and macOS, so a
+    #       configure-time error would also turn away someone who only wants to compile and run from
+    #       their build tree. Creating the wheels runs 'cmake --install', so they are still covered.
+    #
     # Find the 'projinfo' command.
     find_program(PROJINFO_COMMAND "projinfo" PATHS ${PROJ_BINARY_DIRS})
     if (PROJINFO_COMMAND)
         # Run 'projinfo --searchpaths' to get a list of directories that Proj will look for resources in.
         # Note that 'projinfo' is new in Proj version 6.0 and the '--searchpaths' option is new in version 7.0.
+        #
+        # Its stderr is captured rather than discarded: a non-zero exit is not necessarily the old
+        # Proj that has no '--searchpaths', it can equally be a 'projinfo' that failed to start (a
+        # DLL it needs is missing, say), and reporting the former for the latter sends the reader
+        # off to upgrade Proj over something else entirely.
         execute_process(COMMAND ${PROJINFO_COMMAND} --searchpaths
             RESULT_VARIABLE _projinfo_result
             OUTPUT_VARIABLE _projinfo_output
-            ERROR_QUIET)
+            ERROR_VARIABLE _projinfo_error)
         if (NOT _projinfo_result)  # success
             # Convert 'projinfo' output to a list of lines - we do this by converting newlines to the list separator character ';'.
             string(REPLACE "\n" ";" _projinfo_search_paths "${_projinfo_output}")
@@ -382,17 +469,20 @@ if (GPLATES_INSTALL_STANDALONE)
                 endif()
             endforeach()
             if (NOT _proj_data_dir)
-                message(WARNING "Found proj resource dirs but did not find 'proj.db' - proj library data will not be included in standalone bundle.")
+                set(_proj_data_error "'${PROJINFO_COMMAND} --searchpaths' listed no directory containing 'proj.db'. Set the PROJ_DATA environment variable to the directory holding it.")
             endif()
         else()
-            message(WARNING "'projinfo' does not support '--searchpaths' option - likely using Proj version older than 7.0 - proj library data will not be included in standalone bundle.")
+            set(_proj_data_error "'${PROJINFO_COMMAND} --searchpaths' failed (exit ${_projinfo_result}): ${_projinfo_error}. Proj 7.0 or newer is needed - older versions have no '--searchpaths' - but check the message above first, since any failure to run 'projinfo' lands here.")
         endif()
     else()
-        message(WARNING "Unable to find 'projinfo' command - likely using Proj version older than 6.0 - proj library data will not be included in standalone bundle.")
+        set(_proj_data_error "Unable to find the 'projinfo' command, which is how the proj library data is located. Proj 7.0 or newer with its command line tools installed is needed; add their directory to CMAKE_PROGRAM_PATH if they are installed apart from the library.")
     endif()
     #
     # Install the Proj data.
-    if (_proj_data_dir)
+    if (NOT _proj_data_dir)
+        # Use square brackets so the message is not re-evaluated when the install script runs it.
+        install(CODE "message(FATAL_ERROR [[Cannot bundle the proj library data: ${_proj_data_error}]])")
+    else()
         # Remove the trailing '/', if there is one, so that we can then append a '/' in CMake's 'install(DIRECTORY ...)' which tells us:
         #   "The last component of each directory name is appended to the destination directory but
         #    a trailing slash may be used to avoid this because it leaves the last component empty"
@@ -414,97 +504,132 @@ if (GPLATES_INSTALL_STANDALONE)
     # (which was moved into 'proj.db' for GDAL >= 2.5, but there's other GDAL data files to bundle) #
     #################################################################################################
     #
+    # Note: An error rather than a warning, and reported at install time, for the same reasons as the
+    #       proj data above - a bundle whose GDAL cannot find its data reports "GDAL_DATA is not
+    #       defined" at run time and carries on with drivers that half work.
+    #
     if (WIN32)
         # The 'gdal-config' command is not available on Windows. Instead we're expected to use the GDAL_DATA environment variable.
         set(_gdal_data_dir $ENV{GDAL_DATA})
         if (NOT _gdal_data_dir)
-            message(WARNING "GDAL_DATA environment variable not set - GDAL library data will not be included in standalone bundle.")
+            set(_gdal_data_error "the GDAL_DATA environment variable is not set. Set it to GDAL's data directory - there is no 'gdal-config' on Windows to answer for it.")
         endif()
     else() # Apple or Linux
         # Find the 'gdal-config' command (should be able to find via PATH environment variable).
         find_program(GDAL_CONFIG_COMMAND "gdal-config")
         if (GDAL_CONFIG_COMMAND)
             # Run 'gdal-config --datadir' to get directory that GDAL will look for resources in.
+            # (Its stderr is kept, for the same reason as 'projinfo' above.)
             execute_process(COMMAND ${GDAL_CONFIG_COMMAND} --datadir
                 RESULT_VARIABLE _gdal_config_result
                 OUTPUT_VARIABLE _gdal_config_output
-                ERROR_QUIET OUTPUT_STRIP_TRAILING_WHITESPACE)
+                ERROR_VARIABLE _gdal_config_error
+                OUTPUT_STRIP_TRAILING_WHITESPACE)
             if (NOT _gdal_config_result)  # success
                 set(_gdal_data_dir ${_gdal_config_output})
             else()
-                message(WARNING "'gdal-config --datadir' failed - GDAL library data will not be included in standalone bundle.")
+                set(_gdal_data_error "'${GDAL_CONFIG_COMMAND} --datadir' failed (exit ${_gdal_config_result}): ${_gdal_config_error}")
             endif()
         else()
-            message(WARNING "Unable to find 'gdal-config' command - GDAL library data will not be included in standalone bundle.")
+            set(_gdal_data_error "unable to find the 'gdal-config' command, which is how GDAL's data directory is located.")
         endif()
     endif()
     #
     # Install the GDAL data.
     if (_gdal_data_dir)
         file(TO_CMAKE_PATH ${_gdal_data_dir} _gdal_data_dir)
-        if (EXISTS "${_gdal_data_dir}")
-            # Remove the trailing '/', if there is one, so that we can then append a '/' in CMake's 'install(DIRECTORY ...)' which tells us:
-            #   "The last component of each directory name is appended to the destination directory but
-            #    a trailing slash may be used to avoid this because it leaves the last component empty"
-            string(REGEX REPLACE "/+$" "" _gdal_data_dir "${_gdal_data_dir}")
-            if (GPLATES_BUILD_GPLATES)  # GPlates ...
-                if (APPLE)
-                    set(_gdal_data_rel_base gplates.app/Contents/Resources/${GPLATES_STANDALONE_GDAL_DATA_DIR})
-                else()
-                    set(_gdal_data_rel_base ${GPLATES_STANDALONE_GDAL_DATA_DIR})
-                endif()
-            else()  # pyGPlates ...
+        if (NOT EXISTS "${_gdal_data_dir}")
+            set(_gdal_data_error "the GDAL data directory \"${_gdal_data_dir}\" does not exist.")
+        endif()
+    endif()
+    if (_gdal_data_error)
+        # Use square brackets so the message is not re-evaluated when the install script runs it.
+        install(CODE "message(FATAL_ERROR [[Cannot bundle the GDAL library data: ${_gdal_data_error}]])")
+    else()
+        # Remove the trailing '/', if there is one, so that we can then append a '/' in CMake's 'install(DIRECTORY ...)' which tells us:
+        #   "The last component of each directory name is appended to the destination directory but
+        #    a trailing slash may be used to avoid this because it leaves the last component empty"
+        string(REGEX REPLACE "/+$" "" _gdal_data_dir "${_gdal_data_dir}")
+        if (GPLATES_BUILD_GPLATES)  # GPlates ...
+            if (APPLE)
+                set(_gdal_data_rel_base gplates.app/Contents/Resources/${GPLATES_STANDALONE_GDAL_DATA_DIR})
+            else()
                 set(_gdal_data_rel_base ${GPLATES_STANDALONE_GDAL_DATA_DIR})
             endif()
-            install(DIRECTORY "${_gdal_data_dir}/" DESTINATION ${STANDALONE_BASE_INSTALL_DIR}/${_gdal_data_rel_base})
-        else()
-            message(WARNING "GDAL data directory \"${_gdal_data_dir}\" does not exist - GDAL library data will not be included in standalone bundle.")
+        else()  # pyGPlates ...
+            set(_gdal_data_rel_base ${GPLATES_STANDALONE_GDAL_DATA_DIR})
         endif()
+        install(DIRECTORY "${_gdal_data_dir}/" DESTINATION ${STANDALONE_BASE_INSTALL_DIR}/${_gdal_data_rel_base})
     endif()
 
-    ##########################################################################################################
-    # Copy the GDAL library plugins (eg, NetCDF) into standalone bundle (unless compiled into core library). #
-    ##########################################################################################################
     #
-    # Find the GDAL home directory (the GDAL plugins will be in a sub-directory depending on the platform).
-    if (WIN32)
-        # The 'gdal-config' command is not available on Windows. Instead we'll use the GDAL_HOME environment variable (that we asked the user to set).
-        set(_gdal_home_dir $ENV{GDAL_HOME})
-        if (NOT _gdal_home_dir)
-            message(WARNING "GDAL_HOME environment variable not set - any GDAL library plugins not compiled into core library will not be included in standalone bundle.")
-        endif()
-    else() # Apple or Linux
-        # Find the 'gdal-config' command (should be able to find via PATH environment variable).
-        find_program(GDAL_CONFIG_COMMAND "gdal-config")
-        if (GDAL_CONFIG_COMMAND)
-            # Run 'gdal-config --prefix' to get directory that GDAL was install into.
-            execute_process(COMMAND ${GDAL_CONFIG_COMMAND} --prefix
-                RESULT_VARIABLE _gdal_config_result
-                OUTPUT_VARIABLE _gdal_config_output
-                ERROR_QUIET OUTPUT_STRIP_TRAILING_WHITESPACE)
-            if (NOT _gdal_config_result)  # success
-                set(_gdal_home_dir ${_gdal_config_output})
-            else()
-                message(WARNING "'gdal-config --prefix' failed - any GDAL library plugins not compiled into core library will not be included in standalone bundle.")
+    # Note: This whole section is for GPlates only. Deployment for pyGPlates instead means building
+    #       wheels and running auditwheel(manylinux)/delocate(macOS)/delvewheel(Windows) over them,
+    #       to check dependencies (manylinux), copy them into the wheel and - most importantly - give
+    #       them unique names to avoid conflicts. None of those tools copy or fix up the dependencies
+    #       of plugins. Fortunately pyGPlates does not need the GDAL drivers (plugins) installed
+    #       below, so they are left out (until/if that changes).
+    #
+    #       Skipping the section outright, rather than only the install at the end of it, is also what
+    #       stops a pyGPlates build reporting a GDAL_DRIVER_PATH it would have no use for.
+    #
+    if (GPLATES_BUILD_GPLATES)
+        ##########################################################################################################
+        # Copy the GDAL library plugins (eg, NetCDF) into standalone bundle (unless compiled into core library). #
+        ##########################################################################################################
+        #
+        # Find the GDAL library plugins directory.
+        if (WIN32)
+            # The 'gdal-config' command is not available on Windows. Instead we're expected to use the GDAL_DRIVER_PATH environment variable.
+            set(_gdal_plugins_dir $ENV{GDAL_DRIVER_PATH})
+            if (NOT _gdal_plugins_dir)
+                message(WARNING "GDAL_DRIVER_PATH environment variable not set - any GDAL library plugins not compiled into core library will not be included in standalone bundle.")
             endif()
-        else()
-            message(WARNING "Unable to find 'gdal-config' command - any GDAL library plugins not compiled into core library will not be included in standalone bundle.")
+        else() # Apple or Linux
+            # Find the 'gdal-config' command (should be able to find via PATH environment variable).
+            find_program(GDAL_CONFIG_COMMAND "gdal-config")
+            if (GDAL_CONFIG_COMMAND)
+                # Run 'gdal-config --prefix' to get directory that GDAL was install into.
+                execute_process(COMMAND ${GDAL_CONFIG_COMMAND} --prefix
+                    RESULT_VARIABLE _gdal_config_result
+                    OUTPUT_VARIABLE _gdal_config_output
+                    ERROR_QUIET OUTPUT_STRIP_TRAILING_WHITESPACE)
+                if (NOT _gdal_config_result)  # success
+                    set(_gdal_home_dir ${_gdal_config_output})
+                else()
+                    message(WARNING "'gdal-config --prefix' failed - any GDAL library plugins not compiled into core library will not be included in standalone bundle.")
+                endif()
+            else()
+                message(WARNING "Unable to find 'gdal-config' command - any GDAL library plugins not compiled into core library will not be included in standalone bundle.")
+            endif()
+
+            # The GDAL plugins directory is a sub-directory of the GDAL home directory.
+            # The exact location depends on the platform and how GDAL is installed.
+            if (APPLE)
+                # If the GDAL home directory is inside a framework then it has a different plugin path.
+                if (_gdal_home_dir MATCHES "[^/]+\\.framework/")
+                    set(_gdal_plugins_dir ${_gdal_home_dir}/PlugIns)
+                else()
+                    set(_gdal_plugins_dir ${_gdal_home_dir}/lib/gdalplugins)
+                endif()
+            else()  # Linux
+                set(_gdal_plugins_dir ${_gdal_home_dir}/lib/gdalplugins)
+            endif()
         endif()
-    endif()
-    #
-    if (_gdal_home_dir)
-        file(TO_CMAKE_PATH ${_gdal_home_dir} _gdal_home_dir)
-        if (EXISTS "${_gdal_home_dir}")
-            # Remove the trailing '/' if there is one.
-            string(REGEX REPLACE "/+$" "" _gdal_home_dir "${_gdal_home_dir}")
-        else()
-            message(WARNING "GDAL home directory \"${_gdal_home_dir}\" does not exist - any GDAL library plugins not compiled into core library will not be included in standalone bundle.")
+        #
+        if (_gdal_plugins_dir)
+            file(TO_CMAKE_PATH ${_gdal_plugins_dir} _gdal_plugins_dir)
+            if (EXISTS "${_gdal_plugins_dir}")
+                # Remove the trailing '/' if there is one.
+                string(REGEX REPLACE "/+$" "" _gdal_plugins_dir "${_gdal_plugins_dir}")
+            else()
+                # The GDAL plugins directory does not exist. It's possible the plugins were compiled into core GDAL library though.
+                # For each specific plugin we later attempt to install we'll emit a message indicating it will not be included in standalone bundle.
+            endif()
         endif()
-    endif()
-    #
-    # The GDAL 'plugins' install directory (relative to base install location).
-    #
-    if (GPLATES_BUILD_GPLATES)  # GPlates ...
+        #
+        # The GDAL 'plugins' install directory (relative to base install location).
+        #
         if (APPLE)
             # On macOS place in 'gplates.app/Contents/Resources/gdal_plugins/'.
             set(GDAL_PLUGINS_INSTALL_PREFIX "gplates.app/Contents/Resources/${GPLATES_STANDALONE_GDAL_PLUGINS_DIR}")
@@ -512,77 +637,67 @@ if (GPLATES_INSTALL_STANDALONE)
             # On Windows, and Linux, place in the 'gdal_plugins/' sub-directory of the directory containing the executable.
             set(GDAL_PLUGINS_INSTALL_PREFIX "${GPLATES_STANDALONE_GDAL_PLUGINS_DIR}")
         endif()
-    else()  # pyGPlates ...
-        set(GDAL_PLUGINS_INSTALL_PREFIX "${GPLATES_STANDALONE_GDAL_PLUGINS_DIR}")
-    endif()
-    #
-    # Function to install a GDAL plugin. Call as...
-    #
-    #   install_gdal_plugin(gdal_plugin_short_name)
-    #
-    # ...and the full path to installed plugin file will be added to 'GDAL_PLUGINS_INSTALLED'.
-    function(install_gdal_plugin gdal_plugin_short_name)
-        if (NOT EXISTS "${_gdal_home_dir}")
-            return()
-        endif()
-
-        # Get the source file location of the GDAL plugin.
-        if (WIN32)
-            set(_gdal_plugin_path ${_gdal_home_dir}/bin/gdalplugins/gdal_${gdal_plugin_short_name}.dll)
-        elseif (APPLE)
-            # If the GDAL home directory is inside a framework then it has a different plugin path.
-            if (_gdal_home_dir MATCHES "[^/]+\\.framework/")
-                set(_gdal_plugin_path ${_gdal_home_dir}/PlugIns/gdal_${gdal_plugin_short_name}.dylib)
-            else()
-                set(_gdal_plugin_path ${_gdal_home_dir}/lib/gdalplugins/gdal_${gdal_plugin_short_name}.dylib)
+        #
+        # Function to install a GDAL plugin. Call as...
+        #
+        #   install_gdal_plugin(gdal_plugin_short_name)
+        #
+        # ...and the full path to installed plugin file will be added to 'GDAL_PLUGINS_INSTALLED'.
+        function(install_gdal_plugin gdal_plugin_short_name)
+            # Get the source file location of the GDAL plugin.
+            set(_gdal_plugin_path ${_gdal_plugins_dir}/gdal_${gdal_plugin_short_name})
+            if (WIN32)
+                set(_gdal_plugin_path ${_gdal_plugin_path}.dll)
+            elseif (APPLE)
+                set(_gdal_plugin_path ${_gdal_plugin_path}.dylib)
+            else()  # Linux
+                set(_gdal_plugin_path ${_gdal_plugin_path}.so)
             endif()
-        else()  # Linux
-            set(_gdal_plugin_path ${_gdal_home_dir}/lib/gdalplugins/gdal_${gdal_plugin_short_name}.so)
-        endif()
 
-        if (NOT EXISTS "${_gdal_plugin_path}")
-            # Report message at install time since it's not an error if plugin is compiled into core GDAL library.
-            #
-            # Update: It's common to have GDAL plugins compiled into the core library.
-            #         So we won't output a message since it tends to look like an error/warning message.
-            #install(CODE "message(\"GDAL plugin ${_gdal_plugin_path} not found, so not installed (might be compiled into core GDAL library though)\")")
-            return()
-        endif()
+            if (NOT EXISTS "${_gdal_plugin_path}")
+                # Report message at install time since it's not an error if plugin is compiled into core GDAL library.
+                #
+                # Report a message even though it looks like an error because it's provides a debug clue if GDAL plugins exist
+                # (ie, are *not* compiled into the core GDAL library) but were nevertheless not found.
+                install(CODE "message(\"GDAL plugin ${_gdal_plugin_path} not found, so not installed (might be compiled into core GDAL library though)\")")
+                return()
+            endif()
 
-        # The plugin install directory (relative to ${CMAKE_INSTALL_PREFIX}).
-        set(_install_gdal_plugin_dir ${STANDALONE_BASE_INSTALL_DIR}/${GDAL_PLUGINS_INSTALL_PREFIX})
+            # The plugin install directory (relative to ${CMAKE_INSTALL_PREFIX}).
+            set(_install_gdal_plugin_dir ${STANDALONE_BASE_INSTALL_DIR}/${GDAL_PLUGINS_INSTALL_PREFIX})
 
-        # Install the GDAL plugin.
-        install(FILES "${_gdal_plugin_path}" DESTINATION ${_install_gdal_plugin_dir})
+            # Install the GDAL plugin.
+            install(FILES "${_gdal_plugin_path}" DESTINATION ${_install_gdal_plugin_dir})
 
-        # Extract plugin filename.
-        get_filename_component(_gdal_plugin_file "${_gdal_plugin_path}" NAME)
+            # Extract plugin filename.
+            get_filename_component(_gdal_plugin_file "${_gdal_plugin_path}" NAME)
 
-        # Use square brackets to avoid evaluating ${CMAKE_INSTALL_PREFIX} at configure time (should be done at install time).
-        string(CONCAT _installed_gdal_plugin
-            [[${CMAKE_INSTALL_PREFIX}/]]
-            ${_install_gdal_plugin_dir}/
-            ${_gdal_plugin_file})
+            # Use square brackets to avoid evaluating ${CMAKE_INSTALL_PREFIX} at configure time (should be done at install time).
+            string(CONCAT _installed_gdal_plugin
+                [[${CMAKE_INSTALL_PREFIX}/]]
+                ${_install_gdal_plugin_dir}/
+                ${_gdal_plugin_file})
 
-        # Add full path to installed plugin file to the plugin list.
-        set(_installed_gdal_plugin_list ${GDAL_PLUGINS_INSTALLED})
-        list(APPEND _installed_gdal_plugin_list "${_installed_gdal_plugin}")
-        # Set caller's plugin list.
-        set(GDAL_PLUGINS_INSTALLED ${_installed_gdal_plugin_list} PARENT_SCOPE)
-    endfunction()
-    #
-    # Install the GDAL plugins (if not already compiled into the core GDAL library).
-    #
-    # Each installed plugin (full installed path) is added to GDAL_PLUGINS_INSTALLED (which is a list variable).
-    # And each installed path has ${CMAKE_INSTALL_PREFIX} in it (to be evaluated at install time).
-    # Later we will pass GDAL_PLUGINS_INSTALLED to file(GET_RUNTIME_DEPENDENCIES) to find its dependencies and install them also.
-    #
-    # UPDATE: We only install GDAL plugins for GPlates (not pyGPlates).
-    #         This is because deployment for pyGPlates involves creating wheels and using auditwheel(manylinux)/delocate(macOS)/delvewheel(Windows)
-    #         to check dependencies (manylinux), copy them into the wheel and (most importantly) give them unique names (to avoid conflicts).
-    #         And auditwheel/delocate/delvewheel don't copy/fix dependencies of plugins.
-    #         However, fortunately pyGPlates doesn't need the following GDAL drivers (plugins), so we'll leave them out (until/if this changes in the future).
-    if (GPLATES_BUILD_GPLATES)  # GPlates ...
+            # Add full path to installed plugin file to the plugin list.
+            set(_installed_gdal_plugin_list ${GDAL_PLUGINS_INSTALLED})
+            list(APPEND _installed_gdal_plugin_list "${_installed_gdal_plugin}")
+            # Set caller's plugin list.
+            set(GDAL_PLUGINS_INSTALLED ${_installed_gdal_plugin_list} PARENT_SCOPE)
+
+            # Also record the *source* plugin file. We scan the source plugins (not the installed copies)
+            # for their runtime dependencies, because some libraries (eg, from conda) use relative rpaths
+            # (eg, '@loader_path/...') that only resolve at the source location, not the install location.
+            set(_source_gdal_plugin_list ${GDAL_PLUGINS_SOURCE})
+            list(APPEND _source_gdal_plugin_list "${_gdal_plugin_path}")
+            set(GDAL_PLUGINS_SOURCE ${_source_gdal_plugin_list} PARENT_SCOPE)
+        endfunction()
+        #
+        # Install the GDAL plugins (if not already compiled into the core GDAL library).
+        #
+        # Each installed plugin (full installed path) is added to GDAL_PLUGINS_INSTALLED (which is a list variable).
+        # And each installed path has ${CMAKE_INSTALL_PREFIX} in it (to be evaluated at install time).
+        # Later we will pass GDAL_PLUGINS_INSTALLED to file(GET_RUNTIME_DEPENDENCIES) to find its dependencies and install them also.
+        #
         # NetCDF plugin.
         install_gdal_plugin(netCDF)
     endif()
@@ -598,13 +713,13 @@ if (GPLATES_INSTALL_STANDALONE)
     set(QT_PLUGIN_DIR_BASENAME "plugins")
     file(WRITE "${QT_CONF_FILE}" "[Paths]\nPlugins = ${QT_PLUGIN_DIR_BASENAME}\n")
 
-    # UPDATE: We only install Qt plugins for GPlates (not pyGPlates).
-    #         This is because deployment for pyGPlates involves creating wheels and using auditwheel(manylinux)/delocate(macOS)/delvewheel(Windows)
-    #         to check dependencies (manylinux), copy them into the wheel and (most importantly) give them unique names (to avoid conflicts).
-    #         And auditwheel/delocate/delvewheel don't copy/fix dependencies of plugins.
-    #         However, fortunately pyGPlates doesn't need the Qt plugins, so we'll leave them out (until/if this changes in the future).
-    #         Also, it turns out the Qt plugins are not evening loading anyway (I think) because the pyGPlates module initialisation
-    #         (in 'src/api/PyGPlatesModule.cc') does not create a QApplication, which is required to parse 'qt.conf' (via QCoreApplication).
+    # The "qt.conf" file currently only specifies location of Qt plugins.
+    #
+    # It is installed for GPlates only. pyGPlates installs no Qt plugins (see below), and a 'qt.conf'
+    # installed beside the module would not be found anyway: Qt looks for one compiled in as a
+    # resource, then (on macOS) in the main bundle, then beside the executable - and for pyGPlates
+    # the main bundle and the executable are Python's. The macOS wheels do need a 'qt.conf', for a
+    # different reason, and compile one in (see 'src/qt-resources/CMakeLists.txt').
     if (GPLATES_BUILD_GPLATES)  # GPlates ...
         # Install the "qt.conf" file for gplates.
         if (APPLE)
@@ -636,13 +751,13 @@ if (GPLATES_INSTALL_STANDALONE)
 
     # Function to install a Qt plugin target. Call as...
     #
-    #   install_qt5_plugin(qt_plugin_target)
+    #   install_qt_plugin(qt_plugin_target)
     #
     # ...and the full path to installed plugin file will be added to 'QT_PLUGINS_INSTALLED'.
-    function(install_qt5_plugin qt_plugin_target)
+    function(install_qt_plugin qt_plugin_target)
         # Get the target file location of the Qt plugin target.
         #
-        # Note that we have access to Qt imported targets (like Qt5::QJpegPlugin) because we
+        # Note that we have access to Qt imported targets (like Qt${QT_VERSION_MAJOR}::QJpegPlugin) because we
         # (the file containing this code) gets included by 'src/CMakeLists.txt' (which has found
         # Qt and imported its targets) and so the Qt imported targets are visible to us.
         get_target_property(_qt_plugin_path "${qt_plugin_target}" LOCATION)
@@ -670,56 +785,71 @@ if (GPLATES_INSTALL_STANDALONE)
             list(APPEND _installed_qt_plugin_list "${_installed_qt_plugin}")
             # Set caller's plugin list.
             set(QT_PLUGINS_INSTALLED ${_installed_qt_plugin_list} PARENT_SCOPE)
+
+            # Also record the *source* plugin file. We scan the source plugins (not the installed copies)
+            # for their runtime dependencies, because some libraries (eg, from conda) use relative rpaths
+            # (eg, '@loader_path/...') that only resolve at the source location, not the install location.
+            set(_source_qt_plugin_list ${QT_PLUGINS_SOURCE})
+            list(APPEND _source_qt_plugin_list "${_qt_plugin_path}")
+            set(QT_PLUGINS_SOURCE ${_source_qt_plugin_list} PARENT_SCOPE)
         else()
             message(FATAL_ERROR "Qt plugin ${qt_plugin_target} not found")
         endif()
     endfunction()
 
+    # Install Qt plugins.
+    #
     # Each installed plugin (full installed path) is added to QT_PLUGINS_INSTALLED (which is a list variable).
     # And each installed path has ${CMAKE_INSTALL_PREFIX} in it (to be evaluated at install time).
     # Later we will pass QT_PLUGINS_INSTALLED to file(GET_RUNTIME_DEPENDENCIES) to find its dependencies and install them also.
     #
-    # UPDATE: We only install Qt plugins for GPlates (not pyGPlates).
-    #         This is because deployment for pyGPlates involves creating wheels and using auditwheel(manylinux)/delocate(macOS)/delvewheel(Windows)
-    #         to check dependencies (manylinux), copy them into the wheel and (most importantly) give them unique names (to avoid conflicts).
-    #         And auditwheel/delocate/delvewheel don't copy/fix dependencies of plugins.
-    #         However, fortunately pyGPlates doesn't need the Qt plugins, so we'll leave them out (until/if this changes in the future).
-    #         Also, it turns out the Qt plugins are not evening loading anyway (I think) because the pyGPlates module initialisation
-    #         (in 'src/api/PyGPlatesModule.cc') does not create a QApplication, which uses 'qt.conf' (via QCoreApplication) to find the plugins.
+    # Qt plugins are installed for GPlates only. pyGPlates uses only Qt Core, so it has none to load.
+    # Shipping any in the wheels would also mean handling them by hand: the wheel-repair tools
+    # (auditwheel/delocate/delvewheel) follow the module's links to its dependencies, and nothing
+    # links to a plugin, so they would not bring one along.
     if (GPLATES_BUILD_GPLATES)  # GPlates ...
-        # Install common platform *independent* plugins (used by GPlates and pyGPlates).
-        # Note: This list was obtained by running the Qt deployment tool (windeployqt/macdeployqt) on GPlates (to see which plugins it deployed).
-        install_qt5_plugin(Qt5::QGenericEnginePlugin)
-        install_qt5_plugin(Qt5::QSvgIconPlugin)
-        install_qt5_plugin(Qt5::QGifPlugin)
-        install_qt5_plugin(Qt5::QICOPlugin)
-        install_qt5_plugin(Qt5::QJpegPlugin)
-        install_qt5_plugin(Qt5::QSvgPlugin)
-        # These are common to Windows and macOS only...
-        if (WIN32 OR APPLE)
-            install_qt5_plugin(Qt5::QICNSPlugin)
-            install_qt5_plugin(Qt5::QTgaPlugin)
-            install_qt5_plugin(Qt5::QTiffPlugin)
-            install_qt5_plugin(Qt5::QWbmpPlugin)
-            install_qt5_plugin(Qt5::QWebpPlugin)
-        endif()
+        # This works on Qt5.
+        # But only works on Qt6 for versions 6.4 and above (according to https://bugreports.qt.io/browse/QTBUG-94066).
+        #
+        # This should not affect Linux platforms since they are not usually built as standalone
+        # (because the Linux binary package manager is used to install dependencies on the user's system).
+        # If it is an issue then an option is to use Qt5 (instead of Qt6).
+        #
+        # For Windows and macOS this just means Qt 6.4 (or above) should be installed if you want to deploy.
+        if (QT_VERSION_MAJOR EQUAL 5 OR
+            (QT_VERSION_MAJOR EQUAL 6 AND QT_VERSION_MINOR GREATER_EQUAL 4))
+            # Install common platform *independent* plugins used by GPlates.
+            # Note: This list was obtained by running the Qt deployment tool (windeployqt/macdeployqt) on GPlates (to see which plugins it deployed).
+            install_qt_plugin(Qt${QT_VERSION_MAJOR}::QSvgIconPlugin)
+            install_qt_plugin(Qt${QT_VERSION_MAJOR}::QGifPlugin)
+            install_qt_plugin(Qt${QT_VERSION_MAJOR}::QICOPlugin)
+            install_qt_plugin(Qt${QT_VERSION_MAJOR}::QJpegPlugin)
+            install_qt_plugin(Qt${QT_VERSION_MAJOR}::QSvgPlugin)
 
-        # Install platform *dependent* plugins used by GPlates.
-        if (GPLATES_BUILD_GPLATES)  # GPlates ...
+            # Install platform *dependent* plugins used by GPlates.
             # Note: This list was obtained by running the Qt deployment tool (windeployqt/macdeployqt) on GPlates (to see which plugins it deployed).
             if (WIN32)
-                install_qt5_plugin(Qt5::QWindowsIntegrationPlugin)
-                install_qt5_plugin(Qt5::QWindowsVistaStylePlugin)
+                install_qt_plugin(Qt${QT_VERSION_MAJOR}::QWindowsIntegrationPlugin)
+                # The Windows Vista style plugin ('qwindowsvistastyle', target 'QWindowsVistaStylePlugin')
+                # was replaced in Qt 6.7 by the modern Windows style plugin ('qmodernwindowsstyle',
+                # target 'QModernWindowsStylePlugin'), which provides both the 'windowsvista' and
+                # 'windows11' styles. The old target no longer exists in Qt 6.7+, so install whichever
+                # style plugin target is available.
+                if (TARGET Qt${QT_VERSION_MAJOR}::QModernWindowsStylePlugin)
+                    install_qt_plugin(Qt${QT_VERSION_MAJOR}::QModernWindowsStylePlugin)
+                else()
+                    install_qt_plugin(Qt${QT_VERSION_MAJOR}::QWindowsVistaStylePlugin)
+                endif()
             elseif (APPLE)
-                install_qt5_plugin(Qt5::QCocoaIntegrationPlugin)
-                install_qt5_plugin(Qt5::QMacStylePlugin)
+                install_qt_plugin(Qt${QT_VERSION_MAJOR}::QCocoaIntegrationPlugin)
+                install_qt_plugin(Qt${QT_VERSION_MAJOR}::QMacStylePlugin)
             else() # Linux
-                install_qt5_plugin(Qt5::QXcbIntegrationPlugin)
+                install_qt_plugin(Qt${QT_VERSION_MAJOR}::QXcbIntegrationPlugin)
                 # The following plugins are needed otherwise GPlates generates the following error and then seg. faults:
                 #  "QXcbIntegration: Cannot create platform OpenGL context, neither GLX nor EGL are enabled"
                 # Actually installing only the Glx plugin solved the issue (on Ubuntu 20.04), but we'll also install Egl in case.
-                install_qt5_plugin(Qt5::QXcbGlxIntegrationPlugin)
-                install_qt5_plugin(Qt5::QXcbEglIntegrationPlugin)
+                install_qt_plugin(Qt${QT_VERSION_MAJOR}::QXcbGlxIntegrationPlugin)
+                install_qt_plugin(Qt${QT_VERSION_MAJOR}::QXcbEglIntegrationPlugin)
             endif()
         endif()
     endif()
@@ -728,8 +858,8 @@ if (GPLATES_INSTALL_STANDALONE)
     ###################################################
     # Install dynamically linked dependency libraries #
     ###################################################
-    # Only install shared library dependencies if requested.
-    if (GPLATES_INSTALL_STANDALONE_SHARED_LIBRARY_DEPENDENCIES)
+    # Unless a wheel-repair tool will copy them into the wheel instead (see GPLATES_INSTALL_FOR_WHEEL_REPAIR).
+    if (NOT GPLATES_INSTALL_FOR_WHEEL_REPAIR)
         include(InstallSharedLibraryDependencies)
     endif()
 

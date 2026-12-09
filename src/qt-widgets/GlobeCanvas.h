@@ -40,10 +40,9 @@
 #include <QImage>
 #include <QPaintDevice>
 #include <QPainter>
-#include <QtOpenGL/qgl.h>
+#include <QOpenGLWidget>
 
 #include "gui/Colour.h"
-#include "gui/ColourScheme.h"
 #include "gui/Globe.h"
 #include "gui/ViewportZoom.h"
 
@@ -87,7 +86,7 @@ namespace GPlatesViewOperations
 namespace GPlatesQtWidgets 
 {
 	class GlobeCanvas:
-			public QGLWidget,
+			public QOpenGLWidget,
 			public SceneView
 	{
 		Q_OBJECT
@@ -137,33 +136,9 @@ namespace GPlatesQtWidgets
 
 		GlobeCanvas(
 				GPlatesPresentation::ViewState &view_state,
-				GPlatesGui::ColourScheme::non_null_ptr_type colour_scheme,
 				QWidget *parent_ = 0);
 
 		~GlobeCanvas();
-
-	private:
-
-		//! Private constructor for use by clone()
-		GlobeCanvas(
-				GlobeCanvas *existing_globe_canvas,
-				GPlatesPresentation::ViewState &view_state_,
-				GPlatesMaths::PointOnSphere &virtual_mouse_pointer_pos_on_globe_,
-				bool mouse_pointer_is_on_globe_,
-				GPlatesGui::Globe &existing_globe_,
-				GPlatesGui::ColourScheme::non_null_ptr_type colour_scheme_,
-				QWidget *parent_ = 0);
-
-		//! Common code for both constructors
-		void
-		init();
-
-	public:
-
-		GlobeCanvas *
-		clone(
-				GPlatesGui::ColourScheme::non_null_ptr_type colour_scheme,
-				QWidget *parent_ = 0);
 
 		/**
 		 * The proximity inclusion threshold is a measure of how close a geometry must be
@@ -194,7 +169,7 @@ namespace GPlatesQtWidgets
 		 */
 		double
 		current_proximity_inclusion_threshold(
-				const GPlatesMaths::PointOnSphere &click_point) const;
+				const GPlatesMaths::PointOnSphere &click_point) const override;
 
 		GPlatesGui::Globe &
 		globe()
@@ -239,7 +214,7 @@ namespace GPlatesQtWidgets
 		 */
 		virtual
 		QSize
-		get_viewport_size() const;
+		get_viewport_size() const override;
 
 		/**
 		 * Renders the scene to a QImage of the dimensions specified by @a image_size.
@@ -254,7 +229,7 @@ namespace GPlatesQtWidgets
 		QImage
 		render_to_qimage(
 				const QSize &image_size_in_device_independent_pixels,
-				const GPlatesGui::Colour &image_clear_colour);
+				const GPlatesGui::Colour &image_clear_colour) override;
 
 		/**
 		 * Paint the scene, as best as possible, by re-directing OpenGL rendering to the specified paint device.
@@ -262,26 +237,26 @@ namespace GPlatesQtWidgets
 		virtual
 		void
 		render_opengl_feedback_to_paint_device(
-				QPaintDevice &feedback_paint_device);
+				QPaintDevice &feedback_paint_device) override;
 
 		virtual
 		boost::optional<GPlatesMaths::LatLonPoint>
-		camera_llp() const;
+		camera_llp() const override;
 
 		virtual
 		void
 		set_camera_viewpoint(
-			const GPlatesMaths::LatLonPoint &llp);
+			const GPlatesMaths::LatLonPoint &llp) override;
 
 		virtual
 		boost::optional<GPlatesMaths::Rotation>
-		orientation() const;
+		orientation() const override;
 
 		virtual
 		void
 		set_orientation(
 			const GPlatesMaths::Rotation &rotation
-			/*bool should_emit_external_signal = true */);
+			/*bool should_emit_external_signal = true */) override;
 
 		/**
 		 * Returns the OpenGL context associated with this QGLWidget.
@@ -308,7 +283,7 @@ namespace GPlatesQtWidgets
 
 		virtual
 		void
-		update_canvas();
+		update_canvas() override;
 
 		void
 		notify_of_orientation_change();
@@ -322,13 +297,12 @@ namespace GPlatesQtWidgets
 
 	protected:
 		/**
-		 * This is a virtual override of the function in QGLWidget.
+		 * This is a virtual override of the function in QOpenGLWidget.
 		 *
-		 * To quote the QGLWidget documentation:
+		 * To quote the QOpenGLWidget documentation:
 		 *
 		 * This virtual function is called once before the first call to paintGL() or
-		 * resizeGL(), and then once whenever the widget has been assigned a new
-		 * QGLContext.  Reimplement it in a subclass.
+		 * resizeGL().  Reimplement it in a subclass.
 		 *
 		 * This function should set up any required OpenGL context rendering flags,
 		 * defining display lists, etc.
@@ -336,14 +310,14 @@ namespace GPlatesQtWidgets
 		 * There is no need to call makeCurrent() because this has already been done when
 		 * this function is called.
 		 */
-		virtual 
-		void 
-		initializeGL();
+		virtual
+		void
+		initializeGL() override;
 
 		/**
-		 * This is a virtual override of the function in QGLWidget.
+		 * This is a virtual override of the function in QOpenGLWidget.
 		 *
-		 * To quote the QGLWidget documentation:
+		 * To quote the QOpenGLWidget documentation:
 		 *
 		 * This virtual function is called whenever the widget has been resized.  The new
 		 * size is passed in width and height.  Reimplement it in a subclass.
@@ -352,15 +326,15 @@ namespace GPlatesQtWidgets
 		 * this function is called.
 		 */
 		virtual
-		void 
+		void
 		resizeGL(
-				int width, 
-				int height);
+				int width,
+				int height) override;
 
 		/**
-		 * This is a virtual override of the function in QGLWidget.
+		 * This is a virtual override of the function in QOpenGLWidget.
 		 *
-		 * To quote the QGLWidget documentation:
+		 * To quote the QOpenGLWidget documentation:
 		 *
 		 * This virtual function is called whenever the widget needs to be painted.
 		 * Reimplement it in a subclass.
@@ -370,12 +344,12 @@ namespace GPlatesQtWidgets
 		 */
 		virtual
 		void
-		paintGL();
+		paintGL() override;
 
 		virtual
 		void
 		paintEvent(
-				QPaintEvent *paint_event);
+				QPaintEvent *paint_event) override;
 
 		/**
 		 * This is a virtual override of the function in QWidget.
@@ -395,7 +369,7 @@ namespace GPlatesQtWidgets
 		virtual
 		void
 		mousePressEvent(
-				QMouseEvent *event);
+				QMouseEvent *event) override;
 
 		/**
 		 * This is a virtual override of the function in QWidget.
@@ -417,7 +391,7 @@ namespace GPlatesQtWidgets
 		virtual 
 		void 
 		mouseMoveEvent(
-				QMouseEvent *event);
+				QMouseEvent *event) override;
 
 		/**
 		 * This is a virtual override of the function in QWidget.
@@ -430,40 +404,40 @@ namespace GPlatesQtWidgets
 		virtual 
 		void 
 		mouseReleaseEvent(
-				QMouseEvent *event);
+				QMouseEvent *event) override;
 
 		virtual
 		void
 		keyPressEvent(
-				QKeyEvent *key_event);
+				QKeyEvent *key_event) override;
 
 		virtual
 		void
-		move_camera_up();
+		move_camera_up() override;
 
 		virtual
 		void
-		move_camera_down();
+		move_camera_down() override;
 
 		virtual
 		void
-		move_camera_left();
+		move_camera_left() override;
 
 		virtual
 		void
-		move_camera_right();
+		move_camera_right() override;
 
 		virtual
 		void
-		rotate_camera_clockwise();
+		rotate_camera_clockwise() override;
 
 		virtual
 		void
-		rotate_camera_anticlockwise();
+		rotate_camera_anticlockwise() override;
 
 		virtual
 		void
-		reset_camera_orientation();
+		reset_camera_orientation() override;
 
 	Q_SIGNALS:
 
@@ -534,25 +508,9 @@ namespace GPlatesQtWidgets
 		//       to not be able to connect them at runtime.
 
 		void
-		handle_zoom_change();
+		handle_zoom_change() override;
 
 	private:
-		/**
-		 * Utility class to make the QGLWidget's OpenGL context current in @a GlobeCanvas constructor.
-		 *
-		 * This is so we can do OpenGL stuff in the @a GlobeCanvas constructor when normally
-		 * we'd have to wait until 'initializeGL()'.
-		 */
-		struct MakeGLContextCurrent
-		{
-			explicit
-			MakeGLContextCurrent(
-					GPlatesOpenGL::GLContext &gl_context)
-			{
-				gl_context.make_current();
-			}
-		};
-
 		/**
 		 * Typedef for an opaque object that caches a particular painting.
 		 */
@@ -563,8 +521,6 @@ namespace GPlatesQtWidgets
 
 		//! Mirrors an OpenGL context and provides a central place to manage low-level OpenGL objects.
 		GPlatesOpenGL::GLContext::non_null_ptr_type d_gl_context;
-		//! Makes the QGLWidget's OpenGL context current in @a GlobeCanvas constructor so it can call OpenGL.
-		MakeGLContextCurrent d_make_context_current;
 
 		/**
 		 * Used to render to an off-screen frame buffer when outside paint event.
@@ -666,7 +622,9 @@ namespace GPlatesQtWidgets
 
 
 		//! Calls 'initializeGL()' if it hasn't already been called.
-		void
+		//! Returns false if OpenGL could not be initialised (eg, the QOpenGLWidget's context has not
+		//! been created yet because it has not been shown/painted) - callers should skip rendering.
+		bool
 		initializeGL_if_necessary();
 
 		void

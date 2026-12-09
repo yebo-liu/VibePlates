@@ -1,12 +1,9 @@
 #
 # List the non-generated source files (*.h, *.cc, *.ui, *.qrc).
 #
-# You can either explicitly add/remove source files here, or
-# run 'python cmake/add_sources.py' to automatically list them (here).
-#
-# Note that CMake discourages use of the 'file(GLOB)' CMake command to automatically collect source files.
-# One of the reasons is if source files are added or removed, CMake is not automatically re-run,
-# so the build is unaware of the change.
+# Add and remove source files here by hand, keeping the list in alphabetical order.
+# (CMake discourages 'file(GLOB)': if source files are added or removed, CMake is not
+# automatically re-run, so the build would be unaware of the change.)
 #
 set(srcs
     AngularDistance.cc
@@ -21,6 +18,8 @@ set(srcs
     CartesianConvMatrix3D.h
     Centroid.cc
     Centroid.h
+    CircleSweep.cc
+    CircleSweep.h
     ConstGeometryOnSphereVisitor.h
     CubeCoordinateFrame.cc
     CubeCoordinateFrame.h
@@ -40,8 +39,6 @@ set(srcs
     GeneratePoints.cc
     GeneratePoints.h
     GenericVectorOps3D.h
-    GeometryCrossing.cc
-    GeometryCrossing.h
     GeometryDistance.cc
     GeometryDistance.h
     GeometryForwardDeclarations.h
@@ -92,13 +89,13 @@ set(srcs
     PolygonOnSphere.h
     PolygonOrientation.cc
     PolygonOrientation.h
+    PolygonOverlay.cc
+    PolygonOverlay.h
     PolygonPartitioner.cc
     PolygonPartitioner.h
     PolygonProximityHitDetail.h
     PolyGreatCircleArcBoundingTree.h
     PolylineEquivalencePredicates.h
-    PolylineIntersections.cc
-    PolylineIntersections.h
     PolylineOnSphere.cc
     PolylineOnSphere.h
     PolylineProximityHitDetail.h
@@ -146,5 +143,53 @@ set(srcs
     ViolatedUnitVectorInvariantException.h
 )
 
+# GPlates-only sources: excluded from the pygplates module, whose source list is the
+# include closure of the pyGPlates API (see "cmake/pygplates_source_closure.py"; the
+# pygplates-source-closure test fails if this list drifts from that closure).
+# Keep ".h"/".cc" pairs together: AUTOMOC mocs any Q_OBJECT header listed in the
+# module's sources, and a moc'ed header whose ".cc" is excluded fails at link time.
+set(gplates_only_srcs
+    CubeCoordinateFrame.cc
+    CubeCoordinateFrame.h
+    CubeQuadTree.h
+    CubeQuadTreeLocation.cc
+    CubeQuadTreeLocation.h
+    CubeQuadTreePartition.h
+    CubeQuadTreePartitionUtils.h
+    EllipseGenerator.cc
+    EllipseGenerator.h
+    FiniteRotationSnapshotTable.h
+    GeneratePoints.cc
+    GeneratePoints.h
+    GeometryForwardDeclarations.h
+    InvalidGreatCircleArcException.h
+    InvalidGridException.h
+    PolygonFan.cc
+    PolygonFan.h
+    PolygonMesh.cc
+    PolygonMesh.h
+    PolylineEquivalencePredicates.h
+    SmallCircleArc.cc
+    SmallCircleArc.h
+    SmallCircleCoverageMesh.cc
+    SmallCircleCoverageMesh.h
+    SmallCircleProximityHitDetail.h
+    SphericalSubdivision.cc
+    SphericalSubdivision.h
+    UnableToExtendPointlikeArcException.h
+    UnableToIntersectEquivalentGreatCirclesException.h
+    ViolatedDirVectorInvariantException.h
+    ViolatedSmallCircleInvariantException.h
+)
+# Guard against stale entries (eg, after a file rename).
+foreach(gplates_only_src ${gplates_only_srcs})
+    if (NOT gplates_only_src IN_LIST srcs)
+        message(FATAL_ERROR "'${gplates_only_src}' is not in srcs")
+    endif()
+endforeach()
+if (NOT TARGET gplates-lib)
+    list(REMOVE_ITEM srcs ${gplates_only_srcs})
+endif()
+
 # Add the source files to the gplates static library (or pygplates extension module).
-target_sources_util(${SOURCE_TARGET} PRIVATE ${srcs})
+target_sources(${SOURCE_TARGET} PRIVATE ${srcs})

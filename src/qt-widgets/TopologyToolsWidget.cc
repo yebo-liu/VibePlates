@@ -42,8 +42,6 @@
 #include "app-logic/ApplicationState.h"
 #include "app-logic/TopologyInternalUtils.h"
 
-#include "feature-visitors/PropertyValueFinder.h"
-
 #include "global/AssertionFailureException.h"
 #include "global/GPlatesAssert.h"
 
@@ -56,6 +54,7 @@
 #include "model/GpgimProperty.h"
 #include "model/ModelUtils.h"
 #include "model/PropertyName.h"
+#include "model/PropertyValueFinder.h"
 
 #include "presentation/ViewState.h"
 
@@ -76,11 +75,11 @@ namespace
 			const GPlatesPropertyValues::GmlTimeInstant &time_instant)
 	{
 		QLocale locale;
-		if (time_instant.time_position().is_real()) {
-			return locale.toString(time_instant.time_position().value());
-		} else if (time_instant.time_position().is_distant_past()) {
+		if (time_instant.get_time_position().is_real()) {
+			return locale.toString(time_instant.get_time_position().value());
+		} else if (time_instant.get_time_position().is_distant_past()) {
 			return QObject::tr("past");
-		} else if (time_instant.time_position().is_distant_future()) {
+		} else if (time_instant.get_time_position().is_distant_future()) {
 			return QObject::tr("future");
 		} else {
 			return QObject::tr("<invalid>");
@@ -98,13 +97,13 @@ namespace
 			const GPlatesModel::PropertyName &property_name)
 	{
 		boost::optional<GPlatesPropertyValues::GpmlPlateId::non_null_ptr_to_const_type> plate_id =
-				GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::GpmlPlateId>(
+				GPlatesModel::get_property_value<GPlatesPropertyValues::GpmlPlateId>(
 						feature_ref, property_name);
 		if (plate_id)
 		{
 			// The feature has a plate ID of the desired kind.
 			
-			field->setText(QString::number(plate_id.get()->value()));
+			field->setText(QString::number(plate_id.get()->get_value()));
 		}
 	}
 
@@ -134,7 +133,7 @@ namespace
 				// first one encountered if this is not true.
 				if (!topology_geometry_property_name)
 				{
-					topology_geometry_property_name = (*iter)->property_name();
+					topology_geometry_property_name = (*iter)->get_property_name();
 				}
 				else
 				{
@@ -388,7 +387,7 @@ GPlatesQtWidgets::TopologyToolsWidget::activate(
 				GPlatesModel::PropertyName::create_gml("validTime");
 
 		boost::optional<GPlatesPropertyValues::GmlTimePeriod::non_null_ptr_to_const_type> edit_topology_time_period =
-				GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::GmlTimePeriod>(
+				GPlatesModel::get_property_value<GPlatesPropertyValues::GmlTimePeriod>(
 						d_edit_topology_feature_ref.get(), valid_time_property_name);
 		if (edit_topology_time_period)
 		{
@@ -462,12 +461,12 @@ GPlatesQtWidgets::TopologyToolsWidget::display_topology(
 		GPlatesModel::PropertyName::create_gml("name");
 
 	boost::optional<GPlatesPropertyValues::XsString::non_null_ptr_to_const_type> name =
-			GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::XsString>(
+			GPlatesModel::get_property_value<GPlatesPropertyValues::XsString>(
 					feature_ref, name_property_name);
 	if (name)
 	{
 		// The feature has one or more name properties. Use the first one for now.
-		lineedit_name->setText(GPlatesUtils::make_qstring(name.get()->value()));
+		lineedit_name->setText(GPlatesUtils::make_qstring(name.get()->get_value()));
 		lineedit_name->setCursorPosition(0);
 	}
 
@@ -481,7 +480,7 @@ GPlatesQtWidgets::TopologyToolsWidget::display_topology(
 		GPlatesModel::PropertyName::create_gml("validTime");
 
 	boost::optional<GPlatesPropertyValues::GmlTimePeriod::non_null_ptr_to_const_type> time_period =
-			GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::GmlTimePeriod>(
+			GPlatesModel::get_property_value<GPlatesPropertyValues::GmlTimePeriod>(
 					feature_ref, valid_time_property_name);
 	if (time_period)
 	{

@@ -29,25 +29,25 @@
 
 #include <fstream>
 #include <boost/optional.hpp>
+#include <QtGlobal>
 #include <QDebug>
-#include <QMessageBox>
 #include <QString>
 #include <QStringList>
 #include <QVariant>
 
-#include "Gdal.h"
-#include "GdalUtils.h"
+#include "OgrReader.h"
 #include "ErrorOpeningFileForReadingException.h"
 #include "FeatureCollectionFileFormat.h"
 #include "FeatureCollectionFileFormatConfigurations.h"
 #include "FileLoadAbortedException.h"
-#include "OgrReader.h"
+#include "Gdal.h"
+#include "GdalUtils.h"
 #include "OgrUtils.h"
 #include "PropertyMapper.h"
+#include "ReadErrorAccumulation.h"
+#include "ReadErrorOccurrence.h"
+#include "ShapefileAttributeFinder.h"
 #include "ShapefileXmlReader.h"
-
-#include "feature-visitors/PropertyValueFinder.h" 
-#include "feature-visitors/ShapefileAttributeFinder.h"
 
 #include "model/ChangesetHandle.h"
 #include "model/Gpgim.h"
@@ -55,6 +55,7 @@
 #include "model/Model.h"
 #include "model/ModelUtils.h"
 #include "model/NotificationGuard.h"
+#include "model/PropertyValueFinder.h"
 #include "model/QualifiedXmlName.h"
 #include "model/XmlAttributeName.h"
 #include "model/XmlAttributeValue.h"
@@ -87,28 +88,35 @@ namespace
 {
 
 	/**
-	 * @brief recon_method_is_valid returns true if @a recon_method is "ByPlateID",
-	 * "HalfStageRotation", "HalfStageRotationVersion2" or "HalfStageRotationVersion3".
+	 * @brief get_valid_recon_method returns the GPGIM value of the reconstruction method @a recon_method
+	 * if it is "ByPlateId", "HalfStageRotation", "HalfStageRotationVersion2" or "HalfStageRotationVersion3",
+	 * otherwise none.
 	 *
-	 * Note that currently (Feb 2014) only HalfStageRotationVersion2 gets exported by any part of GPlates. ByPlateID
-	 * is considered as the default and is not explicitly exported in any of GPlates' export functionality, and
-	 * features will not normally contain a gpml:reconstructionMethod property. In this case shapefile export
-	 * will write an empty string as the reconstructionMethod. As this returns false from this function,
-	 * no reconstructionMethod will be added to the feature, and so the normal by-plate-id reconstruction method
-	 * will be used.
+	 * "ByPlateId" is the GPGIM value (see "gpgim.xml"), and what is exported for a feature that has it
+	 * (eg, a motion path created by pyGPlates 1.0, or any feature given it explicitly). This reader once
+	 * accepted only "ByPlateID" (capital D), so such a feature lost its reconstruction method when read back.
+	 * "ByPlateID" is still accepted (as "ByPlateId") in case any file has it.
+	 *
+	 * Most features have no gpml:reconstructionMethod property (by plate ID is the default), and are
+	 * exported with an empty string as the reconstructionMethod. That gives none here, so no
+	 * reconstructionMethod is added to the feature, and the default by-plate-id reconstruction method is used.
 	 */
-	bool
-	recon_method_is_valid(
+	boost::optional<QString>
+	get_valid_recon_method(
 			const QString &recon_method)
 	{
-		if (recon_method == "ByPlateID" ||
-			recon_method == "HalfStageRotation" ||
+		if (recon_method == "ByPlateId" ||
+			recon_method == "ByPlateID")
+		{
+			return QString("ByPlateId");
+		}
+		if (recon_method == "HalfStageRotation" ||
 			recon_method == "HalfStageRotationVersion2" ||
 			recon_method == "HalfStageRotationVersion3")
 		{
-			return true;
+			return recon_method;
 		}
-		return false;
+		return boost::none;
 	}
 
 
@@ -269,7 +277,7 @@ namespace
 		QString shapefile_property_name,
 		const GPlatesModel::FeatureHandle::weak_ref &feature)
 	{
-		GPlatesFeatureVisitors::ShapefileAttributeFinder finder(shapefile_property_name);
+		GPlatesFileIO::ShapefileAttributeFinder finder(shapefile_property_name);
 
 		finder.visit_feature(feature);
 		if (finder.found_qvariants_begin() != finder.found_qvariants_end())
@@ -468,7 +476,7 @@ namespace
 
 		for ( ; p_iter != p_iter_end ; ++p_iter)
 		{
-			GPlatesModel::PropertyName property_name = (*p_iter)->property_name();
+			GPlatesModel::PropertyName property_name = (*p_iter)->get_property_name();
 			QString q_prop_name = GPlatesUtils::make_qstring_from_icu_string(property_name.get_name());
 			if (property_name_list.contains(q_prop_name))
 			{
@@ -654,9 +662,10 @@ namespace
 			{
 				QString recon_method = attribute.toString();
 
-				if (recon_method_is_valid(recon_method))
+				const boost::optional<QString> valid_recon_method = get_valid_recon_method(recon_method);
+				if (valid_recon_method)
 				{
-					append_recon_method_to_feature(feature, recon_method);
+					append_recon_method_to_feature(feature, valid_recon_method.get());
 				}
 				else
 				{
@@ -837,11 +846,15 @@ namespace
 	/**
 	 * Fills the QMap<QString,QString> @a model_to_attribute_map from the given xml file
 	 * @a filename.
+	 *
+	 * A parse failure is reported through @a read_errors. The caller then falls back to
+	 * asking the user for the mapping, so this is a warning rather than a failure to load.
 	 */
 	bool
 	fill_attribute_map_from_xml_file(
 		QString filename,
-		QMap<QString,QString> &model_to_attribute_map)
+		QMap<QString,QString> &model_to_attribute_map,
+		GPlatesFileIO::ReadErrorAccumulation &read_errors)
 	{
 		QFileInfo file_info(filename);
 		if (!file_info.exists()){
@@ -851,12 +864,24 @@ namespace
 		GPlatesFileIO::ShapefileXmlReader xml_reader;
 
 		if (!xml_reader.read_file(filename,&model_to_attribute_map)) {
-			QMessageBox::warning(0, QObject::tr("ShapefileXmlReader"),
-				QObject::tr("Parse error in file %1 at line %2, column %3:\n%4")
+			// ReadErrorOccurrence carries no free text, so the parser's own message and the
+			// column go to the log; the read errors dialog gets the structured entry.
+			qWarning() << QObject::tr("Parse error in file %1 at line %2, column %3: %4")
 				.arg(filename)
 				.arg(xml_reader.lineNumber())
 				.arg(xml_reader.columnNumber())
-				.arg(xml_reader.errorString()));
+				.arg(xml_reader.errorString());
+
+			read_errors.d_warnings.push_back(
+				GPlatesFileIO::ReadErrorOccurrence(
+					boost::shared_ptr<GPlatesFileIO::DataSource>(
+						new GPlatesFileIO::LocalFileDataSource(
+							filename,
+							GPlatesFileIO::DataFormats::Ogr)),
+					boost::shared_ptr<GPlatesFileIO::LocationInDataSource>(
+						new GPlatesFileIO::LineNumber(xml_reader.lineNumber())),
+					GPlatesFileIO::ReadErrors::ErrorReadingOgrMappingFile,
+					GPlatesFileIO::ReadErrors::NoMappingLoadedForFile));
 			return false;
 		}
 		
@@ -1494,7 +1519,7 @@ GPlatesFileIO::OgrReader::get_attributes()
 					d_feature_ptr->IsFieldSet(count)
 #endif
 							? QVariant(d_feature_ptr->GetFieldAsInteger(count))
-							: QVariant(QVariant::Int);
+							: QVariant();
 		}
 		else if (field_def_ptr->GetType()==OFTReal){
 			value_variant =
@@ -1504,7 +1529,7 @@ GPlatesFileIO::OgrReader::get_attributes()
 					d_feature_ptr->IsFieldSet(count)
 #endif
 							? QVariant(d_feature_ptr->GetFieldAsDouble(count))
-							: QVariant(QVariant::Double);
+							: QVariant();
 		}
 		else if (field_def_ptr->GetType()==OFTDate)
 		{
@@ -1517,7 +1542,7 @@ GPlatesFileIO::OgrReader::get_attributes()
 					d_feature_ptr->IsFieldSet(count)
 #endif
 							? QVariant(d_feature_ptr->GetFieldAsString(count))
-							: QVariant(QVariant::String);
+							: QVariant();
 		}
 		else
 		{ // If string or other type.
@@ -1528,7 +1553,7 @@ GPlatesFileIO::OgrReader::get_attributes()
 					d_feature_ptr->IsFieldSet(count)
 #endif
 							? QVariant(d_feature_ptr->GetFieldAsString(count))
-							: QVariant(QVariant::String);
+							: QVariant();
 		}
 
 #if 0
@@ -1557,9 +1582,8 @@ GPlatesFileIO::OgrReader::add_attributes_to_feature(
 	// Can there be zero attributes? I dunno. 
 	if (n == 0) return;
 
-	// Create a key-value dictionary. This is empty and needs to have elements pushed back onto its d_elements vector. 
-	GPlatesPropertyValues::GpmlKeyValueDictionary::non_null_ptr_type dictionary = 
-		GPlatesPropertyValues::GpmlKeyValueDictionary::create();
+	// The key-value dictionary elements.
+	std::vector<GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type> dictionary_elements;
 
 	// If for any reason we've found more attributes than we have field names, only 
 	// go as far as the number of field names. 
@@ -1580,8 +1604,6 @@ GPlatesFileIO::OgrReader::add_attributes_to_feature(
 			continue;
 		}
 
-		QVariant::Type type_ = attribute.type();
-
 		// Make an XsString property for the attribute field name. 
 		GPlatesPropertyValues::XsString::non_null_ptr_type key = 
 			GPlatesPropertyValues::XsString::create(
@@ -1589,53 +1611,67 @@ GPlatesFileIO::OgrReader::add_attributes_to_feature(
 
 		bool ok;
 		// Add the attribute to the dictionary.
-		switch(type_){
-			case QVariant::Int:
+		switch(attribute.
+#if QT_VERSION >= QT_VERSION_CHECK(6,0,0)
+			typeId()
+#else
+			userType()
+#endif
+			)
+		{
+			case QMetaType::Int:
 			{
 				int i = attribute.toInt(&ok);
 				if (ok)
 				{
 					GPlatesPropertyValues::XsInteger::non_null_ptr_type value = 
 						GPlatesPropertyValues::XsInteger::create(i);
-					GPlatesPropertyValues::GpmlKeyValueDictionaryElement element(
-						key,
-						value,
-						GPlatesPropertyValues::StructuralType::create_xsi("integer"));
-					dictionary->elements().push_back(element);
+					GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type element =
+							GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+									key,
+									value,
+									GPlatesPropertyValues::StructuralType::create_xsi("integer"));
+					dictionary_elements.push_back(element);
 				}
 			}
 			break;
-			case QVariant::Double:
+			case QMetaType::Double:
 			{
 				double d = attribute.toDouble(&ok);
 				if (ok)
 				{
 					GPlatesPropertyValues::XsDouble::non_null_ptr_type value = 
 						GPlatesPropertyValues::XsDouble::create(d);
-					GPlatesPropertyValues::GpmlKeyValueDictionaryElement element(
-						key,
-						value,
-						GPlatesPropertyValues::StructuralType::create_xsi("double"));
-					dictionary->elements().push_back(element);
+					GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type element =
+							GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+									key,
+									value,
+									GPlatesPropertyValues::StructuralType::create_xsi("double"));
+					dictionary_elements.push_back(element);
 				}
 			}
 			break;
-			case QVariant::String:
+			case QMetaType::QString:
 			default:
 				GPlatesPropertyValues::XsString::non_null_ptr_type value = 
 					GPlatesPropertyValues::XsString::create(
 							GPlatesUtils::make_icu_string_from_qstring(attribute.toString()));
-				GPlatesPropertyValues::GpmlKeyValueDictionaryElement element(
-					key,
-					value,
-					GPlatesPropertyValues::StructuralType::create_xsi("string"));
-				dictionary->elements().push_back(element);
+				GPlatesPropertyValues::GpmlKeyValueDictionaryElement::non_null_ptr_type element =
+						GPlatesPropertyValues::GpmlKeyValueDictionaryElement::create(
+								key,
+								value,
+								GPlatesPropertyValues::StructuralType::create_xsi("string"));
+				dictionary_elements.push_back(element);
 				break;
 		}
 
 	} // loop over number of attributes
 
-	// Add the dictionary to the model.
+	// Create a key-value dictionary.
+	GPlatesPropertyValues::GpmlKeyValueDictionary::non_null_ptr_type dictionary = 
+		GPlatesPropertyValues::GpmlKeyValueDictionary::create(dictionary_elements);
+
+	// Add the dictionary to the feature.
 	feature->add(
 			GPlatesModel::TopLevelPropertyInline::create(
 				GPlatesModel::PropertyName::create_gpml("shapefileAttributes"),
@@ -1745,7 +1781,10 @@ GPlatesFileIO::OgrReader::read_file(
 
 	reader.d_model_to_attribute_map.clear();
 
-	if (!fill_attribute_map_from_xml_file(shapefile_xml_filename,reader.d_model_to_attribute_map))
+	if (!fill_attribute_map_from_xml_file(
+			shapefile_xml_filename,
+			reader.d_model_to_attribute_map,
+			read_errors))
 	{
 		// Set the last argument to false, because this is an initial mapping, not a re-mapping. 
 		if (!fill_attribute_map_from_dialog(
@@ -1758,7 +1797,10 @@ GPlatesFileIO::OgrReader::read_file(
 			// The user has cancelled the mapper-dialog routine, so cancel the whole ogr loading procedure.
 			throw FileLoadAbortedException(GPLATES_EXCEPTION_SOURCE, "File load aborted.",filename);
 		}
-		OgrUtils::save_attribute_map_as_xml_file(shapefile_xml_filename,reader.d_model_to_attribute_map);
+		OgrUtils::save_attribute_map_as_xml_file(
+			shapefile_xml_filename,
+			reader.d_model_to_attribute_map,
+			&read_errors);
 	}
 
 	// Store the model-to-attribute map so we can access it if the feature collection gets written back out.
@@ -2444,7 +2486,8 @@ GPlatesFileIO::OgrReader::remap_shapefile_attributes(
 	// Save the model-to-attribute map to the mapping xml file.
 	OgrUtils::save_attribute_map_as_xml_file(
 			OgrUtils::make_ogr_xml_filename(file_info.get_qfileinfo()),
-			model_to_attribute_map);
+			model_to_attribute_map,
+			&read_errors);
 
 	remap_feature_collection(file, model_to_attribute_map, read_errors);
 }

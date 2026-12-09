@@ -31,10 +31,9 @@
 #include "PartitionFeatureUtils.h"
 #include "ReconstructionGeometryUtils.h"
 
-#include "feature-visitors/PropertyValueFinder.h"
-
 #include "model/FeatureType.h"
 #include "model/PropertyName.h"
+#include "model/PropertyValueFinder.h"
 
 #include "property-values/GmlPoint.h"
 
@@ -74,7 +73,7 @@ GPlatesAppLogic::VgpPartitionFeatureTask::partition_feature(
 	static const GPlatesModel::PropertyName sample_site_property_name =
 			GPlatesModel::PropertyName::create_gpml("averageSampleSitePosition");
 	boost::optional<GPlatesPropertyValues::GmlPoint::non_null_ptr_to_const_type> sample_site_gml_point =
-			GPlatesFeatureVisitors::get_property_value<GPlatesPropertyValues::GmlPoint>(
+			GPlatesModel::get_property_value<GPlatesPropertyValues::GmlPoint>(
 					feature_ref,
 					sample_site_property_name);
 	if (!sample_site_gml_point)
@@ -85,7 +84,7 @@ GPlatesAppLogic::VgpPartitionFeatureTask::partition_feature(
 				feature_ref->feature_id().get());
 		return;
 	}
-	const GPlatesMaths::PointOnSphere &sample_site_point = sample_site_gml_point.get()->point();
+	const GPlatesMaths::PointOnSphere &sample_site_point = sample_site_gml_point.get()->get_point();
 
 	// Find a partitioning polygon boundary that contains the sample site.
 	const boost::optional<const ReconstructionGeometry *> partitioning_polygon =
