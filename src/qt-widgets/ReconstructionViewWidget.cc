@@ -26,6 +26,11 @@
 #include <QLocale>
 #include <QHBoxLayout>
 #include <QSplitter>
+#include <QComboBox>
+#include <QEvent>
+#include <QLayout>
+#include <QSlider>
+#include <algorithm>
 #include <QFrame>
 #include <QLabel>
 #include <QSizePolicy>
@@ -128,6 +133,93 @@ namespace
 		invisible_layout->addWidget(inner_widget);
 	}
 	
+	/**
+	 * gplates_cc: lets a row of controls (the time bar above the globe, the view bar below it)
+	 * become narrower than all of its controls need, by hiding optional controls (first in the
+	 * list = first hidden) when there isn't room and showing them again when there is.
+	 *
+	 * This keeps the main window's minimum width small. Otherwise, in a narrow (tiled) window
+	 * the window is already narrower than its minimum width and the separators between the dock
+	 * panels and the globe cannot be dragged at all.
+	 */
+	class ResponsiveRow :
+			public QObject
+	{
+	public:
+
+		ResponsiveRow(
+				QWidget *row,
+				const QList<QWidget *> &optional_widgets) :
+			QObject(row),
+			d_row(row),
+			d_optional_widgets(optional_widgets),
+			d_full_width(-1)
+		{
+			row->installEventFilter(this);
+		}
+
+	protected:
+
+		bool
+		eventFilter(
+				QObject *watched,
+				QEvent *event) override
+		{
+			if (watched == d_row && event->type() == QEvent::Resize)
+			{
+				update_visibility();
+			}
+			return QObject::eventFilter(watched, event);
+		}
+
+	private:
+
+		QWidget *d_row;
+		QList<QWidget *> d_optional_widgets;
+		QList<int> d_optional_widths;
+		int d_full_width;
+
+		void
+		update_visibility()
+		{
+			if (d_full_width < 0)
+			{
+				// First resize (on show): everything is shown and polished, so measure it.
+				if (!d_row->layout())
+				{
+					return;
+				}
+				d_full_width = d_row->layout()->minimumSize().width();
+				const int spacing = (std::max)(0, d_row->layout()->spacing());
+				int optional_total = 0;
+				for (QWidget *widget : d_optional_widgets)
+				{
+					const int width =
+							(std::max)(widget->minimumSizeHint().width(), widget->minimumWidth()) + spacing;
+					d_optional_widths.append(width);
+					optional_total += width;
+				}
+				d_row->setMinimumWidth((std::max)(0, d_full_width - optional_total));
+			}
+
+			int needed = d_full_width;
+			const int available = d_row->width();
+			for (int i = 0; i < d_optional_widgets.size(); ++i)
+			{
+				const bool hide = available < needed;
+				if (d_optional_widgets[i]->isVisibleTo(d_row) == hide)
+				{
+					d_optional_widgets[i]->setVisible(!hide);
+				}
+				if (hide)
+				{
+					needed -= d_optional_widths[i];
+				}
+			}
+		}
+	};
+
+
 	/**
 	 * Slightly less awkward way to summon a horizontal spacer.
 	 */
@@ -241,6 +333,8 @@ GPlatesQtWidgets::ReconstructionViewWidget::ReconstructionViewWidget(
 	// The splitter should eat as much space as possible.
 	QSizePolicy splitter_size(QSizePolicy::Expanding, QSizePolicy::Expanding);
 	d_splitter_widget->setSizePolicy(splitter_size);
+	// gplates_cc: an easy-to-grab handle between the globe and the Task Panel (macOS: 1 pixel).
+	d_splitter_widget->setHandleWidth(7);
 	
 	// Add the QSplitter and the View Bar to the placeholder widget in the ReconstructionViewWidget.
 	// Note this is a bit of a hack, relying on the canvas_taskpanel_place_holder widget
@@ -432,8 +526,17 @@ GPlatesQtWidgets::ReconstructionViewWidget::construct_awesomebar_one(
 	// Insert Time and Animate controls.
 	awesomebar_layout->addWidget(d_gmenu_button_ptr);
 	awesomebar_layout->addWidget(wrap_with_frame(d_time_control_widget_ptr));
-	awesomebar_layout->addWidget(wrap_with_frame(d_animate_control_widget_ptr));
+	QFrame *animate_control_frame = wrap_with_frame(d_animate_control_widget_ptr);
+	awesomebar_layout->addWidget(animate_control_frame);
 	awesomebar_layout->addWidget(leave_full_screen_button_ptr);
+
+	// gplates_cc: the time slider can get short, and in a very narrow window the animation
+	// controls make way (the time box stays) - see ResponsiveRow.
+	if (QSlider *slider = d_animate_control_widget_ptr->findChild<QSlider *>("slider_current_time"))
+	{
+		slider->setMinimumWidth(60);
+	}
+	new ResponsiveRow(awesomebar_widget.get(), QList<QWidget *>() << animate_control_frame);
 
 	return awesomebar_widget;
 }
@@ -570,7 +673,17 @@ GPlatesQtWidgets::ReconstructionViewWidget::construct_viewbar_with_projections(
 
 	// Insert view and mouse widgets to the viewbar.
 	viewbar_layout->addWidget(wrap_with_frame(view_controls_widget));	
-	viewbar_layout->addWidget(wrap_with_frame(mouse_coords_widget));
+	QFrame *mouse_coords_frame = wrap_with_frame(mouse_coords_widget);
+	viewbar_layout->addWidget(mouse_coords_frame);
+
+	// gplates_cc: a narrower projection box, and in a narrow window the camera and then the
+	// mouse coordinates make way - see ResponsiveRow.
+	if (QComboBox *combo = d_projection_control_widget_ptr->findChild<QComboBox *>("combo_projections"))
+	{
+		combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+		combo->setMinimumContentsLength(8);
+	}
+	new ResponsiveRow(viewbar_widget.get(), QList<QWidget *>() << camera_coords_widget << mouse_coords_frame);
 
 
 	return viewbar_widget;

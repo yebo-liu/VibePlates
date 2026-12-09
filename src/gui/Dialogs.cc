@@ -26,6 +26,7 @@
 
 #include <boost/foreach.hpp>
 #include <QDebug>
+#include <QDockWidget>
 #include <QtGlobal>
 
 #include "Dialogs.h"
@@ -1016,7 +1017,19 @@ GPlatesGui::Dialogs::visual_layers_dialog()
 void
 GPlatesGui::Dialogs::pop_up_visual_layers_dialog()
 {
-	visual_layers_dialog().pop_up();
+	// The Layers panel lives in a dock in the main window (ViewportWindow::create_layers_dock()),
+	// so show the dock rather than the (embedded) dialog.
+	GPlatesQtWidgets::VisualLayersDialog &dialog = visual_layers_dialog();
+	for (QWidget *ancestor = dialog.parentWidget(); ancestor; ancestor = ancestor->parentWidget())
+	{
+		if (QDockWidget *dock = qobject_cast<QDockWidget *>(ancestor))
+		{
+			dock->show();
+			dock->raise();
+			return;
+		}
+	}
+	dialog.pop_up();
 }
 
 

@@ -33,6 +33,7 @@
 #include <QWidget>
 
 #include "FeatureSearchDock.h"
+#include "DockLayout.h"
 
 
 namespace
@@ -384,8 +385,8 @@ GPlatesQtWidgets::FeatureSearchDock::set_up_ui()
 	outer->addWidget(d_search_edit);
 
 	// "Only features active at current age" filter checkbox.
-	d_active_only_checkbox = new QCheckBox(
-			tr("Only features active at the current reconstruction age"), container);
+	d_active_only_checkbox = new QCheckBox(tr("Only active at current age"), container);
+	d_active_only_checkbox->setToolTip(tr("Only list features that exist at the current reconstruction age"));
 	d_active_only_checkbox->setChecked(false);
 	outer->addWidget(d_active_only_checkbox);
 
@@ -408,20 +409,10 @@ GPlatesQtWidgets::FeatureSearchDock::set_up_ui()
 	}
 	outer->addWidget(d_status_label);
 
-	container->setMinimumWidth(0);
-	d_results_list->setMinimumWidth(0);
-	this->setMinimumWidth(0);
-	// Ignored horizontal sizeHint so the dock-area splitter can resize us
-	// freely when docked into the main window (Expanding was claiming all
-	// available width and pinning the splitter). Mirrors the working pattern
-	// in AbsoluteFrameStatsDock.
-	container->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-
-	setWidget(container);
-
-	// Re-pin a sensible minimum width and an initial size after setWidget.
-	this->setMinimumWidth(280);
-	resize(420, height());
+	// In a scroll area, so the dock has (almost) no minimum width: a minimum adds to the main
+	// window's minimum width, and in a narrow (tiled) window that left no room to drag the
+	// separator at all. The dock's width is remembered by DockSizeKeeper.
+	setWidget(wrap_in_scroll_area(container, this));
 }
 
 

@@ -383,6 +383,19 @@ namespace GPlatesQtWidgets
 		set_visual_layers_dialog_visibility(
 				bool visible);
 
+		/**
+		 * Creates the (initially hidden) "Layers" dock containing the visual layers dialog.
+		 */
+		void
+		create_layers_dock();
+
+		/**
+		 * Groups the right-hand panels (Layers, Feature Search, Absolute Frame Stats) into one
+		 * tabbed column, remembers the panels' sizes, and widens the dock separators (gplates_cc).
+		 */
+		void
+		set_up_side_panels();
+
 		void
 		handle_window_menu_about_to_show();
 
@@ -479,10 +492,6 @@ namespace GPlatesQtWidgets
 
 		void
 		handle_colour_scheme_delegator_changed();
-
-		void
-		handle_visual_layer_added(
-				size_t index);
 
 		void
 		open_new_window();
@@ -626,6 +635,12 @@ namespace GPlatesQtWidgets
 		 * collections. Toggled from the Window menu and via Cmd+F.
 		 */
 		QPointer<FeatureSearchDock> d_feature_search_dock_ptr;
+
+		/**
+		 * The "Layers" dock holding the VisualLayersDialog (the Layers panel). Docked in the main
+		 * window rather than a separate window so that it stays with its own GPlates instance.
+		 */
+		QPointer<DockWidget> d_layers_dock_ptr;
 
 		/**
 		 * The central widget in the main window containing everything except the menubar,

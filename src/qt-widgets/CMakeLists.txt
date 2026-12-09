@@ -135,6 +135,8 @@ set(srcs
     DigitisationWidget.cc
     DigitisationWidget.h
     DigitisationWidgetUi.ui
+    DockLayout.cc
+    DockLayout.h
     DockWidget.cc
     DockWidget.h
     DrawStyleDialog.cc

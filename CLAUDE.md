@@ -242,6 +242,52 @@ reconstruction time box leaves the box: `TimeControlWidget::leave_spinbox()` emi
 Escape: via `eventFilter()`), `ReconstructionViewWidget` focuses the active view (globe or
 map), and if nothing takes focus the spin box clears its focus.
 
+### Layers panel is a dock (not a separate window)
+Upstream's Layers window (`VisualLayersDialog`, a `Qt::Window` dialog) floated independently, so
+with several instances in a tiling window manager (AeroSpace) one instance's Layers window covered
+the others. It is now created with `Qt::Widget` and embedded in a `DockWidget` "Layers"
+(`ViewportWindow::create_layers_dock()`, object name `Dock_Layers`), docked at the right, hidden
+by default (upstream auto-opened it on the first layer; that is removed) - only Window > Show
+Layers shows it. `VisualLayersDialog::reject()` is a no-op
+so Escape can't blank the dock. Code that shows/hides it goes through the dock
+(`set_visual_layers_dialog_visibility()`, `Dialogs::pop_up_visual_layers_dialog()`);
+`dialogs().visual_layers_dialog()` is still the parent for its sub-dialogs (the dialog sits in a
+scroll area inside the dock, so look for the dock among its ancestors). Dragged out to float,
+the dock is a Qt::Tool window (macOS hides it while the instance is inactive).
+
+### Side panels: one tabbed column, resizable in narrow (tiled) windows
+Measured cause of "docked panels can't be resized / open at random widths" (2026-12-09): in an
+AeroSpace tile (~780 px) the window was narrower than QMainWindow's minimum width (1077 px: central
+widget 737 + canvas tool bar 115 + Layers 223), so every part sat at its minimum, the separator
+could not move and `resizeDocks()` was a no-op; a panel's width was whatever was left when it opened.
+Fixes (keep them - re-adding hard minimum widths brings the problem back):
+- Central widget minimum ~350 px: `ResponsiveRow` (ReconstructionViewWidget.cc) hides optional
+  controls when a row is too narrow - animation controls in the time bar; camera then mouse
+  coordinates in the view bar. Projection combo and time slider shrink. Task Panel keeps its 183 px.
+- No minimum widths on the right-hand docks: Layers and Feature Search sit in a scroll area
+  (`wrap_in_scroll_area()`), Absolute Frame Stats already did.
+- Layers, Feature Search and Absolute Frame Stats are tabs of one right-hand column
+  (`ViewportWindow::set_up_side_panels()`, tabs at the top); opening one from the Window menu raises its tab.
+- `DockSizeKeeper` (src/qt-widgets/DockLayout.h/.cc) remembers one size per dock area in QSettings
+  (`gplates_cc/dock_size/right|bottom|...`, shared by all instances), saved when a separator drag
+  ends, applied when a panel is shown/re-docked; default right width 320, never more than 45 % of
+  the window or more than the central widget can give up.
+- `DockSeparatorStyle` (QProxyStyle on the main window only): 7 px separators drawn as a thin line,
+  highlighted on hover; the globe/Task Panel splitter handle is 7 px too.
+To check layout minimums, measure in a narrow window (~780 px), not a wide one.
+
+### Build note: Homebrew Qt 6 headers
+Homebrew links Qt 6 (`qtbase`, a dependency of qwt/vtk/...) into `/opt/homebrew/include`, which is
+an include path for GDAL etc., so `<QtCore/QtCore>` could resolve to Qt 6 and fail
+("division by zero in preprocessor expression" at `QT_CONFIG(...)`). `src/CMakeLists.txt` puts the
+Qt 5 keg's `include/` first (`GPLATES_QT5_PREFIX`). Other Homebrew-upgrade breakages seen
+(2026-12-05): GDAL 3.13 made `GDALDriver::GetMetadata()` return `CSLConstList`
+(GdalRasterWriter.cc now uses that type); and when `boost-python3` moves to a newer Python
+(`libboost_python3XY`), GPlates must be reconfigured for the same Python
+(`cmake -U '_Python3_*' -U 'Python3_*' -DPython3_EXECUTABLE=/opt/homebrew/bin/python3.XY .`),
+otherwise it starts with "Python Initialization Failed". Check with
+`otool -L build/bin/gplates.app/Contents/MacOS/gplates | grep -i python` (both must be the same 3.XY).
+
 ## Conventions
 - Smart pointers: GPlatesUtils::non_null_intrusive_ptr extensively used
 - Visitor pattern: RenderedGeometryVisitor, ReconstructionGeometryVisitor, FeatureVisitor

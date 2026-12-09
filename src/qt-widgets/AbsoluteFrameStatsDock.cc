@@ -359,13 +359,9 @@ GPlatesQtWidgets::AbsoluteFrameStatsDock::set_up_ui()
 	scroll->setFrameShape(QFrame::NoFrame);
 	setWidget(scroll);
 
-	// Pin a minimum width so the dock can never open narrower than what's
-	// needed to display all 5 table columns readably. Above this minimum the
-	// columns auto-stretch to share whatever width the user gives the dock.
-	// resize() alone is unreliable on macOS (Qt restores from saved state)
-	// — minimum size is enforced.
-	this->setMinimumWidth(440);
-	resize(440, height());
+	// No minimum width: a minimum adds to the main window's minimum width, and in a narrow
+	// (tiled) window that left no room to drag the separator at all. The scroll area shows a
+	// horizontal scroll bar instead. The dock's width is remembered by DockSizeKeeper.
 }
 
 

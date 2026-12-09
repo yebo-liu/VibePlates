@@ -60,15 +60,15 @@ namespace GPlatesQtWidgets
 				ViewportWindow *viewport_window,
 				QWidget *parent_ = NULL);
 
-	protected:
+	public Q_SLOTS:
 
+		/**
+		 * No-op: the Layers panel is embedded in the main window's "Layers" dock, so Escape
+		 * (which a QDialog turns into reject()) must not hide it and leave an empty dock.
+		 */
 		void
-		showEvent(
-				QShowEvent *event) override;
-
-	private:
-
-		bool d_ignore_cycle_applied = false;
+		reject() override
+		{  }
 	};
 }
 

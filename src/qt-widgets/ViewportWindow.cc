@@ -63,6 +63,7 @@
 #include <QWidget>
 
 #include "ViewportWindow.h"
+#include "DockLayout.h"
 
 #include "ActionButtonBox.h"
 #include "CanvasToolBarDockWidget.h"
@@ -124,6 +125,7 @@
 #include "gui/ImportMenu.h"
 #include "gui/AgentCommandServer.h"
 #include "gui/InstanceRegistry.h"
+#include "gui/MacOSWindowUtils.h"
 #include "gui/PythonManager.h"
 #include "gui/RenderSettings.h"
 #include "gui/SessionMenu.h"
@@ -451,12 +453,9 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 			this,
 			SLOT(handle_colour_scheme_delegator_changed()));
 
-	// Get notified about visual layers being added so we can open the layers dialog.
-	QObject::connect(
-			&(get_view_state().get_visual_layers()),
-			SIGNAL(layer_added(size_t)),
-			this,
-			SLOT(handle_visual_layer_added(size_t)));
+	// NOTE: upstream opened the Layers window automatically when the first layer was added.
+	// gplates_cc starts with the Layers panel (a dock) hidden; it is shown only via
+	// Window > Show Layers.
 
 	// Get notified about project filename changes so we can change the project filename in
 	// the window title.
@@ -515,12 +514,14 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
     // This is so it can listen for signals before it first pops up
     // (which is when the first layer is added).
 	dialogs().visual_layers_dialog();
+	create_layers_dock();
+	set_up_side_panels();
 
 	// Cmd+` cycles through GPlates *instances* (separate OS processes). On press,
 	// we look up our own rank in the InstanceRegistry and activate the next one,
 	// wrapping around. With only one instance running this is a no-op (other
 	// than ensuring our own main window is focused). The NSWindowCollectionBehavior
-	// IgnoresCycle on the Layers dialog keeps macOS's native ⌘` from cycling to it.
+	// IgnoresCycle on the Layers dock (when floating) keeps macOS's native ⌘` from cycling to it.
 	QShortcut *cycle_to_next_instance_shortcut = new QShortcut(
 			QKeySequence(Qt::CTRL + Qt::Key_QuoteLeft),
 			this);
@@ -632,13 +633,6 @@ GPlatesQtWidgets::ViewportWindow::display()
 	//
 	// Then call functions that rely on the main window being visible.
 	//
-
-	// Re-position the visual layers dialog relative to the main window.
-	//
-	// We do this here because the visual layers dialog now gets created in the ViewportWindow
-	// constructor (so it can receive signals earlier) and hence parent (ViewportWindow) geometry
-	// queries are not valid (because ViewportWindow is not yet visible at that stage).
-	GPlatesQtWidgets::QtWidgetUtils::reposition_to_side_of_parent(&dialogs().visual_layers_dialog());
 
 	// Activate the default canvas tool which checks for visibility of the main view canvas.
 	// In particular this needs to be done after the globe canvas is visible otherwise the default
@@ -1294,21 +1288,94 @@ void
 GPlatesQtWidgets::ViewportWindow::set_visual_layers_dialog_visibility(
 		bool visible)
 {
-	if (visible)
+	if (!d_layers_dock_ptr)
 	{
-		dialogs().visual_layers_dialog().pop_up();
+		return;
 	}
-	else
+
+	if (!visible)
 	{
-		dialogs().visual_layers_dialog().hide();
+		d_layers_dock_ptr->hide();
+		return;
 	}
+
+	d_layers_dock_ptr->show();
+	d_layers_dock_ptr->raise();  // selects its tab in the right-hand column (or raises it if floating)
+}
+
+
+void
+GPlatesQtWidgets::ViewportWindow::create_layers_dock()
+{
+	d_layers_dock_ptr = new DockWidget(tr("Layers"), *d_dock_state_ptr, *this, QString("Layers"));
+	// In a scroll area so the panel can be narrower than the dialog's minimum width (scroll bars
+	// appear instead of the dock refusing to shrink).
+	d_layers_dock_ptr->setWidget(wrap_in_scroll_area(&dialogs().visual_layers_dialog(), d_layers_dock_ptr));
+	// Where the floating Layers window used to sit: to the right of the main window's contents.
+	d_layers_dock_ptr->dock_at_right();
+	d_layers_dock_ptr->hide();  // off by default; shown via Window > Show Layers
+
+	// When dragged out to float, keep macOS's native Cmd+` from cycling to it (as for the old
+	// Layers window). A floating dock is a Qt::Tool window, which macOS hides while this GPlates
+	// instance is not the active application.
+	QObject::connect(
+			d_layers_dock_ptr.data(),
+			&QDockWidget::topLevelChanged,
+			this,
+			[this](bool floating)
+			{
+				if (floating && d_layers_dock_ptr)
+				{
+					GPlatesGui::MacOSWindowUtils::exclude_from_window_cycle(d_layers_dock_ptr.data());
+				}
+			});
+}
+
+
+void
+GPlatesQtWidgets::ViewportWindow::set_up_side_panels()
+{
+	// One right-hand column: Layers, Feature Search and Absolute Frame Stats are tabs of the same
+	// dock group, so there is a single panel width to manage (tabs show only when more than one
+	// of them is open). Hidden docks keep their place in the group until shown.
+	setTabPosition(Qt::RightDockWidgetArea, QTabWidget::North);
+	if (d_layers_dock_ptr && d_feature_search_dock_ptr && d_absolute_frame_stats_dock_ptr)
+	{
+		tabifyDockWidget(d_layers_dock_ptr, d_feature_search_dock_ptr);
+		tabifyDockWidget(d_feature_search_dock_ptr, d_absolute_frame_stats_dock_ptr);
+
+		// Opening a panel from the Window menu brings its tab to the front (Qt's toggle-view
+		// action only shows it, which leaves it behind the current tab).
+		for (QDockWidget *dock : { static_cast<QDockWidget *>(d_feature_search_dock_ptr),
+								   static_cast<QDockWidget *>(d_absolute_frame_stats_dock_ptr) })
+		{
+			QObject::connect(
+					dock->toggleViewAction(), &QAction::triggered,
+					dock,
+					[dock](bool checked) { if (checked) dock->raise(); });
+		}
+	}
+
+	// Remember the panels' width (right column) and height (bottom search results), shared by
+	// all instances, and restore it whenever a panel is shown.
+	DockSizeKeeper *dock_size_keeper = new DockSizeKeeper(*this);
+	dock_size_keeper->track(d_layers_dock_ptr);
+	dock_size_keeper->track(d_feature_search_dock_ptr);
+	dock_size_keeper->track(d_absolute_frame_stats_dock_ptr);
+	dock_size_keeper->track(d_search_results_dock_ptr);
+
+	// Wider, easy-to-grab separators between the panels and the globe (macOS uses 1 pixel).
+	// Only the main window gets this style; its child widgets keep the normal one.
+	DockSeparatorStyle *separator_style = new DockSeparatorStyle();
+	separator_style->setParent(this);
+	setStyle(separator_style);
 }
 
 
 void
 GPlatesQtWidgets::ViewportWindow::handle_window_menu_about_to_show()
 {
-	action_Show_Layers->setChecked(dialogs().visual_layers_dialog().isVisible());
+	action_Show_Layers->setChecked(d_layers_dock_ptr && d_layers_dock_ptr->isVisible());
 }
 
 
@@ -2070,22 +2137,6 @@ GPlatesQtWidgets::ViewportWindow::handle_alt_n_pressed(
 		return;
 	}
 	GPlatesGui::InstanceRegistry::activate_process_by_pid(target_pid);
-}
-
-
-void
-GPlatesQtWidgets::ViewportWindow::handle_visual_layer_added(
-		size_t added)
-{
-	set_visual_layers_dialog_visibility(true);
-
-	// Disconnect from signal so that we only open the Layers dialog automatically
-	// the first time a visual layer is added.
-	QObject::disconnect(
-			&(get_view_state().get_visual_layers()),
-			SIGNAL(layer_added(size_t)),
-			this,
-			SLOT(handle_visual_layer_added(size_t)));
 }
 
 
