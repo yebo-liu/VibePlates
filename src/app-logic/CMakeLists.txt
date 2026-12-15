@@ -106,6 +106,8 @@ set(srcs
     AbsoluteFrameStats.h
     KinematicViolationDetector.cc
     KinematicViolationDetector.h
+    ModelIssues.cc
+    ModelIssues.h
     PlateOptimisationGradient.cc
     PlateOptimisationGradient.h
     PlateBoundaryStats.cc
