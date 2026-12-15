@@ -51,8 +51,11 @@ namespace GPlatesAppLogic
 		 */
 		double rate_threshold_cm_per_yr = 2.0;
 
-		//! Report crust if at least this fraction of its area is on a wrong host.
+		//! Report crust if at least this fraction of its area is on a wrong host...
 		double min_wrong_fraction = 0.25;
+
+		//! ...or at least this much of it (km^2; owncheck.py's tolerance, 0.05 Mkm^2).
+		double min_wrong_area_km2 = 50000.0;
 
 		/**
 		 * Area represented by one sample point (km^2): the samples are the points of one global
@@ -124,7 +127,7 @@ namespace GPlatesAppLogic
 	 * a deforming network (@a networks - crust there need not move rigidly with the plate below) are
 	 * not counted as wrong. Crust polygons of one layer with the same feature name (or, unnamed, the
 	 * same feature) and plate ID are reported together. Returns the crust with at least the minimum
-	 * wrong fraction, largest wrong area first.
+	 * wrong fraction or wrong area, largest wrong area first.
 	 */
 	std::vector<CrustOwnershipProblem>
 	check_crust_ownership(

@@ -529,7 +529,8 @@ GPlatesAppLogic::check_crust_ownership(
 		}
 
 		const double wrong_fraction = group.wrong_area / group.area;
-		if (wrong_fraction < settings.min_wrong_fraction)
+		if (wrong_fraction < settings.min_wrong_fraction &&
+			group.wrong_area < settings.min_wrong_area_km2)
 		{
 			continue;
 		}

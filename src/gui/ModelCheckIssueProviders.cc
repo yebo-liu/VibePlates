@@ -78,6 +78,16 @@ namespace
 	}
 
 
+	//! A fraction as a whole percentage ("<1" for a small non-zero fraction).
+	QString
+	percent(
+			const double &fraction)
+	{
+		const long long value = std::llround(100.0 * fraction);
+		return (value == 0 && fraction > 0.0) ? QString("<1") : QString::number(static_cast<qlonglong>(value));
+	}
+
+
 	QString
 	plate_text(
 			const boost::optional<GPlatesModel::integer_plate_id_type> &plate_id)
@@ -374,11 +384,12 @@ namespace
 				const QString polygons = (problem.num_polygons > 1)
 						? QObject::tr(", %1 polygons").arg(problem.num_polygons)
 						: QString();
-				issue.title = QObject::tr("Crust%1 (plate %2%3): %4% on plate %5, which moves %6 cm/yr relative to it")
+				issue.title = QObject::tr("Crust%1 (plate %2%3): %4 km\u00b2 (%5%) on plate %6, which moves %7 cm/yr relative to it")
 						.arg(quoted_name(problem.feature_name))
 						.arg(problem.crust_plate_id)
 						.arg(polygons)
-						.arg(rounded(100.0 * problem.host_fraction))
+						.arg(rounded(problem.host_fraction * problem.crust_area_km2))
+						.arg(percent(problem.host_fraction))
 						.arg(problem.host_plate_id)
 						.arg(problem.mean_rate_cm_per_yr, 0, 'f', 1);
 				issue.detail = QObject::tr(
@@ -394,16 +405,16 @@ namespace
 						.arg(problem.num_polygons)
 						.arg(crust_layers[problem.crust_layer_index].name)
 						.arg(problem.feature_id)
-						.arg(rounded(100.0 * problem.wrong_fraction))
+						.arg(percent(problem.wrong_fraction))
 						.arg(rounded(problem.wrong_area_km2))
 						.arg(settings.rate_threshold_cm_per_yr)
 						.arg(reconstruction_time)
-						.arg(rounded(100.0 * problem.host_fraction))
+						.arg(percent(problem.host_fraction))
 						.arg(problem.host_plate_id)
 						.arg(quoted_name(problem.host_feature_name))
 						.arg(problem.host_feature_id)
-						.arg(rounded(100.0 * problem.gap_fraction))
-						.arg(rounded(100.0 * problem.overlap_fraction))
+						.arg(percent(problem.gap_fraction))
+						.arg(percent(problem.overlap_fraction))
 						.arg(problem.num_samples)
 						.arg(settings.sample_cell_area_km2);
 				issue.time = reconstruction_time;
