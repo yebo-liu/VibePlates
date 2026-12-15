@@ -506,6 +506,12 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 			&GPlatesAppLogic::FeatureCollectionFileState::file_state_changed,
 			this,
 			[this]() { set_window_title(d_last_project_filename); });
+	// ...and when files get or lose unsaved changes (the title's leading bullet).
+	QObject::connect(
+			d_unsaved_changes_tracker_ptr.data(),
+			&GPlatesGui::UnsavedChangesTracker::unsaved_feature_collections_changed,
+			this,
+			[this]() { set_window_title(d_last_project_filename); });
 
 	install_instance_switch_shortcuts();
 
@@ -732,6 +738,32 @@ GPlatesQtWidgets::ViewportWindow::connect_file_menu_actions()
 	QObject::connect(quick_open_project_action, &QAction::triggered,
 			this, &ViewportWindow::pop_up_quick_open_project_dialog);
 
+	// File > Save All Changed Files: what the Save All Changes button in Manage Feature Collections
+	// does (saves every named file with unsaved changes). Placed after Open Feature Collection.
+	QAction *save_all_changed_files_action = new QAction(tr("Save &All Changed Files"), this);
+	save_all_changed_files_action->setObjectName("action_Save_All_Changed_Files");
+	save_all_changed_files_action->setShortcut(QKeySequence(Qt::CTRL + Qt::ALT + Qt::Key_S));
+	save_all_changed_files_action->setShortcutContext(Qt::ApplicationShortcut);
+	save_all_changed_files_action->setStatusTip(tr("Save every loaded file that has unsaved changes."));
+	const QList<QAction *> file_menu_actions = menu_File->actions();
+	const int open_files_action_index = file_menu_actions.indexOf(action_Open_Feature_Collection);
+	menu_File->insertAction(
+			(open_files_action_index >= 0 && open_files_action_index + 1 < file_menu_actions.size())
+					? file_menu_actions[open_files_action_index + 1]
+					: action_Open_Project,
+			save_all_changed_files_action);
+	QObject::connect(save_all_changed_files_action, &QAction::triggered,
+			this,
+			[this]()
+			{
+				if (!d_unsaved_changes_tracker_ptr->has_unsaved_feature_collections())
+				{
+					status_message(tr("No files have unsaved changes."), 3000);
+					return;
+				}
+				d_file_io_feedback_ptr->save_all(false/*include_unnamed_files*/, true/*only_unsaved_changes*/);
+			});
+
 	// Show the status tips related to projects/sessions in the status bar.
 	// This is needed since the status tips don't appear to show on some platforms.
 	QObject::connect(
@@ -800,7 +832,13 @@ GPlatesQtWidgets::ViewportWindow::connect_edit_menu_actions()
 	// correct shortcut.
 	// The new actions will be linked to the QUndoGroup appropriately.
 	d_undo_action_ptr->setShortcut(action_Undo_Placeholder->shortcut());
-	d_redo_action_ptr->setShortcut(action_Redo_Placeholder->shortcut());
+	// Redo: the platform's standard keys (Cmd+Shift+Z on macOS) and the placeholder's (Ctrl+Y).
+	QList<QKeySequence> redo_shortcuts = QKeySequence::keyBindings(QKeySequence::Redo);
+	if (!redo_shortcuts.contains(action_Redo_Placeholder->shortcut()))
+	{
+		redo_shortcuts.append(action_Redo_Placeholder->shortcut());
+	}
+	d_redo_action_ptr->setShortcuts(redo_shortcuts);
 	d_undo_action_ptr->setIcon(action_Undo_Placeholder->icon());
 	d_redo_action_ptr->setIcon(action_Redo_Placeholder->icon());
 	menu_Edit->insertAction(action_Undo_Placeholder, d_undo_action_ptr);
@@ -2033,6 +2071,13 @@ GPlatesQtWidgets::ViewportWindow::set_window_title(
 	if (rank)
 	{
 		window_title.prepend(QString("[%1] ").arg(rank.get()));
+	}
+
+	// A leading bullet while any loaded file has unsaved changes (tiling window managers show titles).
+	if (d_unsaved_changes_tracker_ptr &&
+		d_unsaved_changes_tracker_ptr->has_unsaved_feature_collections())
+	{
+		window_title.prepend(QString(QChar(0x2022)) + " ");
 	}
 
 	setWindowTitle(window_title);

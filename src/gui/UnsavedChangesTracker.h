@@ -167,6 +167,17 @@ namespace GPlatesGui
 		handle_model_has_changed();
 
 
+	Q_SIGNALS:
+
+		/**
+		 * Emitted when the answer of @a has_unsaved_feature_collections changes
+		 * (used to mark the main window title).
+		 */
+		void
+		unsaved_feature_collections_changed(
+				bool has_unsaved_feature_collections);
+
+
 	private Q_SLOTS:
 
 		void
@@ -277,6 +288,11 @@ namespace GPlatesGui
 		 * Sometimes I think the STL is too damn clever for its own good.
 		 */
 		loaded_files_container_type d_loaded_files;
+
+		/**
+		 * The answer of @a has_unsaved_feature_collections when last checked.
+		 */
+		bool d_had_unsaved_feature_collections;
 	};
 }
 

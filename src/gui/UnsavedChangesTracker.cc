@@ -157,7 +157,8 @@ GPlatesGui::UnsavedChangesTracker::UnsavedChangesTracker(
 	d_warning_dialog_ptr(new GPlatesQtWidgets::UnsavedChangesWarningDialog(d_viewport_window_ptr)),
 	d_file_state_ptr(&file_state_),
 	d_feature_collection_file_io_ptr(&feature_collection_file_io_),
-	d_session_management_ptr(&session_management_)
+	d_session_management_ptr(&session_management_),
+	d_had_unsaved_feature_collections(false)
 {
 	setObjectName("UnsavedChangesTracker");
 	connect_to_file_state_signals();
@@ -274,7 +275,8 @@ GPlatesGui::UnsavedChangesTracker::load_project_event_hook()
 void
 GPlatesGui::UnsavedChangesTracker::handle_model_has_changed()
 {
-	if (has_unsaved_feature_collections()) {
+	const bool has_unsaved = has_unsaved_feature_collections();
+	if (has_unsaved) {
 		// Build a tooltip to list the files which need saving.
 		QStringList files = list_unsaved_feature_collection_filenames();
 		QString tip;
@@ -298,6 +300,12 @@ GPlatesGui::UnsavedChangesTracker::handle_model_has_changed()
 	// Update the highlighting on the rows of the Manage Feature Collections Dialog
 	// (don't update() as that will cause the table to be destroyed and rebuilt).
 	manage_feature_collections_dialog().highlight_unsaved_changes();
+
+	if (has_unsaved != d_had_unsaved_feature_collections)
+	{
+		d_had_unsaved_feature_collections = has_unsaved;
+		Q_EMIT unsaved_feature_collections_changed(has_unsaved);
+	}
 }
 
 

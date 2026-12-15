@@ -177,6 +177,8 @@ set(srcs
     LayerPainter.h
     LinkedWindows.cc
     LinkedWindows.h
+    LoadedFileWatcher.cc
+    LoadedFileWatcher.h
     LogFilterModel.cc
     LogFilterModel.h
     Map.cc
