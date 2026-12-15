@@ -41,6 +41,8 @@ set(srcs
     AssignReconstructionPlateIdsDialog.cc
     AssignReconstructionPlateIdsDialog.h
     AssignReconstructionPlateIdsDialogUi.ui
+    BottomPanelAutoShow.cc
+    BottomPanelAutoShow.h
     CalculateReconstructionPoleDialog.cc
     CalculateReconstructionPoleDialog.h
     CalculateReconstructionPoleDialogUi.ui
@@ -262,6 +264,8 @@ set(srcs
     ExportVelocityOptionsWidget.cc
     ExportVelocityOptionsWidget.h
     ExportVelocityOptionsWidgetUi.ui
+    FeaturePanelDock.cc
+    FeaturePanelDock.h
     FeaturePropertiesDialog.cc
     FeaturePropertiesDialog.h
     FeaturePropertiesDialogUi.ui
@@ -277,6 +281,10 @@ set(srcs
     FlowlinePropertiesWidget.cc
     FlowlinePropertiesWidget.h
     FlowlinePropertiesWidgetUi.ui
+    FrameStatsChartsWidget.cc
+    FrameStatsChartsWidget.h
+    FrameStatsSweepWidget.cc
+    FrameStatsSweepWidget.h
     FriendlyLineEdit.cc
     FriendlyLineEdit.h
     GenerateDeformingMeshPointsDialog.cc

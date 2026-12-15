@@ -40,7 +40,7 @@
 #include "app-logic/TRSUtils.h"
 #include "app-logic/TotalReconstructionSequencePlateIdFinder.h"
 #include "app-logic/TotalReconstructionSequenceTimePeriodFinder.h"
-#include "gui/StageRotationRates.h"
+#include "app-logic/StageRotationRates.h"
 #include "model/PropertyValueFinder.h"
 #include "model/FeatureHandle.h"
 #include "model/FeatureVisitor.h"
@@ -590,8 +590,8 @@ GPlatesQtWidgets::EditTotalReconstructionSequenceWidget::EditTotalReconstruction
 					"(the stage pole is in the tooltip of each rate).\n"
 					"Red: above %1 \u00b0/Myr - usually a typo in this pole or the one before it.\n"
 					"Orange: over %2x the neighbouring stages - a typo, or a real change in motion.")
-						.arg(GPlatesGui::StageRotationRates::SPIKE_THRESHOLD_DEG_PER_MYR)
-						.arg(GPlatesGui::StageRotationRates::JUMP_RATIO));
+						.arg(GPlatesAppLogic::StageRotationRates::SPIKE_THRESHOLD_DEG_PER_MYR)
+						.arg(GPlatesAppLogic::StageRotationRates::JUMP_RATIO));
 	}
 
 	// FIXME: In addition to any text in label_validation, 
@@ -1153,9 +1153,9 @@ namespace
 
 	QString
 	format_stage_rate_tooltip(
-			const GPlatesGui::StageRotationRates::StageRate &stage_rate)
+			const GPlatesAppLogic::StageRotationRates::StageRate &stage_rate)
 	{
-		using GPlatesGui::StageRotationRates::StageRate;
+		using GPlatesAppLogic::StageRotationRates::StageRate;
 
 		const QLocale locale_;
 		switch (stage_rate.status)
@@ -1193,13 +1193,13 @@ namespace
 		if (stage_rate.is_spike)
 		{
 			tooltip += QObject::tr("\nAbove %1 \u00b0/Myr - check this pole and the one before it for a typo.")
-					.arg(GPlatesGui::StageRotationRates::SPIKE_THRESHOLD_DEG_PER_MYR);
+					.arg(GPlatesAppLogic::StageRotationRates::SPIKE_THRESHOLD_DEG_PER_MYR);
 		}
 		if (stage_rate.is_jump)
 		{
 			tooltip += QObject::tr("\nOver %1x the neighbouring stages (median %2 \u00b0/Myr) - "
 					"a typo in this pole or the one before it, or a real change in motion.")
-					.arg(GPlatesGui::StageRotationRates::JUMP_RATIO)
+					.arg(GPlatesAppLogic::StageRotationRates::JUMP_RATIO)
 					.arg(locale_.toString(stage_rate.neighbour_median_deg_per_myr, 'f', 3));
 		}
 		return tooltip;
@@ -1210,8 +1210,8 @@ namespace
 void
 GPlatesQtWidgets::EditTotalReconstructionSequenceWidget::refresh_rate_column()
 {
-	using GPlatesGui::StageRotationRates::Pole;
-	using GPlatesGui::StageRotationRates::StageRate;
+	using GPlatesAppLogic::StageRotationRates::Pole;
+	using GPlatesAppLogic::StageRotationRates::StageRate;
 
 	// Setting the Rate cells must not count as the user editing the table.
 	const QSignalBlocker signal_blocker(table_sequences);
@@ -1239,7 +1239,7 @@ GPlatesQtWidgets::EditTotalReconstructionSequenceWidget::refresh_rate_column()
 				read_table_cell_number(table_sequences, row, ColumnNames::ANGLE, pole.angle_degrees);
 	}
 
-	const std::vector<StageRate> stage_rates = GPlatesGui::StageRotationRates::calculate_stage_rates(poles);
+	const std::vector<StageRate> stage_rates = GPlatesAppLogic::StageRotationRates::calculate_stage_rates(poles);
 
 	static const QColor DISABLED_COLOUR(Qt::gray);
 	static const QColor SPIKE_COLOUR(255, 175, 175);

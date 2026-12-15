@@ -21,10 +21,11 @@
 #include <vector>
 #include <QDebug>
 #include <QFont>
-#include <QFormLayout>
+#include <QGridLayout>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QLocale>
 #include <QScrollArea>
 #include <QSizePolicy>
 #include <QTableWidgetItem>
@@ -33,6 +34,8 @@
 #include <boost/foreach.hpp>
 
 #include "AbsoluteFrameStatsDock.h"
+
+#include "FrameStatsSweepWidget.h"
 
 #include "app-logic/ApplicationState.h"
 #include "app-logic/Layer.h"
@@ -51,6 +54,7 @@
 
 #include "gui/Colour.h"
 #include "gui/FeatureFocus.h"
+#include "gui/FrameStatsSweep.h"
 #include "gui/PlateIdColourPalettes.h"
 
 #include "maths/MathsUtils.h"
@@ -100,6 +104,15 @@ GPlatesQtWidgets::AbsoluteFrameStatsDock::AbsoluteFrameStatsDock(
 	d_header_label(NULL),
 	d_nr_value_label(NULL),
 	d_pv_value_label(NULL),
+	d_tm_abs_value_label(NULL),
+	d_tm_mean_value_label(NULL),
+	d_tm_std_value_label(NULL),
+	d_spreading_value_label(NULL),
+	d_subduction_length_value_label(NULL),
+	d_ridge_length_value_label(NULL),
+	d_frame_stats_sweep(new GPlatesGui::FrameStatsSweep(application_state, this)),
+	d_sweep_widget(NULL),
+	d_refresh_pending(false),
 	d_plate_table(NULL),
 	d_optgrad_table(NULL),
 	d_arrows_checkbox(NULL),
@@ -147,6 +160,10 @@ GPlatesQtWidgets::AbsoluteFrameStatsDock::AbsoluteFrameStatsDock(
 
 	QObject::connect(d_poles_checkbox, SIGNAL(toggled(bool)),
 			this, SLOT(handle_poles_toggled(bool)));
+
+	// Stats are only computed while the panel is visible (or its globe overlays are on).
+	QObject::connect(this, SIGNAL(visibilityChanged(bool)),
+			this, SLOT(handle_visibility_changed(bool)));
 
 	rebuild_layer_combo();
 
@@ -228,38 +245,86 @@ GPlatesQtWidgets::AbsoluteFrameStatsDock::set_up_ui()
 	sep->setFrameShadow(QFrame::Sunken);
 	outer->addWidget(sep);
 
-	QFormLayout *form = new QFormLayout();
-	form->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-	form->setFormAlignment(Qt::AlignLeft | Qt::AlignTop);
-	form->setHorizontalSpacing(12);
-	form->setVerticalSpacing(6);
+	// Metrics: caption on the left (wraps when narrow), value on the right.
+	// (A QFormLayout with ignored-size captions showed no captions at all in a narrow panel.)
+	QGridLayout *form = new QGridLayout();
+	form->setContentsMargins(0, 0, 0, 0);
+	form->setHorizontalSpacing(8);
+	form->setVerticalSpacing(4);
+	form->setColumnStretch(0, 1);
+	form->setColumnStretch(1, 0);
 
 	QFont value_font;
 	value_font.setBold(true);
-	value_font.setPointSize(value_font.pointSize() + 2);
 
-	d_nr_value_label = new QLabel(tr("—"), container);
-	d_nr_value_label->setFont(value_font);
-	d_nr_value_label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-	d_nr_value_label->setMinimumWidth(0);
-	QLabel *nr_caption = new QLabel(tr("Net rotation"), container);
-	nr_caption->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-	nr_caption->setMinimumWidth(0);
-	form->addRow(nr_caption, d_nr_value_label);
+	const auto add_form_row =
+			[&](const QString &caption_text, const QString &tooltip) -> QLabel *
+			{
+				const int row = form->rowCount();
+				QLabel *caption = new QLabel(caption_text, container);
+				caption->setWordWrap(true);
+				QSizePolicy caption_size_policy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+				caption_size_policy.setHeightForWidth(true);  // wrap onto a second line when narrow
+				caption->setSizePolicy(caption_size_policy);
+				caption->setMinimumWidth(0);
+				caption->setToolTip(tooltip);
+				QLabel *value_label = new QLabel(tr("—"), container);
+				value_label->setFont(value_font);
+				value_label->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+				value_label->setToolTip(tooltip);
+				value_label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+				form->addWidget(caption, row, 0);
+				form->addWidget(value_label, row, 1);
+				return value_label;
+			};
 
-	d_pv_value_label = new QLabel(tr("—"), container);
-	d_pv_value_label->setFont(value_font);
-	d_pv_value_label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-	d_pv_value_label->setMinimumWidth(0);
-	QLabel *pv_caption = new QLabel(tr("Surface RMS velocity"), container);
-	pv_caption->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-	pv_caption->setMinimumWidth(0);
-	form->addRow(pv_caption, d_pv_value_label);
+	d_nr_value_label = add_form_row(
+			tr("Net rotation"),
+			tr("Net lithospheric rotation of the rigid plates (area-weighted, 2\u00b0 grid), "
+				"session anchor, 1 Myr stage."));
+	d_pv_value_label = add_form_row(
+			tr("RMS velocity"),
+			tr("Area-weighted RMS plate speed over the rigid plates (2\u00b0 grid)."));
 
-	form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-	form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+	// Trench and ridge stats.
+	const QString tm_tooltip = tr(
+			"Trench-orthogonal absolute migration TM\u22a5 along gpml:SubductionZone boundaries with a "
+			"Left/Right subduction polarity: the trench line's own velocity (its plate ID, session anchor, "
+			"1 Myr stage) projected on the trench normal.\n"
+			"Positive = trench RETREAT (moving away from the overriding plate); negative = trench advance.\n"
+			"Samples every 0.5\u00b0, weighted by length; rigid plates only (as gplately's "
+			"tessellate_subduction_zones).");
+	d_tm_abs_value_label = add_form_row(tr("Trench migration |TM\u22a5|"), tm_tooltip);
+	d_tm_mean_value_label = add_form_row(tr("Mean TM\u22a5"), tm_tooltip);
+	d_tm_std_value_label = add_form_row(tr("TM\u22a5 std dev"), tm_tooltip);
+	d_spreading_value_label = add_form_row(
+			tr("Spreading rate, median"),
+			tr("Length-weighted median FULL spreading rate |v_right - v_left| along gpml:MidOceanRidge "
+				"boundaries. Samples whose spreading direction is more than 70\u00b0 from the ridge normal "
+				"(transform-like) are dropped, as in gplately's tessellate_mid_ocean_ridges."));
+	d_subduction_length_value_label = add_form_row(
+			tr("Subduction length"),
+			tr("Total length of the gpml:SubductionZone boundaries used for TM\u22a5."));
+	d_ridge_length_value_label = add_form_row(
+			tr("Ridge length"),
+			tr("Total length of the gpml:MidOceanRidge boundaries used for the spreading rate "
+				"(transform-like parts excluded)."));
 
 	outer->addLayout(form);
+
+	// Time sweep: all the stats over a time range, charted.
+	{
+		QFrame *sweep_separator = new QFrame(container);
+		sweep_separator->setFrameShape(QFrame::HLine);
+		sweep_separator->setFrameShadow(QFrame::Sunken);
+		outer->addWidget(sweep_separator);
+
+		d_sweep_widget = new FrameStatsSweepWidget(
+				*d_frame_stats_sweep,
+				d_view_state.get_animation_controller(),
+				container);
+		outer->addWidget(d_sweep_widget);
+	}
 
 	// Per-plate breakdown table.
 	d_plate_table = new QTableWidget(container);
@@ -373,6 +438,17 @@ GPlatesQtWidgets::AbsoluteFrameStatsDock::handle_reconstructed(
 
 
 void
+GPlatesQtWidgets::AbsoluteFrameStatsDock::handle_visibility_changed(
+		bool visible)
+{
+	if (visible && d_refresh_pending)
+	{
+		refresh_now();
+	}
+}
+
+
+void
 GPlatesQtWidgets::AbsoluteFrameStatsDock::refresh_now()
 {
 	if (d_computing)
@@ -380,12 +456,22 @@ GPlatesQtWidgets::AbsoluteFrameStatsDock::refresh_now()
 		return;
 	}
 
-	// Always recompute when the reconstruction is resolved. We can't safely cache
-	// per (time, anchor) because rotation/topology edits at the same age don't
-	// change those keys but DO change the underlying stats. compute() is ~100-500 ms
-	// on a typical Phanerozoic model, which is fine for slider scrubbing.
+	// Don't spend time on every reconstruction while nobody looks: compute when the panel is shown
+	// again - unless the globe overlays (which follow the stats) are on.
+	const bool overlays_on = (d_arrows_checkbox && d_arrows_checkbox->isChecked()) ||
+			(d_poles_checkbox && d_poles_checkbox->isChecked());
+	if (!isVisible() && !overlays_on)
+	{
+		d_refresh_pending = true;
+		return;
+	}
+	d_refresh_pending = false;
+
+	// Cached per (time, anchor, model state): rotation/topology edits clear the cache
+	// (FrameStatsSweep tracks the topology layers' subject tokens), so scrubbing back to a
+	// time already seen - or swept - is instant.
 	d_computing = true;
-	d_cached_stats = GPlatesAppLogic::compute_absolute_frame_stats(d_application_state);
+	d_cached_stats = d_frame_stats_sweep->get_current_stats();
 	d_computing = false;
 
 	update_display(d_cached_stats);
@@ -414,6 +500,43 @@ GPlatesQtWidgets::AbsoluteFrameStatsDock::update_display(
 			: stats.surface_velocity_rms_mm_per_yr / 10.0;
 	d_pv_value_label->setText(
 			format_value_or_dash(pv_cm_per_yr, 2, tr(" cm/yr")));
+
+	const GPlatesAppLogic::FrameBoundaryStatsResult &boundary = stats.boundary;
+	d_tm_abs_value_label->setText(
+			format_value_or_dash(boundary.trench_migration_mean_abs_cm_per_yr, 2, tr(" cm/yr")));
+	if (std::isnan(boundary.trench_migration_mean_cm_per_yr))
+	{
+		d_tm_mean_value_label->setText(tr("—"));
+	}
+	else
+	{
+		const double tm_mean = boundary.trench_migration_mean_cm_per_yr;
+		d_tm_mean_value_label->setText(
+				(tm_mean > 0 ? QString("+") : QString()) +
+				QString::number(tm_mean, 'f', 2) +
+				(tm_mean >= 0 ? tr(" cm/yr retreat") : tr(" cm/yr advance")));
+	}
+	d_tm_std_value_label->setText(
+			format_value_or_dash(boundary.trench_migration_std_cm_per_yr, 2, tr(" cm/yr")));
+	d_spreading_value_label->setText(
+			format_value_or_dash(boundary.spreading_rate_median_cm_per_yr, 2, tr(" cm/yr")));
+	const QLocale locale;
+	d_subduction_length_value_label->setText(
+			stats.n_resolved_plates == 0
+					? tr("—")
+					: locale.toString(qRound(boundary.subduction_length_km)) + tr(" km"));
+	d_ridge_length_value_label->setText(
+			stats.n_resolved_plates == 0
+					? tr("—")
+					: locale.toString(qRound(boundary.ridge_length_km)) + tr(" km"));
+
+	d_header_label->setToolTip(
+			tr("Computed in %1 s (%2 trench and %3 ridge samples).")
+					.arg(QString::number(stats.compute_seconds, 'f', 3))
+					.arg(boundary.num_trench_samples)
+					.arg(boundary.num_ridge_samples));
+
+	d_sweep_widget->set_current_stats(stats);
 
 	// Repopulate the per-plate table.
 	d_plate_table->clearContents();

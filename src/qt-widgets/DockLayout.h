@@ -41,9 +41,9 @@ namespace GPlatesQtWidgets
 	 * column, the height of the bottom strip, ... - stored in QSettings, so it is shared by all
 	 * GPlates instances. It is saved when the user finishes dragging a separator, and applied
 	 * whenever a tracked dock is shown or re-docked (and when the main window is first shown).
-	 * Without a remembered size the right column opens DEFAULT_SIDE_WIDTH wide. A size is never
-	 * applied larger than MAX_WINDOW_FRACTION of the window, so a panel sized in a wide window
-	 * doesn't swallow a narrow (tiled) one.
+	 * Without a remembered size the right column opens DEFAULT_SIDE_WIDTH wide and the bottom panel
+	 * DEFAULT_BOTTOM_HEIGHT high. A size is never applied larger than MAX_WINDOW_FRACTION of the
+	 * window, so a panel sized in a wide window doesn't swallow a narrow (tiled) one.
 	 */
 	class DockSizeKeeper :
 			public QObject
@@ -51,6 +51,7 @@ namespace GPlatesQtWidgets
 	public:
 
 		static const int DEFAULT_SIDE_WIDTH = 320;
+		static const int DEFAULT_BOTTOM_HEIGHT = 200;
 		static constexpr double MAX_WINDOW_FRACTION = 0.45;
 
 		explicit

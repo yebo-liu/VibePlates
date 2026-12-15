@@ -137,6 +137,8 @@ set(srcs
     FileIODirectoryConfigurations.h
     FileIOFeedback.cc
     FileIOFeedback.h
+    FrameStatsSweep.cc
+    FrameStatsSweep.h
     FromQvariantConverter.cc
     FromQvariantConverter.h
     FullScreenMode.cc
@@ -237,8 +239,6 @@ set(srcs
     SmallCircleCanvasToolWorkflow.h
     SphericalGrid.cc
     SphericalGrid.h
-    StageRotationRates.cc
-    StageRotationRates.h
     Stars.cc
     Stars.h
     Symbol.cc

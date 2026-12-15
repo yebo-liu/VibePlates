@@ -104,6 +104,8 @@ set(srcs
     PartitionFeatureUtils.h
     AbsoluteFrameStats.cc
     AbsoluteFrameStats.h
+    FrameBoundaryStats.cc
+    FrameBoundaryStats.h
     KinematicViolationDetector.cc
     KinematicViolationDetector.h
     ModelIssues.cc
@@ -239,6 +241,10 @@ set(srcs
     ResolvedVertexSourceInfo.h
     ReviewListIssueProvider.cc
     ReviewListIssueProvider.h
+    RotationHealth.cc
+    RotationHealth.h
+    RotationHealthProvider.cc
+    RotationHealthProvider.h
     RotationUtils.cc
     RotationUtils.h
     ScalarCoverageEvolution.cc
@@ -255,6 +261,8 @@ set(srcs
     ScalarField3DLayerTask.h
     SmallCircleGeometryPopulator.cc
     SmallCircleGeometryPopulator.h
+    StageRotationRates.cc
+    StageRotationRates.h
     TimeSpanUtils.cc
     TimeSpanUtils.h
     TopologyGeometryResolver.cc

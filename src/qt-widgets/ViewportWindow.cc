@@ -87,6 +87,8 @@
 #include "ProblemsDock.h"
 #include "SearchResultsDockWidget.h"
 #include "TaskPanel.h"
+#include "FeaturePanelDock.h"
+#include "BottomPanelAutoShow.h"
 #include "VisualLayersDialog.h"
 
 #include "api/DeferredApiCall.h"
@@ -99,6 +101,7 @@
 #include "app-logic/FeatureCollectionFileIO.h"
 #include "app-logic/FeatureCollectionFileState.h"
 #include "app-logic/ReconstructionGeometryUtils.h"
+#include "app-logic/RotationHealthProvider.h"
 
 #include "canvas-tools/GeometryOperationState.h"
 #include "canvas-tools/MeasureDistanceState.h"
@@ -132,6 +135,7 @@
 #include "gui/SessionMenu.h"
 #include "gui/TrinketArea.h"
 #include "gui/UnsavedChangesTracker.h"
+#include "gui/LoadedFileWatcher.h"
 #include "gui/UtilitiesMenu.h"
 
 #include "model/Model.h"
@@ -331,7 +335,9 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 	//
 	// Handle cases where user docks canvas toolbar to the left or right while search results dock is at *bottom*.
 	setCorner(Qt::BottomLeftCorner, Qt::LeftDockWidgetArea);
-	setCorner(Qt::BottomRightCorner, Qt::RightDockWidgetArea);
+	// VibePlates: the bottom panel (Clicked / Topology Sections tables) runs under the right-hand
+	// column too, so the tables keep their width when the Feature panel (Task Panel) is open.
+	setCorner(Qt::BottomRightCorner, Qt::BottomDockWidgetArea);
 	// Handle cases where user docks canvas toolbar to the left or right while search results dock is at *top*.
 	setCorner(Qt::TopLeftCorner, Qt::LeftDockWidgetArea);
 	setCorner(Qt::TopRightCorner, Qt::RightDockWidgetArea);
@@ -383,20 +389,21 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 	// Initialise the Recent Session menu (that must wait until after setupUi()).
 	d_session_menu_ptr->init(*menu_Open_Recent_Session);
 	
-	// FIXME: Set up the Task Panel in a more detailed fashion here.
-#if 1
-	d_reconstruction_view_widget_ptr->insert_task_panel(d_task_panel_ptr);
-#else
-	// Stretchable Task Panel hack for testing: Make the Task Panel
-	// into a QDockWidget, undocked by default.
-	QDockWidget *task_panel_dock = new QDockWidget(tr("Task Panel"), this);
-	task_panel_dock->setObjectName("TaskPanelDock");
-	task_panel_dock->setWidget(d_task_panel_ptr);
-	task_panel_dock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
-	addDockWidget(Qt::RightDockWidgetArea, task_panel_dock);
-	task_panel_dock->setFloating(true);
-#endif
+	// VibePlates: the Task Panel is the "Feature" tab of the right-hand column (not a column beside
+	// the globe), shown when a canvas tool needs its page - see FeaturePanelDock.
+	new FeaturePanelDock(
+			*d_dock_state_ptr,
+			*d_task_panel_ptr,
+			canvas_tool_workflows(),
+			*this);
 	set_up_task_panel_actions();
+
+	// The bottom panel (Clicked / Topology Sections) opens only when it has something to show.
+	new BottomPanelAutoShow(
+			*d_search_results_dock_ptr,
+			get_view_state().get_feature_table_model(),
+			canvas_tool_workflows(),
+			*this);
 
 	// Disable the feature-specific Actions as there is no currently focused feature to act on.
 	enable_or_disable_feature_actions(get_view_state().get_feature_focus());
@@ -515,10 +522,10 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 			&GPlatesAppLogic::FeatureCollectionFileState::file_state_changed,
 			this,
 			[this]() { set_window_title(d_last_project_filename); });
-	// ...and when files get or lose unsaved changes (the title's leading bullet).
+	// ...and when files get or lose changes made in VibePlates (the title's leading bullet).
 	QObject::connect(
-			d_unsaved_changes_tracker_ptr.data(),
-			&GPlatesGui::UnsavedChangesTracker::unsaved_feature_collections_changed,
+			&d_file_io_feedback_ptr->loaded_file_watcher(),
+			&GPlatesGui::LoadedFileWatcher::edited_files_changed,
 			this,
 			[this]() { set_window_title(d_last_project_filename); });
 
@@ -527,6 +534,9 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 	// [ ] = younger/older pole of the selected plate, { } = younger/older topology hand-off age
 	// (Reconstruction menu). Camera rotation moved from [ ] to Ctrl+[ Ctrl+] for these.
 	new RotationNavigationActions(get_view_state(), *this, *menu_Reconstruction);
+
+	// Rotation-file checks (crossovers, rate spikes, unrotated plates...) for the Problems panel.
+	GPlatesAppLogic::RotationHealthProvider::register_provider();
 
     // Create the visual layers dialog (but don't show it yet).
     // This is so it can listen for signals before it first pops up
@@ -1385,6 +1395,11 @@ GPlatesQtWidgets::ViewportWindow::set_up_side_panels()
 	// dock group, so there is a single panel width to manage (tabs show only when more than one
 	// of them is open). Hidden docks keep their place in the group until shown.
 	setTabPosition(Qt::RightDockWidgetArea, QTabWidget::North);
+	FeaturePanelDock *feature_panel_dock = findChild<FeaturePanelDock *>();
+	if (feature_panel_dock && d_layers_dock_ptr)
+	{
+		tabifyDockWidget(feature_panel_dock, d_layers_dock_ptr);  // Feature (Task Panel) is the first tab
+	}
 	if (d_layers_dock_ptr && d_feature_search_dock_ptr && d_absolute_frame_stats_dock_ptr)
 	{
 		tabifyDockWidget(d_layers_dock_ptr, d_feature_search_dock_ptr);
@@ -1409,6 +1424,7 @@ GPlatesQtWidgets::ViewportWindow::set_up_side_panels()
 	// Remember the panels' width (right column) and height (bottom search results), shared by
 	// all instances, and restore it whenever a panel is shown.
 	DockSizeKeeper *dock_size_keeper = new DockSizeKeeper(*this);
+	dock_size_keeper->track(feature_panel_dock);
 	dock_size_keeper->track(d_layers_dock_ptr);
 	dock_size_keeper->track(d_feature_search_dock_ptr);
 	dock_size_keeper->track(d_absolute_frame_stats_dock_ptr);
@@ -2101,9 +2117,11 @@ GPlatesQtWidgets::ViewportWindow::set_window_title(
 		window_title.prepend(QString("[%1] ").arg(rank.get()));
 	}
 
-	// A leading bullet while any loaded file has unsaved changes (tiling window managers show titles).
-	if (d_unsaved_changes_tracker_ptr &&
-		d_unsaved_changes_tracker_ptr->has_unsaved_feature_collections())
+	// A leading bullet while any loaded file has changes made in VibePlates that are not saved
+	// (tiling window managers show titles). Files flagged unsaved only by being read (eg, old GPML
+	// upgraded, rotation poles adjusted) don't count - the status bar's unsaved icon shows those.
+	if (d_file_io_feedback_ptr &&
+		d_file_io_feedback_ptr->loaded_file_watcher().has_edited_files())
 	{
 		window_title.prepend(QString(QChar(0x2022)) + " ");
 	}

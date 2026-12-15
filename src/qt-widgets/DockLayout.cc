@@ -160,6 +160,10 @@ GPlatesQtWidgets::DockSizeKeeper::apply()
 		{
 			size = DEFAULT_SIDE_WIDTH;
 		}
+		else if (area == Qt::BottomDockWidgetArea)
+		{
+			size = DEFAULT_BOTTOM_HEIGHT;  // the Clicked / Topology Sections tables: a few rows
+		}
 		else
 		{
 			continue;  // keep Qt's choice until the user sizes this area
