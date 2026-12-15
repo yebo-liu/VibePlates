@@ -68,6 +68,7 @@ GPlatesQtWidgets::DrawStyleDialog::DrawStyleDialog(
 	GPlatesDialog(parent_),
 	d_show_thumbnails(true),
 	d_ignore_next_main_repaint(false),
+	d_preview_icons_timer(new QTimer(this)),
 	d_globe_and_map_widget_ptr(NULL),
 	d_view_state(view_state),
 	d_combo_box(NULL),
@@ -503,7 +504,7 @@ GPlatesQtWidgets::DrawStyleDialog::handle_main_repaint(
 	// user drags the mouse) and when this dialog is visible and when the icons are being displayed.
 	if (!mouse_down && isVisible() && d_show_thumbnails)
 	{
-		show_preview_icons();
+		d_preview_icons_timer->start();  // show_preview_icons() when repaints stop
 	}
 }
 
@@ -671,6 +672,42 @@ GPlatesQtWidgets::DrawStyleDialog::init_dlg()
 		d_combo_box->setCurrentIndex(0);
 
 	QtWidgetUtils::add_widget_to_placeholder(d_combo_box, select_layer_widget);
+
+	// Preview icons are redrawn this long after the last globe/map repaint.
+	d_preview_icons_timer->setSingleShot(true);
+	d_preview_icons_timer->setInterval(500);
+	QObject::connect(
+			d_preview_icons_timer, &QTimer::timeout,
+			this,
+			[this]()
+			{
+				if (isVisible() && d_show_thumbnails)
+				{
+					show_preview_icons();
+				}
+			});
+
+	set_up_as_side_panel();
+}
+
+
+void
+GPlatesQtWidgets::DrawStyleDialog::set_up_as_side_panel()
+{
+	// The dialog is the "Style" tab of the main window's right-hand column (SidePanelDialogs.h):
+	// no Close button (the tab closes it), no minimum size, and the style categories above the
+	// styles so both get the column's width.
+	close_button->hide();
+	setMinimumSize(0, 0);
+	label->setText(tr("Layer:"));
+	splitter->setOrientation(Qt::Vertical);
+	splitter->setStretchFactor(splitter->indexOf(categories_table), 2);
+	splitter->setStretchFactor(splitter->indexOf(right_side_frame), 5);
+	splitter->setChildrenCollapsible(false);
+
+	// A long layer name must not widen the column (the full name shows when the list drops down).
+	d_combo_box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+	d_combo_box->setMinimumContentsLength(12);
 }
 
 void

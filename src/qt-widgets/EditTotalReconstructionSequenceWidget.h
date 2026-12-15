@@ -145,6 +145,13 @@ namespace GPlatesQtWidgets
         initialise();
 
 		/**
+		 * Lays the plate IDs and the "Insert Pole" fields out for a narrow column (the sequence
+		 * editor in the "Rotations" side panel): fields in two columns instead of one long row.
+		 */
+		void
+		set_compact_layout();
+
+		/**
 		 *                                                                     
 		 */
 		void

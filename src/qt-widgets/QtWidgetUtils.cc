@@ -6,6 +6,7 @@
  * $Date$ 
  * 
  * Copyright (C) 2010, 2011 The University of Sydney, Australia
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *
@@ -40,6 +41,7 @@
 #include <QSize>
 
 #include "QtWidgetUtils.h"
+#include "SidePanelDialogs.h"
 
 #include "gui/ColourQt.h"
 
@@ -90,6 +92,12 @@ void
 GPlatesQtWidgets::QtWidgetUtils::pop_up_dialog(
 		QWidget *dialog)
 {
+	// Dialogs that are tabs of the right-hand column: show the dock and raise the tab instead.
+	if (SidePanelDialogs::pop_up(dialog))
+	{
+		return;
+	}
+
 	dialog->show();
 	// In most cases, 'show()' is sufficient. However, selecting the menu entry
 	// a second time, when the dialog is still open, should make the dialog 'active'

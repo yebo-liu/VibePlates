@@ -31,6 +31,7 @@
 #define GPLATES_QTWIDGETS_TOTALRECONSTRUCTIONSEQUENCESDIALOG_H
 
 #include <QDialog>
+#include <QPointer>
 #include <boost/shared_ptr.hpp>
 #include <boost/tuple/tuple.hpp>
 
@@ -66,6 +67,9 @@ namespace GPlatesPresentation
 }
 
 class QCheckBox;
+class QLabel;
+class QScrollArea;
+class QSplitter;
 
 namespace GPlatesQtWidgets
 {
@@ -171,12 +175,19 @@ namespace GPlatesQtWidgets
 		enable_sequence();
 
         /**
-		 * Update the tree after a TRS feature has been edited. 
+		 * Update the tree after the TRS feature @a trs_feature has been edited.
 		 *
 		 * Calls update(), but also restores the state of the tree.
 		 */
 		void
-		update_edited_feature();
+		update_edited_feature(
+				GPlatesModel::FeatureHandle::weak_ref trs_feature);
+
+		/**
+		 * Closes the sequence editor (below the list) - discarding unapplied changes.
+		 */
+		void
+		close_sequence_editor();
 
 		/**
 		 *  Listen for changes in the file state so that we can update the tree.                                                                   
@@ -196,9 +207,13 @@ namespace GPlatesQtWidgets
 		* This function should only be used to update pole data from EditTotalReconstructionSequenceDialog.
 		* The trs data from EditTotalReconstructionSequenceDialog does not contain metadata.
 		* Preserve the original metadata as possible as we could.
+		*
+		* Updates @a trs_feature (the sequence the editor was opened for - the editor is not modal, so
+		* the tree's current item may since have changed).
 		*/
 		void
-		update_current_sequence(
+		update_sequence(
+				GPlatesModel::FeatureHandle::weak_ref trs_feature,
 				GPlatesModel::TopLevelProperty::non_null_ptr_type moving_plate_id,
 				GPlatesModel::TopLevelProperty::non_null_ptr_type fix_plate_id,
 				GPlatesModel::TopLevelProperty::non_null_ptr_type trs);
@@ -252,6 +267,13 @@ namespace GPlatesQtWidgets
 
 		GPlatesFileIO::PlatesRotationFileProxy*
 		get_current_rotation_file_proxy();
+
+		/**
+		 * The rotation file proxy (".grot" files only) of the file containing @a feature_ref.
+		 */
+		GPlatesFileIO::PlatesRotationFileProxy*
+		get_rotation_file_proxy_of_feature(
+				GPlatesModel::FeatureHandle::weak_ref feature_ref);
 
 		GPlatesFileIO::PlatesRotationFileProxy*
 		get_rotation_file_proxy(
@@ -359,9 +381,29 @@ namespace GPlatesQtWidgets
 
 
 		/**
-		* The edit_trs dialog.
+		* The sequence editor: not modal, shown below the list (in d_editor_area) so the user can
+		* change the reconstruction time while editing.
 		*/
-		boost::scoped_ptr<EditTotalReconstructionSequenceDialog> d_edit_trs_dialog_ptr;
+		QPointer<EditTotalReconstructionSequenceDialog> d_edit_trs_dialog_ptr;
+
+		//! The list (top) and the sequence editor (bottom, when open).
+		QSplitter *d_editor_splitter;
+
+		//! Holds the sequence editor; hidden while no sequence is being edited.
+		QWidget *d_editor_area;
+
+		//! "Editing 701 rel. 0 (file)" above the sequence editor.
+		QLabel *d_editor_title_label;
+
+		//! Holds the sequence editor (so only the editor scrolls sideways in a narrow panel).
+		QScrollArea *d_editor_scroll_area;
+
+		/**
+		 * Lays the dialog out as the "Rotations" tab of the main window's right-hand column (filter
+		 * above the list, buttons below it, the sequence editor under that; no Close button).
+		 */
+		void
+		set_up_as_side_panel();
 
 
 		/*

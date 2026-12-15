@@ -6,6 +6,7 @@
  * $Date$ 
  * 
  * Copyright (C) 2008 The University of Sydney, Australia
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *
@@ -104,6 +105,17 @@ namespace GPlatesQtWidgets
 		void
 		setVisible(
 				bool visible);
+
+	protected:
+
+		/**
+		 * As a side panel (a tab of the main window's right-hand column) the dialog is hidden
+		 * without setVisible() when its tab is switched or its dock closed: commit the property
+		 * being edited then too.
+		 */
+		void
+		hideEvent(
+				QHideEvent *event) override;
 	
 	private Q_SLOTS:
 		

@@ -29,6 +29,7 @@
 #include <boost/foreach.hpp>
 
 #include <vector>
+#include <initializer_list>
 #include <map>
 #include <QFileDialog>
 #include <QHeaderView>
@@ -38,6 +39,12 @@
 #include <QMetaType>
 #include <QDebug>
 #include <QCheckBox>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QPushButton>
+#include <QScrollArea>
+#include <QSplitter>
+#include <QVBoxLayout>
 
 #include "CreateTotalReconstructionSequenceDialog.h"
 #include "EditTotalReconstructionSequenceDialog.h"
@@ -563,6 +570,10 @@ GPlatesQtWidgets::TotalReconstructionSequencesDialog::TotalReconstructionSequenc
         d_app_state(view_state.get_application_state()),
         d_create_trs_dialog_ptr(NULL),
         d_edit_trs_dialog_ptr(NULL),
+        d_editor_splitter(NULL),
+        d_editor_area(NULL),
+        d_editor_title_label(NULL),
+        d_editor_scroll_area(NULL),
         d_metadata_dlg(NULL),
         d_view_state(view_state),
         d_follow_selected_plate_checkbox(NULL)
@@ -590,6 +601,7 @@ GPlatesQtWidgets::TotalReconstructionSequencesDialog::TotalReconstructionSequenc
     
     make_signal_slot_connections();
     set_up_follow_selected_plate();
+    set_up_as_side_panel();
 }
 
 GPlatesQtWidgets::TotalReconstructionSequencesDialog::~TotalReconstructionSequencesDialog()
@@ -1313,6 +1325,30 @@ GPlatesQtWidgets::TotalReconstructionSequencesDialog::get_current_rotation_file_
 }
 
 
+GPlatesFileIO::PlatesRotationFileProxy*
+GPlatesQtWidgets::TotalReconstructionSequencesDialog::get_rotation_file_proxy_of_feature(
+        GPlatesModel::FeatureHandle::weak_ref feature_ref)
+{
+    if (!feature_ref.is_valid() ||
+        !feature_ref->parent_ptr())
+    {
+        return NULL;
+    }
+
+    bool valid_flag;
+    GPlatesFileIO::File::Reference *file_ref;
+    boost::tie(valid_flag, file_ref) = get_file_ref(feature_ref->parent_ptr());
+    if (!valid_flag ||
+        // '.rot' files don't have a rotation proxy (see get_current_rotation_file_proxy()).
+        !file_ref->get_file_info().get_display_name(false).endsWith(".grot"))
+    {
+        return NULL;
+    }
+
+    return get_rotation_file_proxy(*file_ref);
+}
+
+
 bool
 GPlatesQtWidgets::TotalReconstructionSequencesDialog::has_metadata(
 		GPlatesModel::FeatureCollectionHandle::weak_ref fc)
@@ -1492,9 +1528,6 @@ GPlatesQtWidgets::TotalReconstructionSequencesDialog::edit_sequence()
         return;
     }
 
-    // Save the current item
-    d_current_item = current_item;
-
     GPlatesModel::FeatureHandle::weak_ref feature_ref = iter->second;
 
     if (!feature_ref.is_valid())
@@ -1502,33 +1535,87 @@ GPlatesQtWidgets::TotalReconstructionSequencesDialog::edit_sequence()
         return;
     }
 
-    d_edit_trs_dialog_ptr.reset(
-             new EditTotalReconstructionSequenceDialog(feature_ref,*this,this));
+    // Already editing this sequence: just make sure the editor shows.
+    if (d_edit_trs_dialog_ptr &&
+        d_edit_trs_dialog_ptr->feature() == feature_ref)
+    {
+        d_editor_area->show();
+        d_edit_trs_dialog_ptr->setFocus();
+        return;
+    }
 
+    // Editing another sequence: don't drop its unapplied edits without asking.
+    if (d_edit_trs_dialog_ptr &&
+        !d_edit_trs_dialog_ptr->confirm_discard_unapplied_changes())
+    {
+        return;
+    }
+    close_sequence_editor();
+
+    // Save the current item
+    d_current_item = current_item;
     d_current_trs_was_expanded = current_item->isExpanded();
 
-    // The edit TRS dialog is modal.
-    d_edit_trs_dialog_ptr->exec();
+    // The editor is not modal: it sits below the list (in the "Rotations" side panel), so the
+    // reconstruction time can be changed while editing.
+    EditTotalReconstructionSequenceDialog *editor =
+            new EditTotalReconstructionSequenceDialog(feature_ref, *this, d_editor_scroll_area);
+    editor->setWindowFlags(Qt::Widget);
+    d_editor_scroll_area->setWidget(editor);
+    d_edit_trs_dialog_ptr = editor;
+    QObject::connect(
+            editor, &QDialog::finished,
+            this,
+            [this, editor]()
+            {
+                if (d_edit_trs_dialog_ptr == editor)
+                {
+                    close_sequence_editor();
+                }
+            });
 
+    d_editor_title_label->setText(
+            tr("Editing: %1").arg(
+                GPlatesAppLogic::TRSUtils::build_trs_summary_string_from_trs_feature(feature_ref)));
+    editor->show();
+    d_editor_area->show();
+
+    // Give the editor most of the height (the list keeps the rest, at least its minimum).
+    const int total_height = d_editor_splitter->height();
+    const int list_height = (total_height * 2) / 5;
+    d_editor_splitter->setSizes(QList<int>() << list_height << total_height - list_height);
 }
 
 
 void
-GPlatesQtWidgets::TotalReconstructionSequencesDialog::update_edited_feature()
+GPlatesQtWidgets::TotalReconstructionSequencesDialog::close_sequence_editor()
 {
-    tree_item_to_feature_map_type::const_iterator it = 
-        d_tree_item_to_feature_map.find(d_current_item);
-
-    if (it == d_tree_item_to_feature_map.end())
+    if (d_edit_trs_dialog_ptr)
     {
-        return;
+        EditTotalReconstructionSequenceDialog *editor = d_edit_trs_dialog_ptr.data();
+        d_edit_trs_dialog_ptr = NULL;
+        if (d_editor_scroll_area->widget() == editor)
+        {
+            d_editor_scroll_area->takeWidget();  // (setWidget() would delete it right away)
+        }
+        editor->hide();
+        editor->deleteLater();  // may be inside one of its own signals (eg, finished())
     }
+    if (d_editor_area)
+    {
+        d_editor_area->hide();
+    }
+}
 
-    GPlatesModel::FeatureHandle::weak_ref trs_feature = it->second;
 
+void
+GPlatesQtWidgets::TotalReconstructionSequencesDialog::update_edited_feature(
+        GPlatesModel::FeatureHandle::weak_ref trs_feature)
+{
     update();
 
-    it = reverse_lookup(d_tree_item_to_feature_map,trs_feature);
+    tree_item_to_feature_map_type::const_iterator it =
+            reverse_lookup(d_tree_item_to_feature_map,trs_feature);
 
     if (it == d_tree_item_to_feature_map.end())
     {
@@ -1684,7 +1771,8 @@ GPlatesQtWidgets::TotalReconstructionSequencesDialog::handle_feature_collection_
 
 
 void
-GPlatesQtWidgets::TotalReconstructionSequencesDialog::update_current_sequence(
+GPlatesQtWidgets::TotalReconstructionSequencesDialog::update_sequence(
+        GPlatesModel::FeatureHandle::weak_ref feature_ref,
         GPlatesModel::TopLevelProperty::non_null_ptr_type moving_plate_id,
         GPlatesModel::TopLevelProperty::non_null_ptr_type fix_plate_id,
         GPlatesModel::TopLevelProperty::non_null_ptr_type trs)
@@ -1692,10 +1780,9 @@ GPlatesQtWidgets::TotalReconstructionSequencesDialog::update_current_sequence(
     using namespace GPlatesFileIO;
     using namespace GPlatesModel;
     using namespace GPlatesPropertyValues;
-    FeatureHandle::weak_ref feature_ref = get_current_feature();
     if(!feature_ref)
     {
-        qWarning() << "Invalid feature weak reference found in update_current_sequence()";
+        qWarning() << "Invalid feature weak reference found in update_sequence()";
         return;
     }
     
@@ -1732,7 +1819,7 @@ GPlatesQtWidgets::TotalReconstructionSequencesDialog::update_current_sequence(
 
 	//Step 2: update the pole data in PlatesRotationFileProxy
     std::vector<RotationPoleData> new_data = get_pole_data_from_feature(feature_ref);
-    PlatesRotationFileProxy *proxy = get_current_rotation_file_proxy();
+    PlatesRotationFileProxy *proxy = get_rotation_file_proxy_of_feature(feature_ref);
     if(proxy)
     {
         std::vector<RotationPoleData>::iterator
@@ -2195,4 +2282,116 @@ GPlatesQtWidgets::TotalReconstructionSequencesDialog::handle_item_double_clicked
 	{
 		d_view_state.get_animation_controller().set_view_time(time.value());
 	}
+}
+
+
+void
+GPlatesQtWidgets::TotalReconstructionSequencesDialog::set_up_as_side_panel()
+{
+	// The dialog is the "Rotations" tab of the main window's right-hand column (SidePanelDialogs.h),
+	// often in a narrow (tiled) window: the plate filter above the list, the buttons in rows below
+	// it (instead of a column beside it), the sequence editor below those, and no Close button.
+
+	// Never implemented (nothing is connected to them): the "Find plate ID" and "Find text in
+	// comments" rows.
+	for (QLayout *unused_row : { horizontalLayout_4, horizontalLayout_5 })
+	{
+		verticalLayout_2->removeItem(unused_row);
+		delete unused_row;  // and its spacer; the widgets stay (hidden) children of the dialog
+	}
+	for (QWidget *unused : std::initializer_list<QWidget *>{
+			label_2, lineedit_find_plate_id, button_Find_Forward, button_Find_Backward,
+			button_Find_from_Start, label_3, lineedit_find_text_in_comment, line, line_2 })
+	{
+		unused->hide();
+	}
+
+	// The plate filter (and "Follow selected plate") above the list.
+	label_limit_plate_id->setText(tr("&Plate ID:"));
+	label_limit_plate_id->setToolTip(tr("Show only the sequences with this moving or fixed plate ID."));
+	lineedit_Filter_by_Plate_ID->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+	lineedit_Filter_by_Plate_ID->setMinimumWidth(56);  // (a 6-digit plate ID)
+	button_Apply_Filter->setText(tr("&Apply"));
+	button_Reset_Filter->setText(tr("&Reset"));
+	verticalLayout_2->removeItem(horizontalLayout_3);
+	horizontalLayout_3->setParent(NULL);  // (a layout with a parent can't be inserted)
+	verticalLayout_2->insertLayout(0, horizontalLayout_3);
+	if (d_follow_selected_plate_checkbox)
+	{
+		verticalLayout_2->removeWidget(d_follow_selected_plate_checkbox);
+		verticalLayout_2->insertWidget(1, d_follow_selected_plate_checkbox);
+	}
+
+	// The buttons in two rows under the list.
+	button_Edit_Sequence->setText(tr("&Edit"));
+	button_Edit_Sequence->setToolTip(
+			tr("Edit the selected sequence below the list (the reconstruction time can be changed while editing)."));
+	button_New_Sequence->setText(tr("&New"));
+	button_New_Sequence->setToolTip(tr("Create a new total reconstruction sequence."));
+	button_Delete_Sequence->setText(tr("&Delete"));
+	button_Delete_Sequence->setToolTip(tr("Delete the selected sequence."));
+	disable_seq_button->setText(tr("Disable"));
+	disable_seq_button->setToolTip(tr("Disable the selected sequence."));
+	enable_seq_button->setText(tr("Enable"));
+	enable_seq_button->setToolTip(tr("Enable the selected sequence."));
+	show_metadata_button->setText(tr("Metadata"));
+	show_metadata_button->setToolTip(tr("Show the metadata of the rotation file of the selected sequence."));
+
+	// (three short rows: a column in a narrow window is only about 300 pixels wide)
+	const QList<QList<QPushButton *>> button_rows = {
+			{ button_Edit_Sequence, button_New_Sequence, button_Delete_Sequence },
+			{ disable_seq_button, enable_seq_button, show_metadata_button },  // (Disable or Enable shows)
+			{ button_Expand_All, button_Collapse_All } };
+	int row_index = verticalLayout_2->indexOf(treewidget_seqs);
+	for (const QList<QPushButton *> &buttons : button_rows)
+	{
+		QHBoxLayout *button_row = new QHBoxLayout();
+		for (QPushButton *button : buttons)
+		{
+			verticalLayout->removeWidget(button);
+			button_row->addWidget(button);
+		}
+		button_row->addStretch();
+		verticalLayout_2->insertLayout(++row_index, button_row);
+	}
+
+	// The old button column (only spacers are left in it) and the row around it.
+	horizontalLayout_2->removeItem(verticalLayout);
+	delete verticalLayout;
+	horizontalLayout_2->removeItem(verticalLayout_2);
+	verticalLayout_2->setParent(NULL);  // so a widget can take it (it outlives horizontalLayout_2)
+	verticalLayout_3->removeItem(horizontalLayout_2);
+	delete horizontalLayout_2;
+
+	// The list and, below it, the sequence editor (shown while editing), with a splitter between.
+	d_editor_splitter = new QSplitter(Qt::Vertical, this);
+	d_editor_splitter->setChildrenCollapsible(false);
+	QWidget *list_area = new QWidget(d_editor_splitter);
+	verticalLayout_2->setContentsMargins(0, 0, 0, 0);
+	list_area->setLayout(verticalLayout_2);
+	d_editor_area = new QWidget(d_editor_splitter);
+	QVBoxLayout *editor_layout = new QVBoxLayout(d_editor_area);
+	editor_layout->setContentsMargins(0, 0, 0, 0);
+	d_editor_title_label = new QLabel(d_editor_area);
+	d_editor_title_label->setWordWrap(true);
+	QFont title_font = d_editor_title_label->font();
+	title_font.setBold(true);
+	d_editor_title_label->setFont(title_font);
+	editor_layout->addWidget(d_editor_title_label);
+	d_editor_scroll_area = new QScrollArea(d_editor_area);
+	d_editor_scroll_area->setFrameShape(QFrame::NoFrame);
+	d_editor_scroll_area->setWidgetResizable(true);
+	editor_layout->addWidget(d_editor_scroll_area, 1);
+	d_editor_area->hide();
+	d_editor_splitter->addWidget(list_area);
+	d_editor_splitter->addWidget(d_editor_area);
+	verticalLayout_3->insertWidget(0, d_editor_splitter, 1);
+
+	verticalLayout_3->setContentsMargins(6, 6, 6, 6);
+
+	// No description line and no Close button (the tab closes the panel).
+	label->hide();
+	button_Close->hide();
+	verticalLayout_3->removeItem(horizontalLayout);
+	delete horizontalLayout;
 }
