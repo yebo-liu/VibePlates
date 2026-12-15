@@ -8,6 +8,7 @@
  * $Date: 2011-02-18 14:17:55 +1100 (Fri, 18 Feb 2011) $ 
  * 
  * Copyright (C) 2011 The University of Sydney, Australia
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *
@@ -37,6 +38,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QButtonGroup>
+#include <QCheckBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -121,7 +123,52 @@ namespace GPlatesQtWidgets
 		GPlatesGui::PythonCfgItem*  d_cfg_item;
 	};
 
-	class PythonArgColorWidget : 
+	/**
+	 * A check box for an on/off (@a PythonCfgToggle) configuration item.
+	 */
+	class PythonArgToggleWidget :
+		public PythonArgumentWidget
+	{
+		Q_OBJECT
+
+	public:
+		explicit
+		PythonArgToggleWidget(
+				GPlatesGui::PythonCfgToggle* cfg_item,
+				QWidget *parent_ = NULL) :
+		PythonArgumentWidget(parent_),
+		d_cfg_item(cfg_item)
+		{
+			QHBoxLayout *hboxLayout = new QHBoxLayout(this);
+			hboxLayout->setSpacing(2);
+			hboxLayout->setContentsMargins(1, 1, 1, 1);
+			QCheckBox *check_box = new QCheckBox(this);
+			check_box->setChecked(d_cfg_item->is_on());
+			hboxLayout->addWidget(check_box);
+			hboxLayout->addStretch();
+
+			QObject::connect(
+					check_box,
+					SIGNAL(toggled(bool)),
+					this,
+					SLOT(handle_toggled(bool)));
+		}
+
+	private Q_SLOTS:
+
+		void
+		handle_toggled(
+				bool on)
+		{
+			d_cfg_item->set_value(QString(on ? "on" : "off"));
+			Q_EMIT configuration_changed();
+		}
+
+	private:
+		GPlatesGui::PythonCfgToggle *d_cfg_item;
+	};
+
+	class PythonArgColorWidget :
 		public PythonArgumentWidget
 	{
 		Q_OBJECT

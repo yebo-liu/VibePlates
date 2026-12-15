@@ -24,6 +24,8 @@ set(srcs
     CoRegistrationLayerProxy.h
     CoRegistrationLayerTask.cc
     CoRegistrationLayerTask.h
+    CrustOwnership.cc
+    CrustOwnership.h
     DeformationStrain.cc
     DeformationStrain.h
     DeformationStrainRate.cc
@@ -333,6 +335,8 @@ set(gplates_only_srcs
     CoRegistrationLayerProxy.h
     CoRegistrationLayerTask.cc
     CoRegistrationLayerTask.h
+    CrustOwnership.cc
+    CrustOwnership.h
     DependentTopologicalSectionLayers.cc
     DependentTopologicalSectionLayers.h
     FeatureClassifier.cc

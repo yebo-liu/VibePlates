@@ -34,6 +34,7 @@
 #include "api/PythonUtils.h"
 #include "utils/Profile.h"
 
+#include <cmath>
 #include <QColor>
 
 
@@ -303,21 +304,118 @@ GPlatesGui::ColourStyleAdapter::get_style(
 }
 
 
+namespace
+{
+	//
+	// Kinematic Consistency configuration item names. The Draw Style dialog lists them in
+	// alphabetical order, hence "<Rule> Check/Colour/Limit". The first three are the original items.
+	//
+	const char *KC_CONVERGENT_COLOUR = "Convergent Violation";
+	const char *KC_DIVERGENT_COLOUR = "Divergent Violation";
+	const char *KC_DEFAULT_COLOUR = "No Violation";
+
+	const char *KC_ABSOLUTE_FLOW_CHECK = "Absolute Flow Check";
+	const char *KC_ABSOLUTE_FLOW_COLOUR = "Absolute Flow Colour";
+	const char *KC_ABSOLUTE_FLOW_MIN_RATE = "Absolute Flow Min Rate (cm per yr)";
+
+	const char *KC_PLATE_SPEED_CHECK = "Plate Speed Check";
+	const char *KC_PLATE_SPEED_COLOUR = "Plate Speed Colour";
+	const char *KC_PLATE_SPEED_LIMIT = "Plate Speed Limit (cm per yr)";
+
+	const char *KC_RIDGE_OBLIQUITY_CHECK = "Ridge Obliquity Check";
+	const char *KC_RIDGE_OBLIQUITY_COLOUR = "Ridge Obliquity Colour";
+	const char *KC_RIDGE_OBLIQUITY_LIMIT = "Ridge Obliquity Limit (deg)";
+
+	const char *KC_TRANSFORM_CHECK = "Transform Check";
+	const char *KC_TRANSFORM_COLOUR = "Transform Colour";
+	const char *KC_TRANSFORM_LIMIT = "Transform Limit (deg)";
+
+
+	GPlatesGui::Colour
+	get_config_colour(
+			const GPlatesGui::Configuration &cfg,
+			const char *name,
+			const GPlatesGui::Colour &default_colour)
+	{
+		const GPlatesGui::ConfigurationItem *item = cfg.get(name);
+		if (item == NULL)
+		{
+			return default_colour;
+		}
+		const QColor qcolor(item->value().toString());
+		return qcolor.isValid() ? GPlatesGui::colour_from_qcolor(qcolor) : default_colour;
+	}
+
+
+	bool
+	get_config_toggle(
+			const GPlatesGui::Configuration &cfg,
+			const char *name,
+			bool default_value)
+	{
+		const GPlatesGui::ConfigurationItem *item = cfg.get(name);
+		if (item == NULL)
+		{
+			return default_value;
+		}
+		return GPlatesGui::PythonCfgToggle::is_on_string(item->value().toString());
+	}
+
+
+	double
+	get_config_number(
+			const GPlatesGui::Configuration &cfg,
+			const char *name,
+			double default_value)
+	{
+		const GPlatesGui::ConfigurationItem *item = cfg.get(name);
+		if (item == NULL)
+		{
+			return default_value;
+		}
+		bool ok = false;
+		const double value = item->value().toString().trimmed().toDouble(&ok);
+		return (ok && std::isfinite(value)) ? value : default_value;
+	}
+}
+
+
 GPlatesGui::KinematicConsistencyStyleAdapter::KinematicConsistencyStyleAdapter(
 		GPlatesAppLogic::ApplicationState &application_state,
 		const StyleCategory &cata,
-		const QString &s_name) :
+		const QString &s_name,
+		const GPlatesAppLogic::KinematicRuleSettings &rule_settings) :
 	StyleAdapter(cata),
 	d_application_state(application_state)
 {
 	d_name = s_name;
 
-	// Set up configurable colour items.
+	// Set up configurable items.
 	{
 		GPlatesApi::PythonInterpreterLocker interpreter_locker;
-		d_cfg.set("Convergent Violation", new PythonCfgColor("Convergent Violation", "red"));
-		d_cfg.set("Divergent Violation", new PythonCfgColor("Divergent Violation", "blue"));
-		d_cfg.set("No Violation", new PythonCfgColor("No Violation", "gray"));
+		d_cfg.set(KC_CONVERGENT_COLOUR, new PythonCfgColor(KC_CONVERGENT_COLOUR, "red"));
+		d_cfg.set(KC_DIVERGENT_COLOUR, new PythonCfgColor(KC_DIVERGENT_COLOUR, "blue"));
+		d_cfg.set(KC_DEFAULT_COLOUR, new PythonCfgColor(KC_DEFAULT_COLOUR, "gray"));
+
+		d_cfg.set(KC_ABSOLUTE_FLOW_CHECK, new PythonCfgToggle(KC_ABSOLUTE_FLOW_CHECK, rule_settings.check_absolute_flow));
+		d_cfg.set(KC_ABSOLUTE_FLOW_COLOUR, new PythonCfgColor(KC_ABSOLUTE_FLOW_COLOUR, "darkorange"));
+		d_cfg.set(KC_ABSOLUTE_FLOW_MIN_RATE, new PythonCfgString(KC_ABSOLUTE_FLOW_MIN_RATE,
+				QString::number(rule_settings.absolute_flow_min_rate_cm_per_yr)));
+
+		d_cfg.set(KC_PLATE_SPEED_CHECK, new PythonCfgToggle(KC_PLATE_SPEED_CHECK, rule_settings.check_plate_speed));
+		d_cfg.set(KC_PLATE_SPEED_COLOUR, new PythonCfgColor(KC_PLATE_SPEED_COLOUR, "magenta"));
+		d_cfg.set(KC_PLATE_SPEED_LIMIT, new PythonCfgString(KC_PLATE_SPEED_LIMIT,
+				QString::number(rule_settings.plate_speed_limit_cm_per_yr)));
+
+		d_cfg.set(KC_RIDGE_OBLIQUITY_CHECK, new PythonCfgToggle(KC_RIDGE_OBLIQUITY_CHECK, rule_settings.check_ridge_obliquity));
+		d_cfg.set(KC_RIDGE_OBLIQUITY_COLOUR, new PythonCfgColor(KC_RIDGE_OBLIQUITY_COLOUR, "darkturquoise"));
+		d_cfg.set(KC_RIDGE_OBLIQUITY_LIMIT, new PythonCfgString(KC_RIDGE_OBLIQUITY_LIMIT,
+				QString::number(rule_settings.ridge_obliquity_limit_degrees)));
+
+		d_cfg.set(KC_TRANSFORM_CHECK, new PythonCfgToggle(KC_TRANSFORM_CHECK, rule_settings.check_transform_parallelism));
+		d_cfg.set(KC_TRANSFORM_COLOUR, new PythonCfgColor(KC_TRANSFORM_COLOUR, "gold"));
+		d_cfg.set(KC_TRANSFORM_LIMIT, new PythonCfgString(KC_TRANSFORM_LIMIT,
+				QString::number(rule_settings.transform_parallelism_limit_degrees)));
 	}
 
 	rebuild_scheme();
@@ -356,35 +454,116 @@ GPlatesGui::KinematicConsistencyStyleAdapter::deep_clone() const
 	// Copy config values from this adapter to the clone.
 	GPlatesApi::PythonInterpreterLocker interpreter_locker;
 
-	const ConfigurationItem *conv_item = d_cfg.get("Convergent Violation");
-	const ConfigurationItem *div_item = d_cfg.get("Divergent Violation");
-	const ConfigurationItem *def_item = d_cfg.get("No Violation");
-
-	if (conv_item) clone->configuration().get("Convergent Violation")->set_value(conv_item->value());
-	if (div_item) clone->configuration().get("Divergent Violation")->set_value(div_item->value());
-	if (def_item) clone->configuration().get("No Violation")->set_value(def_item->value());
+	for (const QString &item_name : d_cfg.all_cfg_item_names())
+	{
+		const ConfigurationItem *item = d_cfg.get(item_name);
+		ConfigurationItem *clone_item = clone->configuration().get(item_name);
+		if (item && clone_item)
+		{
+			clone_item->set_value(item->value());
+		}
+	}
 
 	clone->rebuild_scheme();
 	return clone;
 }
 
 
+GPlatesAppLogic::KinematicRuleSettings
+GPlatesGui::KinematicConsistencyStyleAdapter::get_rule_settings() const
+{
+	const GPlatesAppLogic::KinematicRuleSettings defaults;
+	GPlatesAppLogic::KinematicRuleSettings settings;
+
+	settings.check_absolute_flow = get_config_toggle(d_cfg, KC_ABSOLUTE_FLOW_CHECK, defaults.check_absolute_flow);
+	settings.absolute_flow_min_rate_cm_per_yr =
+			get_config_number(d_cfg, KC_ABSOLUTE_FLOW_MIN_RATE, defaults.absolute_flow_min_rate_cm_per_yr);
+
+	settings.check_plate_speed = get_config_toggle(d_cfg, KC_PLATE_SPEED_CHECK, defaults.check_plate_speed);
+	settings.plate_speed_limit_cm_per_yr =
+			get_config_number(d_cfg, KC_PLATE_SPEED_LIMIT, defaults.plate_speed_limit_cm_per_yr);
+
+	settings.check_ridge_obliquity = get_config_toggle(d_cfg, KC_RIDGE_OBLIQUITY_CHECK, defaults.check_ridge_obliquity);
+	settings.ridge_obliquity_limit_degrees =
+			get_config_number(d_cfg, KC_RIDGE_OBLIQUITY_LIMIT, defaults.ridge_obliquity_limit_degrees);
+
+	settings.check_transform_parallelism = get_config_toggle(d_cfg, KC_TRANSFORM_CHECK, defaults.check_transform_parallelism);
+	settings.transform_parallelism_limit_degrees =
+			get_config_number(d_cfg, KC_TRANSFORM_LIMIT, defaults.transform_parallelism_limit_degrees);
+
+	return settings;
+}
+
+
 void
 GPlatesGui::KinematicConsistencyStyleAdapter::rebuild_scheme() const
 {
-	// Read colours from configuration.
-	const ConfigurationItem *conv_item = d_cfg.get("Convergent Violation");
-	const ConfigurationItem *div_item = d_cfg.get("Divergent Violation");
-	const ConfigurationItem *def_item = d_cfg.get("No Violation");
-
-	Colour conv_colour = conv_item ? colour_from_qcolor(QColor(conv_item->value().toString())) : Colour(1.0f, 0.0f, 0.0f);
-	Colour div_colour = div_item ? colour_from_qcolor(QColor(div_item->value().toString())) : Colour(0.0f, 0.0f, 1.0f);
-	Colour def_colour = def_item ? colour_from_qcolor(QColor(def_item->value().toString())) : Colour(0.7f, 0.7f, 0.7f);
+	KinematicConsistencyColourScheme::Colours colours;
+	colours.violation[GPlatesAppLogic::CONVERGENT_VIOLATION] =
+			get_config_colour(d_cfg, KC_CONVERGENT_COLOUR, Colour(1.0f, 0.0f, 0.0f));
+	colours.violation[GPlatesAppLogic::DIVERGENT_VIOLATION] =
+			get_config_colour(d_cfg, KC_DIVERGENT_COLOUR, Colour(0.0f, 0.0f, 1.0f));
+	colours.violation[GPlatesAppLogic::ABSOLUTE_FLOW_VIOLATION] =
+			get_config_colour(d_cfg, KC_ABSOLUTE_FLOW_COLOUR, Colour(1.0f, 0.55f, 0.0f));
+	colours.violation[GPlatesAppLogic::PLATE_SPEED_VIOLATION] =
+			get_config_colour(d_cfg, KC_PLATE_SPEED_COLOUR, Colour(1.0f, 0.0f, 1.0f));
+	colours.violation[GPlatesAppLogic::RIDGE_OBLIQUITY_VIOLATION] =
+			get_config_colour(d_cfg, KC_RIDGE_OBLIQUITY_COLOUR, Colour(0.0f, 0.81f, 0.82f));
+	colours.violation[GPlatesAppLogic::TRANSFORM_VIOLATION] =
+			get_config_colour(d_cfg, KC_TRANSFORM_COLOUR, Colour(1.0f, 0.84f, 0.0f));
+	colours.no_violation = get_config_colour(d_cfg, KC_DEFAULT_COLOUR, Colour(0.7f, 0.7f, 0.7f));
 
 	d_scheme.reset(
 			new KinematicConsistencyColourScheme(
 					d_application_state,
-					conv_colour,
-					div_colour,
-					def_colour));
+					get_rule_settings(),
+					colours));
+}
+
+
+void
+GPlatesGui::register_kinematic_consistency_styles(
+		GPlatesAppLogic::ApplicationState &application_state)
+{
+	DrawStyleManager *draw_style_manager = DrawStyleManager::instance();
+	const StyleCategory *category = draw_style_manager->get_catagory("KinematicConsistency");
+	if (category == NULL ||
+		!draw_style_manager->get_styles(*category).empty())
+	{
+		return;
+	}
+
+	KinematicConsistencyStyleAdapter *default_style =
+			new KinematicConsistencyStyleAdapter(
+					application_state,
+					*category,
+					"Default",
+					GPlatesAppLogic::KinematicRuleSettings());
+	draw_style_manager->register_style(default_style, true /*built_in*/);
+
+	// The template is cloned for new styles (the Draw Style dialog's Add button, and project
+	// manifests and sessions that set the thresholds). The manager owns the style, which lives as long.
+	draw_style_manager->register_template_style(category, default_style);
+
+	draw_style_manager->register_style(
+			new KinematicConsistencyStyleAdapter(
+					application_state,
+					*category,
+					"Convergence Only",
+					GPlatesAppLogic::KinematicRuleSettings::convergence_only()),
+			true /*built_in*/);
+
+	draw_style_manager->register_style(
+			new KinematicConsistencyStyleAdapter(
+					application_state,
+					*category,
+					"All Rules",
+					GPlatesAppLogic::KinematicRuleSettings::all_rules()),
+			true /*built_in*/);
+
+	// Styles the user added in the Draw Style dialog (saved in the preferences when it closes).
+	for (StyleAdapter *saved_style : draw_style_manager->get_saved_styles(*category))
+	{
+		draw_style_manager->register_style(saved_style);
+	}
 }

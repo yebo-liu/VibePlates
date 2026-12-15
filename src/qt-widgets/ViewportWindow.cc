@@ -122,6 +122,7 @@
 #include "gui/GuiDebug.h"
 #include "gui/ImportMenu.h"
 #include "gui/AgentCommandServer.h"
+#include "gui/ModelCheckIssueProviders.h"
 #include "gui/LinkedWindows.h"
 #include "gui/InstanceRegistry.h"
 #include "gui/MacOSWindowUtils.h"
@@ -528,6 +529,9 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 	set_up_side_panels();
 
 	CommandPalette::install(*this);  // View > Command Palette (Cmd+Shift+P).
+
+	// Crust ownership and kinematic rule checks for the Problems panel.
+	GPlatesGui::register_model_check_issue_providers(get_view_state());
 
 	// Cmd+` cycles through GPlates *instances* (separate OS processes). On press,
 	// we look up our own rank in the InstanceRegistry and activate the next one,
