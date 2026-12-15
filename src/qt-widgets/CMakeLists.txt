@@ -76,6 +76,8 @@ set(srcs
     ColourScaleButton.h
     ColourScaleWidget.cc
     ColourScaleWidget.h
+    CommandPalette.cc
+    CommandPalette.h
     ConfigureCanvasToolGeometryRenderParametersDialog.cc
     ConfigureCanvasToolGeometryRenderParametersDialog.h
     ConfigureCanvasToolGeometryRenderParametersDialogUi.ui

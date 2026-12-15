@@ -86,6 +86,14 @@ namespace GPlatesQtWidgets
 		void
 		focus_search_field();
 
+		/**
+		 * Puts @a query in the search box, searches straight away (no debounce) and focuses the
+		 * search box. Used by the command palette ("p 101" = find plate 101).
+		 */
+		void
+		search_for(
+				const QString &query);
+
 	private Q_SLOTS:
 
 		// Triggered whenever the visual-layer set or ordering changes;

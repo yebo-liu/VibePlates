@@ -64,6 +64,7 @@
 #include "ActionButtonBox.h"
 #include "CanvasToolBarDockWidget.h"
 #include "ChooseFeatureCollectionDialog.h"
+#include "CommandPalette.h"
 #include "CreateFeatureDialog.h"
 #include "DigitisationWidget.h"
 #include "DockWidget.h"
@@ -514,6 +515,8 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 	dialogs().visual_layers_dialog();
 	create_layers_dock();
 	set_up_side_panels();
+
+	CommandPalette::install(*this);  // View > Command Palette (Cmd+Shift+P).
 
 	// Cmd+` cycles through GPlates *instances* (separate OS processes). On press,
 	// we look up our own rank in the InstanceRegistry and activate the next one,
