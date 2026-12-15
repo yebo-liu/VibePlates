@@ -43,6 +43,7 @@
 
 #include "AgentCommandServer.h"
 
+#include "AgentIssueCommands.h"
 #include "AgentViewCommands.h"
 #include "InstanceRegistry.h"
 #include "LinkedWindows.h"
@@ -397,6 +398,11 @@ GPlatesGui::AgentCommandServer::execute_command(
 		return;
 	}
 
+	if (GPlatesGui::AgentIssueCommands::execute(command_name, command, result, d_application_state))
+	{
+		return;
+	}
+
 	if (command_name == "save_project_manifest" ||
 		command_name == "load_project_manifest")
 	{
@@ -469,7 +475,8 @@ GPlatesGui::AgentCommandServer::execute_command(
 
 	const QStringList valid_commands = QStringList()
 			<< "info" << "save_project_manifest" << "load_project_manifest" << "link"
-			<< GPlatesGui::AgentViewCommands::command_names();
+			<< GPlatesGui::AgentViewCommands::command_names()
+			<< GPlatesGui::AgentIssueCommands::command_names();
 	result["ok"] = false;
 	result["error"] = QString("Unknown command '%1' (valid: %2).")
 			.arg(command_name, valid_commands.join(", "));

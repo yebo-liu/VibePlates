@@ -8,6 +8,7 @@
  * 
  * Copyright (C) 2008, 2010 The University of Sydney, Australia
  * Copyright (C) 2008, 2009 California Institute of Technology 
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *
@@ -40,6 +41,7 @@
 #include "ResolvedTopologicalBoundary.h"
 #include "ResolvedTopologicalLine.h"
 #include "TopologyIntersections.h"
+#include "TopologyResolveDiagnostics.h"
 
 #include "maths/GeometryOnSphere.h"
 
@@ -52,6 +54,8 @@
 #include "model/RevisionedVector.h"
 
 #include "property-values/GpmlTopologicalSection.h"
+
+#include "utils/GeometryCreationUtils.h"
 
 
 namespace GPlatesPropertyValues
@@ -312,6 +316,13 @@ namespace GPlatesAppLogic
 		void
 		debug_output_topological_section_feature_id(
 				const GPlatesModel::FeatureId &section_feature_id);
+
+		//! VibePlates: records why the current topology was dropped (see TopologyResolveDiagnostics).
+		void
+		record_resolve_failure(
+				TopologyResolveDiagnostics::TopologyKind kind,
+				const std::vector<GPlatesMaths::PointOnSphere> &points,
+				GPlatesUtils::GeometryConstruction::GeometryConstructionValidity validity);
 	};
 }
 

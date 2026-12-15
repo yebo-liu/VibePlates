@@ -8,6 +8,7 @@
  * 
  * Copyright (C) 2008, 2010 The University of Sydney, Australia
  * Copyright (C) 2008, 2009, 2013 California Institute of Technology 
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *
@@ -369,6 +370,12 @@ namespace GPlatesAppLogic
 		 */
 		void
 		create_resolved_topology_network();
+
+		//! VibePlates: records why the current network was dropped (see TopologyResolveDiagnostics).
+		void
+		record_resolve_failure(
+				const std::vector<GPlatesMaths::PointOnSphere> &boundary_points,
+				bool antipodal_points);
 	};
 }
 
