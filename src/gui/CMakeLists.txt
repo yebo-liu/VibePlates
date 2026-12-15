@@ -137,6 +137,8 @@ set(srcs
     FileIODirectoryConfigurations.h
     FileIOFeedback.cc
     FileIOFeedback.h
+    FrameStatsSweep.cc
+    FrameStatsSweep.h
     FromQvariantConverter.cc
     FromQvariantConverter.h
     FullScreenMode.cc

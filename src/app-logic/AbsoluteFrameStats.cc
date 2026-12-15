@@ -23,6 +23,7 @@
 #include <vector>
 #include <boost/foreach.hpp>
 #include <boost/optional.hpp>
+#include <QElapsedTimer>
 
 #include "AbsoluteFrameStats.h"
 
@@ -46,15 +47,19 @@
 #include "maths/Vector3D.h"
 
 
+// Velocity finite-difference interval used for stage rotations. 1 Myr matches the
+// PlateBoundaryStats default; the user picked "follow the session velocity" and the
+// session has no global setting, so this is the de-facto default everywhere else.
+const double GPlatesAppLogic::ABSOLUTE_FRAME_STATS_VELOCITY_DELTA_TIME = 1.0;
+const GPlatesAppLogic::VelocityDeltaTime::Type GPlatesAppLogic::ABSOLUTE_FRAME_STATS_VELOCITY_DELTA_TIME_TYPE =
+		GPlatesAppLogic::VelocityDeltaTime::T_PLUS_DELTA_T_TO_T;
+
+
 namespace
 {
-	// Velocity finite-difference interval used for stage rotations. 1 Myr matches the
-	// PlateBoundaryStats default; the user picked "follow the session velocity" and the
-	// session has no global setting, so this is the de-facto default everywhere else.
-	const double VELOCITY_DELTA_TIME = 1.0;
-
+	const double VELOCITY_DELTA_TIME = GPlatesAppLogic::ABSOLUTE_FRAME_STATS_VELOCITY_DELTA_TIME;
 	const GPlatesAppLogic::VelocityDeltaTime::Type VELOCITY_DELTA_TIME_TYPE =
-			GPlatesAppLogic::VelocityDeltaTime::T_PLUS_DELTA_T_TO_T;
+			GPlatesAppLogic::ABSOLUTE_FRAME_STATS_VELOCITY_DELTA_TIME_TYPE;
 
 	// Lat/lon grid resolution: 90 samples along each meridian gives a 90 x 180 = 16,200
 	// point grid (= 2 degree spacing). Coarse enough to update in well under 100 ms on a
@@ -102,28 +107,47 @@ GPlatesAppLogic::calculate_plate_stage_rotation(
 }
 
 
+GPlatesAppLogic::AbsoluteFrameStatsResult::AbsoluteFrameStatsResult() :
+	reconstruction_time(0),
+	anchor_plate_id(0),
+	net_rotation_deg_per_myr(GPlatesMaths::quiet_nan<double>()),
+	surface_velocity_rms_mm_per_yr(GPlatesMaths::quiet_nan<double>()),
+	n_resolved_plates(0),
+	n_grid_points_in_plate(0),
+	compute_seconds(0)
+{
+}
+
+
 GPlatesAppLogic::AbsoluteFrameStatsResult
 GPlatesAppLogic::compute_absolute_frame_stats(
 		ApplicationState &application_state)
 {
-	AbsoluteFrameStatsResult result;
-	result.net_rotation_deg_per_myr = GPlatesMaths::quiet_nan<double>();
-	result.surface_velocity_rms_mm_per_yr = GPlatesMaths::quiet_nan<double>();
-	result.trench_migration_mm_per_yr = GPlatesMaths::quiet_nan<double>();
-	result.spreading_rate_median_cm_per_yr = GPlatesMaths::quiet_nan<double>();
-	result.n_resolved_plates = 0;
-	result.n_grid_points_in_plate = 0;
-
-	const double reconstruction_time = application_state.get_current_reconstruction_time();
-	const GPlatesModel::integer_plate_id_type anchor_plate_id =
-			application_state.get_current_anchored_plate_id();
-
-	const Reconstruction &reconstruction = application_state.get_current_reconstruction();
-
-	// Gather resolved topological boundaries from all active topology layers.
-	// Per spec, networks are NOT included in either NR or surface-RMS sums.
+	// Gather the active topology (geometry resolver) layers.
+	// Per spec, networks are NOT included in any of the stats.
 	std::vector<TopologyGeometryResolverLayerProxy::non_null_ptr_type> topo_geom_layer_proxies;
-	reconstruction.get_active_layer_outputs<TopologyGeometryResolverLayerProxy>(topo_geom_layer_proxies);
+	application_state.get_current_reconstruction()
+			.get_active_layer_outputs<TopologyGeometryResolverLayerProxy>(topo_geom_layer_proxies);
+
+	return compute_absolute_frame_stats(
+			topo_geom_layer_proxies,
+			application_state.get_current_reconstruction_time(),
+			application_state.get_current_anchored_plate_id());
+}
+
+
+GPlatesAppLogic::AbsoluteFrameStatsResult
+GPlatesAppLogic::compute_absolute_frame_stats(
+		const std::vector<TopologyGeometryResolverLayerProxy::non_null_ptr_type> &topo_geom_layer_proxies,
+		const double &reconstruction_time,
+		GPlatesModel::integer_plate_id_type anchor_plate_id)
+{
+	QElapsedTimer timer;
+	timer.start();
+
+	AbsoluteFrameStatsResult result;
+	result.reconstruction_time = reconstruction_time;
+	result.anchor_plate_id = anchor_plate_id;
 
 	std::vector<ResolvedTopologicalBoundary::non_null_ptr_type> resolved_boundaries;
 	BOOST_FOREACH(
@@ -135,6 +159,7 @@ GPlatesAppLogic::compute_absolute_frame_stats(
 
 	if (resolved_boundaries.empty())
 	{
+		result.compute_seconds = 1e-3 * timer.elapsed();
 		return result;
 	}
 
@@ -142,6 +167,15 @@ GPlatesAppLogic::compute_absolute_frame_stats(
 			resolved_boundaries.begin(), resolved_boundaries.end());
 
 	result.n_resolved_plates = static_cast<int>(const_boundaries.size());
+
+	//
+	// Trench migration, spreading rate and trench/ridge lengths (samples along the plate boundaries).
+	//
+	result.boundary = calculate_frame_boundary_stats(
+			const_boundaries,
+			reconstruction_time,
+			VELOCITY_DELTA_TIME,
+			VELOCITY_DELTA_TIME_TYPE);
 
 	//
 	// Net rotation: delegate to NetRotationCalculator (already battle-tested).
@@ -338,6 +372,8 @@ GPlatesAppLogic::compute_absolute_frame_stats(
 			[](const PerPlateContribution &a, const PerPlateContribution &b) {
 				return a.rms_squared_share > b.rms_squared_share;
 			});
+
+	result.compute_seconds = 1e-3 * timer.elapsed();
 
 	return result;
 }

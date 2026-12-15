@@ -22,17 +22,21 @@
 
 #include <vector>
 
+#include "FrameBoundaryStats.h"
 #include "VelocityDeltaTime.h"
 
 #include "maths/FiniteRotation.h"
 
 #include "model/types.h"
 
+#include "utils/non_null_intrusive_ptr.h"
+
 
 namespace GPlatesAppLogic
 {
 	class ApplicationState;
 	class ReconstructionTreeCreator;
+	class TopologyGeometryResolverLayerProxy;
 
 
 	/**
@@ -88,14 +92,20 @@ namespace GPlatesAppLogic
 	 * whether their plate model edits are pushing model-wide diagnostics in or
 	 * out of band.
 	 *
-	 * Phase 1 populates @a net_rotation_deg_per_myr and @a surface_velocity_rms_mm_per_yr,
-	 * plus the per-plate breakdown @a per_plate. Phase 2 will populate the
-	 * trench-migration and spreading-rate fields.
+	 * Net rotation, RMS velocity and the per-plate breakdown come from a lat/lon grid over the
+	 * resolved plate polygons; the trench and ridge statistics (@a boundary) come from samples
+	 * along the plate boundaries (see FrameBoundaryStats.h for their definitions).
 	 *
-	 * Fields not yet computed are NaN.
+	 * Fields that could not be computed are NaN.
 	 */
 	struct AbsoluteFrameStatsResult
 	{
+		AbsoluteFrameStatsResult();
+
+		// The reconstruction time and anchor plate the stats were computed at.
+		double reconstruction_time;
+		GPlatesModel::integer_plate_id_type anchor_plate_id;
+
 		// Net rotation magnitude (deg / Myr). Area-weighted mean angular velocity
 		// of the lithosphere at the current anchor frame.
 		double net_rotation_deg_per_myr;
@@ -105,18 +115,15 @@ namespace GPlatesAppLogic
 		// (consistent with pygplates.calculate_velocities).
 		double surface_velocity_rms_mm_per_yr;
 
-		// --- Reserved for Phase 2 ---
-		// Mean(|trench-orthogonal absolute velocity|) + std(trench-orthogonal absolute velocity)
-		// over all gpml:SubductionZone samples (mm / yr).
-		double trench_migration_mm_per_yr;
-
-		// Median |spreading rate| over all gpml:MidOceanRidge samples (cm / yr),
-		// excluding transform-dominated samples.
-		double spreading_rate_median_cm_per_yr;
+		// Trench migration, spreading rate and trench/ridge lengths.
+		FrameBoundaryStatsResult boundary;
 
 		// --- Diagnostics ---
 		int n_resolved_plates;
 		int n_grid_points_in_plate;
+
+		// Wall-clock time taken by the computation (seconds).
+		double compute_seconds;
 
 		// Per-plate breakdown, sorted by @a rms_squared_share descending.
 		// Useful for tracking down which plate is driving global metrics.
@@ -125,11 +132,19 @@ namespace GPlatesAppLogic
 
 
 	/**
+	 * Velocity finite-difference interval (Myr) and type used for all the stats.
+	 *
+	 * 1 Myr, T_PLUS_DELTA_T_TO_T - the same default used by PlateBoundaryStats (the session has no
+	 * global velocity delta-time setting).
+	 */
+	extern const double ABSOLUTE_FRAME_STATS_VELOCITY_DELTA_TIME;
+	extern const VelocityDeltaTime::Type ABSOLUTE_FRAME_STATS_VELOCITY_DELTA_TIME_TYPE;
+
+
+	/**
 	 * Compute the absolute-frame stats at the current reconstruction time.
 	 *
-	 * Uses the session's anchored plate id from @a application_state. Velocity
-	 * delta time is hardcoded to 1 Myr (T_PLUS_DELTA_T_TO_T) — the same default
-	 * used by PlateBoundaryStats.
+	 * Uses the session's anchored plate id and the active topology (geometry resolver) layers.
 	 *
 	 * No caching is done here; the caller (typically the dock widget) is
 	 * responsible for caching per-(time, anchor) and for guarding against
@@ -138,6 +153,23 @@ namespace GPlatesAppLogic
 	AbsoluteFrameStatsResult
 	compute_absolute_frame_stats(
 			ApplicationState &application_state);
+
+
+	/**
+	 * Compute the absolute-frame stats at any @a reconstruction_time from the topology layer proxies
+	 * @a topology_geometry_layer_proxies (resolved at that time through the proxies, without changing the
+	 * application's reconstruction time).
+	 *
+	 * @a anchor_plate_id must be the anchor the proxies reconstruct with (the session anchor).
+	 *
+	 * Note: asking a proxy for another time replaces its cached resolved topologies of the current time
+	 * (they are re-resolved when next needed).
+	 */
+	AbsoluteFrameStatsResult
+	compute_absolute_frame_stats(
+			const std::vector<GPlatesUtils::non_null_intrusive_ptr<TopologyGeometryResolverLayerProxy>> &topology_geometry_layer_proxies,
+			const double &reconstruction_time,
+			GPlatesModel::integer_plate_id_type anchor_plate_id);
 }
 
 #endif // GPLATES_APP_LOGIC_ABSOLUTEFRAMESTATS_H

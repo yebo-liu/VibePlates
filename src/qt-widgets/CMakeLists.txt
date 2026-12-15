@@ -281,6 +281,10 @@ set(srcs
     FlowlinePropertiesWidget.cc
     FlowlinePropertiesWidget.h
     FlowlinePropertiesWidgetUi.ui
+    FrameStatsChartsWidget.cc
+    FrameStatsChartsWidget.h
+    FrameStatsSweepWidget.cc
+    FrameStatsSweepWidget.h
     FriendlyLineEdit.cc
     FriendlyLineEdit.h
     GenerateDeformingMeshPointsDialog.cc
