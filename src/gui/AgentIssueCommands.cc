@@ -61,6 +61,10 @@ namespace
 			const GPlatesAppLogic::ModelIssue &issue)
 	{
 		QJsonObject json;
+		if (!issue.id.isEmpty())
+		{
+			json["id"] = issue.id;
+		}
 		json["severity"] = severity_name(issue.severity);
 		json["category"] = issue.category;
 		json["title"] = issue.title;
