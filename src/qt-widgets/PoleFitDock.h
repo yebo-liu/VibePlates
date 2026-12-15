@@ -243,6 +243,7 @@ namespace GPlatesQtWidgets
 		QTimer *d_update_timer;
 
 		//! Child layers of the OVERLAY_LAYER main rendered layer.
+		GPlatesViewOperations::RenderedGeometryCollection::child_layer_owner_ptr_type d_apwp_poles_layer;
 		GPlatesViewOperations::RenderedGeometryCollection::child_layer_owner_ptr_type d_apwp_layer;
 		GPlatesViewOperations::RenderedGeometryCollection::child_layer_owner_ptr_type d_highlight_layer;
 

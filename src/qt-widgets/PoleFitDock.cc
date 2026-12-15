@@ -679,6 +679,11 @@ GPlatesQtWidgets::PoleFitDock::PoleFitDock(
 {
 	GPlatesViewOperations::RenderedGeometryCollection &rendered_geometry_collection =
 			d_view_state.get_rendered_geometry_collection();
+	// Child layers are drawn in the order they are created: poles, then the path over them, then
+	// the selected pole's highlight on top.
+	d_apwp_poles_layer = rendered_geometry_collection.create_child_rendered_layer_and_transfer_ownership(
+			GPlatesViewOperations::RenderedGeometryCollection::OVERLAY_LAYER);
+	d_apwp_poles_layer->set_active(false);
 	d_apwp_layer = rendered_geometry_collection.create_child_rendered_layer_and_transfer_ownership(
 			GPlatesViewOperations::RenderedGeometryCollection::OVERLAY_LAYER);
 	d_apwp_layer->set_active(false);
@@ -851,6 +856,7 @@ GPlatesQtWidgets::PoleFitDock::set_up_ui()
 					"plate's total rotation in the anchor frame), with the plate's poles and their A95 "
 					"circles. The plate is the one chosen above, else the plate of the selected pole."));
 		row->addWidget(d_apwp_checkbox);
+		row->addSpacing(10);
 
 		d_paleo_positions_checkbox = new QCheckBox(tr("Paleo positions"), container);
 		d_paleo_positions_checkbox->setToolTip(
@@ -1672,6 +1678,9 @@ GPlatesQtWidgets::PoleFitDock::update_highlight()
 	const GPlatesGui::PoleFitModel::Row &row = *highlighted_row;
 	const GPlatesGui::Colour colour = to_colour(get_fit_colour(row.fit.fit_class));
 
+	// Cyan: no other overlay uses it, so the selected pole stands out among the APWP's poles.
+	const GPlatesGui::Colour highlight_colour(0.0f, 0.85f, 1.0f);
+
 	// The reconstructed pole as the VGP layer draws it, and the geographic pole it is compared with.
 	const GPlatesMaths::PointOnSphere pole = row.fit.reversed
 			? GPlatesMaths::get_antipodal_point(row.fit.reconstructed_pole)
@@ -1682,7 +1691,7 @@ GPlatesQtWidgets::PoleFitDock::update_highlight()
 
 	if (row.pole.a95)
 	{
-		add_small_circle(*d_highlight_layer, pole, row.pole.a95.get(), colour, 3.0f);
+		add_small_circle(*d_highlight_layer, pole, row.pole.a95.get(), highlight_colour, 3.0f);
 	}
 	d_highlight_layer->add_rendered_geometry(
 			GPlatesViewOperations::RenderedGeometryFactory::create_rendered_point_on_sphere(pole, colour, 9.0f));
@@ -1692,7 +1701,7 @@ GPlatesQtWidgets::PoleFitDock::update_highlight()
 		const std::vector<GPlatesMaths::PointOnSphere> arc = { pole, geographic_pole };
 		d_highlight_layer->add_rendered_geometry(
 				GPlatesViewOperations::RenderedGeometryFactory::create_rendered_polyline_on_sphere(
-						GPlatesMaths::PolylineOnSphere::create(arc), colour, 2.0f));
+						GPlatesMaths::PolylineOnSphere::create(arc), highlight_colour, 2.0f));
 	}
 	d_highlight_layer->add_rendered_geometry(
 			GPlatesViewOperations::RenderedGeometryFactory::create_rendered_point_on_sphere(
@@ -1710,7 +1719,7 @@ GPlatesQtWidgets::PoleFitDock::update_highlight()
 	{
 		d_highlight_layer->add_rendered_geometry(
 				GPlatesViewOperations::RenderedGeometryFactory::create_rendered_square_symbol(
-						row.fit.reconstructed_site.get(), colour, 2, false, 2.0f));
+						row.fit.reconstructed_site.get(), highlight_colour, 2, false, 2.0f));
 	}
 
 	d_highlight_layer->set_active(true);
@@ -1727,6 +1736,7 @@ GPlatesQtWidgets::PoleFitDock::update_apwp_overlay()
 
 	GPlatesViewOperations::RenderedGeometryCollection::UpdateGuard update_guard;
 	d_apwp_layer->clear_rendered_geometries();
+	d_apwp_poles_layer->clear_rendered_geometries();
 
 	const boost::optional<GPlatesModel::integer_plate_id_type> plate_id = get_apwp_plate();
 	const bool paleo_positions = d_paleo_positions_checkbox->isChecked();
@@ -1745,6 +1755,7 @@ GPlatesQtWidgets::PoleFitDock::update_apwp_overlay()
 			d_apwp_label->setText(tr("Plate %1.").arg(plate_id.get()));
 		}
 		d_apwp_layer->set_active(false);
+		d_apwp_poles_layer->set_active(false);
 		return;
 	}
 
@@ -1775,7 +1786,7 @@ GPlatesQtWidgets::PoleFitDock::update_apwp_overlay()
 				{
 					d_apwp_layer->add_rendered_geometry(
 							GPlatesViewOperations::RenderedGeometryFactory::create_rendered_polyline_on_sphere(
-									GPlatesMaths::PolylineOnSphere::create(segment), apwp_colour, 2.0f));
+									GPlatesMaths::PolylineOnSphere::create(segment), apwp_colour, 3.0f));
 				}
 				segment.clear();
 			}
@@ -1791,7 +1802,7 @@ GPlatesQtWidgets::PoleFitDock::update_apwp_overlay()
 		{
 			d_apwp_layer->add_rendered_geometry(
 					GPlatesViewOperations::RenderedGeometryFactory::create_rendered_point_on_sphere(
-							path[n].pole, apwp_colour, 5.0f));
+							path[n].pole, apwp_colour, 9.0f));
 
 			const double remainder = std::fmod(path[n].age + 1e-6, label_interval);
 			if (remainder < 1e-3 || n + 1 == path.size())
@@ -1807,10 +1818,10 @@ GPlatesQtWidgets::PoleFitDock::update_apwp_overlay()
 			const GPlatesMaths::PointOnSphere pole = PoleFit::get_effective_pole(row->pole, row->fit);
 			if (row->pole.a95)
 			{
-				add_small_circle(*d_apwp_layer, pole, row->pole.a95.get(), colour, 1.5f);
+				add_small_circle(*d_apwp_poles_layer, pole, row->pole.a95.get(), colour, 1.0f);
 			}
-			d_apwp_layer->add_rendered_geometry(
-					GPlatesViewOperations::RenderedGeometryFactory::create_rendered_point_on_sphere(pole, colour, 6.0f));
+			d_apwp_poles_layer->add_rendered_geometry(
+					GPlatesViewOperations::RenderedGeometryFactory::create_rendered_point_on_sphere(pole, colour, 5.0f));
 		}
 
 		if (path.empty())
@@ -1847,11 +1858,11 @@ GPlatesQtWidgets::PoleFitDock::update_apwp_overlay()
 			const GPlatesGui::Colour colour = to_colour(get_fit_colour(row->fit.fit_class));
 			if (row->pole.a95)
 			{
-				add_small_circle(*d_apwp_layer, row->fit.reconstructed_pole, row->pole.a95.get(), colour, 1.5f);
+				add_small_circle(*d_apwp_poles_layer, row->fit.reconstructed_pole, row->pole.a95.get(), colour, 1.0f);
 			}
-			d_apwp_layer->add_rendered_geometry(
+			d_apwp_poles_layer->add_rendered_geometry(
 					GPlatesViewOperations::RenderedGeometryFactory::create_rendered_point_on_sphere(
-							row->fit.reconstructed_pole, colour, 6.0f));
+							row->fit.reconstructed_pole, colour, 5.0f));
 			add_label(*d_apwp_layer, row->fit.reconstructed_pole, format_number(row->pole.age.get(), 1), colour);
 			++num_drawn;
 		}
@@ -1865,6 +1876,7 @@ GPlatesQtWidgets::PoleFitDock::update_apwp_overlay()
 	}
 
 	d_apwp_layer->set_active(true);
+	d_apwp_poles_layer->set_active(true);
 }
 
 
