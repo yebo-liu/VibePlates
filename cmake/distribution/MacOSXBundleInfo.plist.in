@@ -70,18 +70,18 @@
             <key>CFBundleTypeIconFile</key>
             <string>${MACOSX_BUNDLE_ICON_FILE}</string>
             <key>CFBundleTypeName</key>
-            <string>GPlates text project</string>
+            <string>VibePlates text project</string>
             <key>CFBundleTypeRole</key>
             <string>Editor</string>
             <key>LSHandlerRank</key>
             <string>Owner</string>
             <key>LSItemContentTypes</key>
             <array>
-                <string>org.gplates.gplatesproj</string>
+                <string>io.github.yebo-liu.vibeplates.gplatesproj</string>
             </array>
             <key>NSExportableTypes</key>
             <array>
-                <string>org.gplates.gplatesproj</string>
+                <string>io.github.yebo-liu.vibeplates.gplatesproj</string>
             </array>
         </dict>
     </array>
@@ -116,9 +116,9 @@
 				<string>public.json</string>
 			</array>
 			<key>UTTypeIdentifier</key>
-			<string>org.gplates.gplatesproj</string>
+			<string>io.github.yebo-liu.vibeplates.gplatesproj</string>
 			<key>UTTypeDescription</key>
-			<string>GPlates text project</string>
+			<string>VibePlates text project</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
@@ -126,7 +126,7 @@
 					<string>gplatesproj</string>
 				</array>
 				<key>public.mime-type</key>
-				<string>application/vnd.gplates.project+json</string>
+				<string>application/vnd.vibeplates.project+json</string>
 			</dict>
 		</dict>
 	</array>

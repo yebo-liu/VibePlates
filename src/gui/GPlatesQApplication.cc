@@ -38,6 +38,8 @@
 
 #include "GPlatesQApplication.h"
 
+#include "AppIdentity.h"
+
 #include "global/GPlatesException.h"
 #include "global/Version.h"
 
@@ -218,16 +220,18 @@ GPlatesGui::GPlatesQApplication::GPlatesQApplication(
 	QApplication(_argc, _argv),
 	d_main_window_ready(false)
 {
-	// Initialise names used to identify GPlates. For example, in our preference settings and
+	// Initialise names used to identify the application. For example, in our preference settings and
 	// paths in the OS (via QStandardPaths).
 	// DO NOT CHANGE THESE VALUES without due consideration to the breaking of previously used
 	// QStandardPaths paths and preference settings.
 	//
+	// VibePlates uses its own names (see AppIdentity.h), so it does not share preferences with an
+	// installed GPlates; a GPlates user's preferences are copied over once, on the first start.
+	//
 	// Note: This used to be in UserPreferences but has been moved here so that QStandardPaths
 	// returns the correct paths even earlier in the GPlates start-up sequence.
-	QCoreApplication::setOrganizationName("GPlates");
-	QCoreApplication::setOrganizationDomain("gplates.org");
-	QCoreApplication::setApplicationName("GPlates");
+	AppIdentity::set_application_names();
+	AppIdentity::migrate_settings_from_gplates();
 }
 
 

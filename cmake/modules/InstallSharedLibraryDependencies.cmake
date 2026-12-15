@@ -1,3 +1,5 @@
+# Modified for VibePlates by Yebo Liu (Curtin University), 2026.
+
 ###################################################
 ###################################################
 # Install dynamically linked dependency libraries #
@@ -476,6 +478,7 @@ elseif (APPLE)
             #
             CODE "set(STANDALONE_BASE_INSTALL_DIR ${STANDALONE_BASE_INSTALL_DIR})"
             CODE "set(GPLATES_BUILD_GPLATES [[${GPLATES_BUILD_GPLATES}]])"
+            CODE "set(GPLATES_MACOS_BUNDLE_NAME [[${GPLATES_MACOS_BUNDLE_NAME}]])"
             CODE [[
                 set(_installed_dependencies)
                 foreach(_resolved_dependency ${_resolved_dependencies})
@@ -484,7 +487,7 @@ elseif (APPLE)
                     if (_resolved_dependency MATCHES "[^/]+\\.framework/")
                         if (GPLATES_BUILD_GPLATES)  # GPlates ...
                             # Install in the 'Contents/Frameworks/' sub-directory of the 'gplates' app bundle.
-                            install_framework(${_resolved_dependency} "${CMAKE_INSTALL_PREFIX}/${STANDALONE_BASE_INSTALL_DIR}/gplates.app/Contents/Frameworks" _installed_dependency)
+                            install_framework(${_resolved_dependency} "${CMAKE_INSTALL_PREFIX}/${STANDALONE_BASE_INSTALL_DIR}/${GPLATES_MACOS_BUNDLE_NAME}.app/Contents/Frameworks" _installed_dependency)
                         else()  # pyGPlates ...
                             # Install in the 'Frameworks/' sub-directory of base install directory of pygplates.
                             install_framework(${_resolved_dependency} "${CMAKE_INSTALL_PREFIX}/${STANDALONE_BASE_INSTALL_DIR}/Frameworks" _installed_dependency)
@@ -494,15 +497,15 @@ elseif (APPLE)
                         # 'libCGAL.13.dylib' and the dereferenced library 'libCGAL.13.0.3.dylib' are copied, otherwise just the symlink would be copied.
                         if (GPLATES_BUILD_GPLATES)  # GPlates ...
                             # Install in the 'Contents/MacOS/' sub-directory of 'gplates' app bundle.
-                            file(INSTALL "${_resolved_dependency}" DESTINATION "${CMAKE_INSTALL_PREFIX}/${STANDALONE_BASE_INSTALL_DIR}/gplates.app/Contents/MacOS" FOLLOW_SYMLINK_CHAIN)
+                            file(INSTALL "${_resolved_dependency}" DESTINATION "${CMAKE_INSTALL_PREFIX}/${STANDALONE_BASE_INSTALL_DIR}/${GPLATES_MACOS_BUNDLE_NAME}.app/Contents/MacOS" FOLLOW_SYMLINK_CHAIN)
                         else()  # pyGPlates ...
                             # Install in the 'lib/' sub-directory of base install directory of pygplates.
                             file(INSTALL "${_resolved_dependency}" DESTINATION "${CMAKE_INSTALL_PREFIX}/${STANDALONE_BASE_INSTALL_DIR}/lib" FOLLOW_SYMLINK_CHAIN)
                         endif()
 
                         if (GPLATES_BUILD_GPLATES)  # GPlates ...
-                            # Get '${CMAKE_INSTALL_PREFIX}/${STANDALONE_BASE_INSTALL_DIR}/gplates.app/Contents/MacOS/dependency.dylib' from resolved dependency.
-                            string(REGEX REPLACE "^.*/([^/]+)$" "${CMAKE_INSTALL_PREFIX}/${STANDALONE_BASE_INSTALL_DIR}/gplates.app/Contents/MacOS/\\1" _installed_dependency "${_resolved_dependency}")
+                            # Get '${CMAKE_INSTALL_PREFIX}/${STANDALONE_BASE_INSTALL_DIR}/${GPLATES_MACOS_BUNDLE_NAME}.app/Contents/MacOS/dependency.dylib' from resolved dependency.
+                            string(REGEX REPLACE "^.*/([^/]+)$" "${CMAKE_INSTALL_PREFIX}/${STANDALONE_BASE_INSTALL_DIR}/${GPLATES_MACOS_BUNDLE_NAME}.app/Contents/MacOS/\\1" _installed_dependency "${_resolved_dependency}")
                         else()  # pyGPlates ...
                             # Get '${CMAKE_INSTALL_PREFIX}/${STANDALONE_BASE_INSTALL_DIR}/lib/dependency.dylib' from resolved dependency.
                             string(REGEX REPLACE "^.*/([^/]+)$" "${CMAKE_INSTALL_PREFIX}/${STANDALONE_BASE_INSTALL_DIR}/lib/\\1" _installed_dependency "${_resolved_dependency}")
@@ -723,7 +726,7 @@ elseif (APPLE)
                     # Run 'install_name_tool -id <installed-file-install-name> <installed-file>'.
                     #
                     # Note: This does nothing for executables (eg, the 'gplates' executable).
-                    #       For example, 'install_name_tool -id gplates ${CMAKE_INSTALL_PREFIX}/${STANDALONE_BASE_INSTALL_DIR}/gplates.app/Contents/MacOS/gplates'.
+                    #       For example, 'install_name_tool -id gplates ${CMAKE_INSTALL_PREFIX}/${STANDALONE_BASE_INSTALL_DIR}/${GPLATES_MACOS_BUNDLE_NAME}.app/Contents/MacOS/gplates'.
                     execute_process(
                         COMMAND ${INSTALL_NAME_TOOL} -id ${_installed_file_install_name} ${installed_file}
                         RESULT_VARIABLE _install_name_tool_result
@@ -741,6 +744,7 @@ elseif (APPLE)
             CODE "set(GPLATES_BUILD_GPLATES [[${GPLATES_BUILD_GPLATES}]])"
             CODE "set(STANDALONE_BASE_INSTALL_DIR [[${STANDALONE_BASE_INSTALL_DIR}]])"
             CODE "set(GPLATES_PYTHON_STDLIB_INSTALL_PREFIX [[${GPLATES_PYTHON_STDLIB_INSTALL_PREFIX}]])"
+            CODE "set(GPLATES_MACOS_BUNDLE_NAME [[${GPLATES_MACOS_BUNDLE_NAME}]])"
             # The *build* target filename: executable (for gplates) or module library (for pygplates).
             CODE "set(_target_file_name \"$<TARGET_FILE_NAME:${BUILD_TARGET}>\")"
             #
@@ -860,12 +864,12 @@ elseif (APPLE)
                 #
                 if (GPLATES_BUILD_GPLATES)  # GPlates ...
                     # Fix the dependency install names in the installed gplates executable.
-                    fix_dependency_install_names(${CMAKE_INSTALL_PREFIX}/${STANDALONE_BASE_INSTALL_DIR}/gplates.app/Contents/MacOS/gplates)
+                    fix_dependency_install_names(${CMAKE_INSTALL_PREFIX}/${STANDALONE_BASE_INSTALL_DIR}/${GPLATES_MACOS_BUNDLE_NAME}.app/Contents/MacOS/${GPLATES_MACOS_BUNDLE_NAME})
                     # Sign *after* fixing dependencies (since we cannot modify after signing).
                     #
                     # NOTE: We sign the entire installed bundle (not just the 'gplates.app/Contents/MacOS/gplates' executable).
                     #       And this must be done as the last step.
-                    codesign(${CMAKE_INSTALL_PREFIX}/${STANDALONE_BASE_INSTALL_DIR}/gplates.app)
+                    codesign(${CMAKE_INSTALL_PREFIX}/${STANDALONE_BASE_INSTALL_DIR}/${GPLATES_MACOS_BUNDLE_NAME}.app)
                 else()  # pyGPlates ...
                     # Fix the dependency install names in the installed pygplates library.
                     fix_dependency_install_names(${CMAKE_INSTALL_PREFIX}/${STANDALONE_BASE_INSTALL_DIR}/${_target_file_name})

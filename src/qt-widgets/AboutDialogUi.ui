@@ -10,11 +10,11 @@
     <x>0</x>
     <y>0</y>
     <width>517</width>
-    <height>464</height>
+    <height>640</height>
    </rect>
   </property>
   <property name="windowTitle">
-   <string>About GPlates</string>
+   <string>About VibePlates</string>
   </property>
   <property name="windowIcon">
    <iconset resource="../qt-resources/qt_resources.qrc">
@@ -161,7 +161,7 @@ p, li { white-space: pre-wrap; }
      <property name="minimumSize">
       <size>
        <width>499</width>
-       <height>30</height>
+       <height>150</height>
       </size>
      </property>
      <property name="font">

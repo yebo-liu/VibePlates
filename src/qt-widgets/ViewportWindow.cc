@@ -110,6 +110,7 @@
 #include "global/python.h"
 
 #include "gui/AnimationController.h"
+#include "gui/AppIdentity.h"
 #include "gui/CanvasToolWorkflows.h"
 #include "gui/DockState.h"
 #include "gui/Dialogs.h"
@@ -1975,10 +1976,10 @@ GPlatesQtWidgets::ViewportWindow::set_window_title(
 	// rebuild the title without losing it.
 	d_last_project_filename = project_filename;
 
-	QString window_title("GPlates");
+	QString window_title(GPlatesGui::AppIdentity::APPLICATION_NAME);
 
 	// Append the GPlates version if not an official public release (including pre-release suffix, eg, 2.3.0-dev1).
-	// Otherwise just leave as "GPlates" for official public releases.
+	// Otherwise just leave as the application name for official public releases.
 #if !defined(GPLATES_PUBLIC_RELEASE)  // Flag defined by CMake build system (in "global/config.h").
 	const QString FORMAT = " (%1)";
 	window_title.append(FORMAT.arg(GPlatesGlobal::Version::get_GPlates_version()));

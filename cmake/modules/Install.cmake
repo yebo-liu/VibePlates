@@ -1,3 +1,5 @@
+# Modified for VibePlates by Yebo Liu (Curtin University), 2026.
+
 ######################################################################################################
 #                                                                                                    #
 # Install the ${BUILD_TARGET} target (either 'gplates' or 'pygplates').                              #
@@ -389,7 +391,7 @@ if (GPLATES_INSTALL_STANDALONE)
                 # we will also install the Python framework library itself (and its Resources directory).
                 # Convert, for example, '/opt/local/Library/Frameworks/Python.framework/Versions/3.8/lib/python3.8' to
                 # 'gplates.app/Contents/Frameworks/Python.framework/Versions/3.8/lib/python3.8'.
-                string(REGEX REPLACE "^.*/(Python\\.framework/.*)$" "gplates.app/Contents/Frameworks/\\1" GPLATES_PYTHON_STDLIB_INSTALL_PREFIX ${GPLATES_PYTHON_STDLIB_DIR})
+                string(REGEX REPLACE "^.*/(Python\\.framework/.*)$" "${GPLATES_MACOS_BUNDLE_NAME}.app/Contents/Frameworks/\\1" GPLATES_PYTHON_STDLIB_INSTALL_PREFIX ${GPLATES_PYTHON_STDLIB_DIR})
             else()
                 # Non-framework Python (eg, conda). Install the standard library under 'gplates.app/Contents/Resources/'
                 # using its path relative to the Python prefix (eg, 'gplates.app/Contents/Resources/lib/python3.14').
@@ -400,7 +402,7 @@ if (GPLATES_INSTALL_STANDALONE)
                 # 'src/file-io/StandaloneBundle.cc'. The non-framework libpython itself is a regular '.dylib' and is
                 # copied into 'Contents/MacOS/' via the shared-library-dependency install below.
                 file(RELATIVE_PATH _python_stdlib_relative_to_prefix ${GPLATES_PYTHON_PREFIX_DIR} ${GPLATES_PYTHON_STDLIB_DIR})
-                set(GPLATES_PYTHON_STDLIB_INSTALL_PREFIX gplates.app/Contents/Resources/${_python_stdlib_relative_to_prefix})
+                set(GPLATES_PYTHON_STDLIB_INSTALL_PREFIX ${GPLATES_MACOS_BUNDLE_NAME}.app/Contents/Resources/${_python_stdlib_relative_to_prefix})
             endif()
         else() # Windows or Linux
             file(RELATIVE_PATH GPLATES_PYTHON_STDLIB_INSTALL_PREFIX ${GPLATES_PYTHON_PREFIX_DIR} ${GPLATES_PYTHON_STDLIB_DIR})
@@ -489,7 +491,7 @@ if (GPLATES_INSTALL_STANDALONE)
         string(REGEX REPLACE "/+$" "" _proj_data_dir "${_proj_data_dir}")
         if (GPLATES_BUILD_GPLATES)  # GPlates ...
             if (APPLE)
-                set(_proj_data_rel_base gplates.app/Contents/Resources/${GPLATES_STANDALONE_PROJ_DATA_DIR})
+                set(_proj_data_rel_base ${GPLATES_MACOS_BUNDLE_NAME}.app/Contents/Resources/${GPLATES_STANDALONE_PROJ_DATA_DIR})
             else()
                 set(_proj_data_rel_base ${GPLATES_STANDALONE_PROJ_DATA_DIR})
             endif()
@@ -552,7 +554,7 @@ if (GPLATES_INSTALL_STANDALONE)
         string(REGEX REPLACE "/+$" "" _gdal_data_dir "${_gdal_data_dir}")
         if (GPLATES_BUILD_GPLATES)  # GPlates ...
             if (APPLE)
-                set(_gdal_data_rel_base gplates.app/Contents/Resources/${GPLATES_STANDALONE_GDAL_DATA_DIR})
+                set(_gdal_data_rel_base ${GPLATES_MACOS_BUNDLE_NAME}.app/Contents/Resources/${GPLATES_STANDALONE_GDAL_DATA_DIR})
             else()
                 set(_gdal_data_rel_base ${GPLATES_STANDALONE_GDAL_DATA_DIR})
             endif()
@@ -632,7 +634,7 @@ if (GPLATES_INSTALL_STANDALONE)
         #
         if (APPLE)
             # On macOS place in 'gplates.app/Contents/Resources/gdal_plugins/'.
-            set(GDAL_PLUGINS_INSTALL_PREFIX "gplates.app/Contents/Resources/${GPLATES_STANDALONE_GDAL_PLUGINS_DIR}")
+            set(GDAL_PLUGINS_INSTALL_PREFIX "${GPLATES_MACOS_BUNDLE_NAME}.app/Contents/Resources/${GPLATES_STANDALONE_GDAL_PLUGINS_DIR}")
         else() # Windows or Linux
             # On Windows, and Linux, place in the 'gdal_plugins/' sub-directory of the directory containing the executable.
             set(GDAL_PLUGINS_INSTALL_PREFIX "${GPLATES_STANDALONE_GDAL_PLUGINS_DIR}")
@@ -724,7 +726,7 @@ if (GPLATES_INSTALL_STANDALONE)
         # Install the "qt.conf" file for gplates.
         if (APPLE)
             # On macOS install into the bundle 'Resources' directory.
-            install(FILES "${QT_CONF_FILE}" DESTINATION ${STANDALONE_BASE_INSTALL_DIR}/gplates.app/Contents/Resources)
+            install(FILES "${QT_CONF_FILE}" DESTINATION ${STANDALONE_BASE_INSTALL_DIR}/${GPLATES_MACOS_BUNDLE_NAME}.app/Contents/Resources)
         else() # Windows or Linux
             # On Windows and Linux install into same directory as executable.
             install(FILES "${QT_CONF_FILE}" DESTINATION ${STANDALONE_BASE_INSTALL_DIR})
@@ -740,7 +742,7 @@ if (GPLATES_INSTALL_STANDALONE)
     if (GPLATES_BUILD_GPLATES)  # GPlates ...
         if (APPLE)
             # On macOS relative paths inside 'qt.conf' are relative to 'gplates.app/Contents/'.
-            set(QT_PLUGINS_INSTALL_PREFIX "gplates.app/Contents/${QT_PLUGIN_DIR_BASENAME}")
+            set(QT_PLUGINS_INSTALL_PREFIX "${GPLATES_MACOS_BUNDLE_NAME}.app/Contents/${QT_PLUGIN_DIR_BASENAME}")
         else() # Windows or Linux
             # On Windows, and Linux, relative paths inside 'qt.conf' are relative to the directory containing the executable.
             set(QT_PLUGINS_INSTALL_PREFIX "${QT_PLUGIN_DIR_BASENAME}")

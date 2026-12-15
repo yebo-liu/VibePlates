@@ -1026,6 +1026,9 @@ endif(APPLE)
 # Application (bundle, resources, etc) target properties.
 #
 
+# The macOS application bundle is 'VibePlates.app' (target 'gplates', see OUTPUT_NAME below).
+set(GPLATES_MACOS_BUNDLE_NAME "VibePlates")
+
 if (GPLATES_BUILD_GPLATES)
 	# Set the platform-dependent icon file.
 	if (APPLE)
@@ -1045,22 +1048,30 @@ if (GPLATES_BUILD_GPLATES)
 				# Tell cmake to build gplates as an application bundle.
 				MACOSX_BUNDLE TRUE
 
+				# VibePlates: the target stays 'gplates' but the bundle and executable are
+				# 'VibePlates.app/Contents/MacOS/VibePlates', so the Dock, Finder and menu bar say
+				# VibePlates. The install rules (Install.cmake, InstallSharedLibraryDependencies.cmake)
+				# use GPLATES_MACOS_BUNDLE_NAME for the bundle path.
+				OUTPUT_NAME "${GPLATES_MACOS_BUNDLE_NAME}"
+
 				# Specify our own Info.plist template file.
 				# We add a couple of keys to ensure Qt includes support Mac Retina displays.
 				MACOSX_BUNDLE_INFO_PLIST "${GPLATES_SOURCE_DISTRIBUTION_DIR}/MacOSXBundleInfo.plist.in"
 
 				MACOSX_BUNDLE_INFO_STRING "${PROJECT_DESCRIPTION}"
 				MACOSX_BUNDLE_ICON_FILE gplates_desktop_icon.icns
-				# A valid, stable bundle identifier (letters, digits, '-' and '.' only). The upstream
-				# value ("GPlates <version>-<OS version>") contains spaces, which macOS does not allow,
-				# and changes with every version and OS update - the Dock and LaunchServices key apps
-				# by this identifier. Distinct from official GPlates releases so both can be installed.
-				MACOSX_BUNDLE_GUI_IDENTIFIER "org.gplates.gplates-cc"
-				MACOSX_BUNDLE_LONG_VERSION_STRING "GPlates ${GPLATES_VERSION_PRERELEASE_USER}"
-				MACOSX_BUNDLE_BUNDLE_NAME "GPlates"
+				# A valid, stable bundle identifier, distinct from official GPlates so both can be
+				# installed. It is exactly the Qt preferences domain (organisation domain
+				# 'yebo-liu.github.io' + application name 'VibePlates', see gui/AppIdentity.h), so
+				# Cocoa's and Qt's preferences share one domain. It must not differ from that domain
+				# only in letter case: cfprefsd would keep two domains writing one (case-insensitive)
+				# plist file, each overwriting the other's keys.
+				MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.yebo-liu.VibePlates"
+				MACOSX_BUNDLE_LONG_VERSION_STRING "VibePlates (based on GPlates ${GPLATES_VERSION_PRERELEASE_USER})"
+				MACOSX_BUNDLE_BUNDLE_NAME "VibePlates"
 				MACOSX_BUNDLE_SHORT_VERSION_STRING "${GPLATES_VERSION}"
 				MACOSX_BUNDLE_BUNDLE_VERSION "${GPLATES_VERSION_PRERELEASE}"
-				MACOSX_BUNDLE_COPYRIGHT "${GPLATES_COPYRIGHT_STRING}")
+				MACOSX_BUNDLE_COPYRIGHT "VibePlates: Copyright (C) 2026 Curtin University. Based on GPlates:\n${GPLATES_COPYRIGHT_STRING}")
 	endif()
 
 	if (WIN32)

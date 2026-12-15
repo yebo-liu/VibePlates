@@ -6,6 +6,7 @@
  * $Date$
  * 
  * Copyright (C) 2021 The University of Sydney, Australia
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *
@@ -83,9 +84,10 @@ namespace GPlatesFileIO
 			}
 			QString bundle_resources_dir = bundle_root_dir.get();
 
-			// With GPlates on macOS the resources directory is 'gplates.app/Contents/Resources'.
+			// With GPlates on macOS the resources directory is '<bundle>.app/Contents/Resources', next to the
+			// executable's 'Contents/MacOS' (found from the executable, since VibePlates renames the bundle).
 #	if defined(GPLATES_PYTHON_EMBEDDING)/*gplates*/ && defined(Q_OS_MACOS)
-			bundle_resources_dir += "/gplates.app/Contents/Resources";
+			bundle_resources_dir = QCoreApplication::applicationDirPath() + "/../Resources";
 #	endif
 
 			return bundle_resources_dir;
@@ -271,11 +273,11 @@ GPlatesFileIO::StandaloneBundle::get_python_standard_library_directory()
 #		if defined(Q_OS_MACOS)
 	if (QString(GPLATES_STANDALONE_PYTHON_STDLIB_DIR).contains("Python.framework"))
 	{
-		bundle_python_stdlib_dir += "/gplates.app/Contents/Frameworks";
+		bundle_python_stdlib_dir = QCoreApplication::applicationDirPath() + "/../Frameworks";
 	}
 	else
 	{
-		bundle_python_stdlib_dir += "/gplates.app/Contents/Resources";
+		bundle_python_stdlib_dir = QCoreApplication::applicationDirPath() + "/../Resources";
 	}
 #		endif
 
@@ -331,7 +333,7 @@ GPlatesFileIO::StandaloneBundle::get_python_home_directory()
 		return boost::none;
 	}
 
-	// The non-framework standard library is bundled at '<bundle>/gplates.app/Contents/Resources/lib/pythonX.Y'
+	// The non-framework standard library is bundled at '<bundle>/<name>.app/Contents/Resources/lib/pythonX.Y'
 	// (see Config_h.cmake / Install.cmake), so the Python home (prefix) is the 'Contents/Resources' directory.
 	boost::optional<QString> bundle_root_dir = get_bundle_root_directory();
 	if (!bundle_root_dir)
@@ -339,7 +341,7 @@ GPlatesFileIO::StandaloneBundle::get_python_home_directory()
 		return boost::none;
 	}
 
-	return bundle_root_dir.get() + "/gplates.app/Contents/Resources";
+	return QCoreApplication::applicationDirPath() + "/../Resources";
 
 #		else  // Windows or Linux
 

@@ -16,6 +16,8 @@ set(srcs
     AgentCommandServer.h
     AnimationController.cc
     AnimationController.h
+    AppIdentity.cc
+    AppIdentity.h
     BuiltinColourPalettes.cc
     BuiltinColourPalettes.h
     BuiltinColourPaletteType.cc
