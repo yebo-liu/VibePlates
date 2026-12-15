@@ -29,6 +29,60 @@ reconstruction time.
   `src/gui/KinematicConsistencyColourScheme.h/.cc` *(new)*, `src/gui/DrawStyleAdapters.h/.cc`,
   `src/gui/DrawStyleManager.cc`, `src/qt-widgets/DrawStyleDialog.cc`,
   `src/app-logic/CMakeLists.txt`, `src/gui/CMakeLists.txt`.
+- **More rules** (2026-12-16): ridge obliquity, transform faults not parallel to relative motion,
+  plate speed, and (opt-in) absolute-flow subduction, each with an on/off box, limit and colour.
+  Built-in styles Default (the original colouring, unchanged), Extended Rules and All Rules; Add...
+  works for this category. Commits 41d6d969e, e344da697. Files:
+  `src/app-logic/KinematicViolationDetector.h/.cc`, `src/gui/KinematicConsistencyColourScheme.h/.cc`,
+  `src/gui/DrawStyleAdapters.h/.cc`, `src/gui/PythonConfiguration.h`,
+  `src/qt-widgets/PythonArgumentWidget.h`, `src/qt-widgets/DrawStyleDialog.h/.cc`.
+
+### Problems panel and model checks
+Window > Show Problems (Cmd+Shift+M): a list of the problems found in the loaded model at the
+current time - topologies that did not resolve (with the reason), gaps and overlaps between plate
+polygons (with area), rotation-file problems (crossover mismatches, rates over 2.5 °/Myr, plates
+drawn unrotated, long-path poles, bad sequences), continental crust on a plate it does not move
+with, kinematic rule violations, and paleomagnetic poles the model misses. Click (or F8) goes to the
+problem: time, view, feature and a highlight. Scan... checks a whole time range. Agents can hand the
+user a review list (JSON/CSV) to accept or reject item by item; the verdicts are saved next to it.
+View > Show Gaps and Overlaps draws gaps (red) and overlaps (orange) on the globe.
+
+- Commits (2026-12-16): 7f5e10c73 (shared interface), 6de5390d9 (topology), 6758d727c (rotation),
+  41d6d969e, 362d4cff2 (crust ownership, kinematics), 23c0cdf4e, 947d78fa2 (panel, review lists).
+- Files: `src/app-logic/ModelIssues.h/.cc` *(new)*, `src/app-logic/TopologyHealth.h/.cc` *(new)*,
+  `src/app-logic/TopologyResolveDiagnostics.h/.cc` *(new)*, `src/app-logic/RotationHealth.h/.cc`
+  *(new)*, `src/app-logic/RotationHealthProvider.h/.cc` *(new)*,
+  `src/app-logic/StageRotationRates.h/.cc` *(new; moved from gui/)*,
+  `src/app-logic/CrustOwnership.h/.cc` *(new)*, `src/app-logic/ReviewListIssueProvider.h/.cc`
+  *(new)*, `src/gui/ModelCheckIssueProviders.h/.cc` *(new)*, `src/gui/AgentIssueCommands.h/.cc`
+  *(new)*, `src/gui/ProblemsAgentCommands.h/.cc` *(new)*, `src/qt-widgets/ProblemsDock.h/.cc`
+  *(new)*, `src/qt-widgets/TopologyHealthOverlay.h/.cc` *(new)*,
+  `src/app-logic/TopologyGeometryResolver.h/.cc`, `src/app-logic/TopologyNetworkResolver.h/.cc`,
+  `src/view-operations/RenderedGeometryCollection.h`, `src/gui/AgentCommandServer.h/.cc`,
+  `src/qt-widgets/ViewportWindow.cc`, the CMakeLists.
+
+### Pole Fit panel
+Window > Show Pole Fit: every loaded paleomagnetic pole's misfit to the model in the current anchor
+frame (degrees and x A95; green, amber, red), sortable, filter by plate, summary line; click to go
+to the pole. Draws a plate's model APWP with its poles and A95 circles; paleolatitude probe chart.
+Agent command `pole_fit`.
+
+- Commits: 7b8b60f5d, 428bdb1de (2026-12-16).
+- Files: `src/app-logic/PoleFit.h/.cc` *(new)*, `src/gui/PoleFitModel.h/.cc` *(new)*,
+  `src/qt-widgets/PoleFitDock.h/.cc` *(new)*, `src/gui/AgentCommandServer.h/.cc`,
+  `src/presentation/ViewState.cc`, `src/view-operations/RenderedGeometryCollection.h`,
+  `src/qt-widgets/ViewportWindow.h/.cc`, the CMakeLists.
+
+### Hover readout and boundary kinematics
+The view bar shows the plate under the mouse, its velocity and the value of a visible raster.
+Clicking a plate boundary shows its convergence rate, parallel component, obliquity, the plates on
+both sides and, for subduction zones, the overriding plate and trench advance/retreat (Copy button).
+
+- Commit: a4581f1ed (2026-12-16).
+- Files: `src/app-logic/PointKinematics.h/.cc` *(new)*, `src/app-logic/RasterPointSampler.h/.cc`
+  *(new)*, `src/gui/PointReadout.h/.cc` *(new)*, `src/qt-widgets/HoverReadoutWidget.h/.cc` *(new)*,
+  `src/qt-widgets/BoundaryKinematicsWidget.h/.cc` *(new)*,
+  `src/qt-widgets/ReconstructionViewWidget.cc`, `src/qt-widgets/TaskPanel.cc`, the CMakeLists.
 
 ### Absolute Frame Stats panel
 Live global diagnostics updated on every reconstruction: net lithospheric rotation and surface RMS
@@ -42,6 +96,14 @@ oceanic plates with subduction-rule violations.
   `src/app-logic/PlateOptimisationGradient.h/.cc` *(new)*,
   `src/qt-widgets/AbsoluteFrameStatsDock.h/.cc` *(new)*, `src/qt-widgets/ViewportWindow.h/.cc`,
   `src/app-logic/CMakeLists.txt`, `src/qt-widgets/CMakeLists.txt`.
+- **Phase 2 and time sweep** (2026-12-16): trench-orthogonal migration (mean |TM⊥|, signed mean,
+  + = retreat, std), median full spreading rate, subduction and ridge length (gplately's
+  definitions); a time sweep charts every stat over a time range without changing the
+  reconstruction time (click a chart to go there; Export CSV). The panel no longer computes while
+  hidden. Commit 18499445e. Files: `src/app-logic/FrameBoundaryStats.h/.cc` *(new)*,
+  `src/gui/FrameStatsSweep.h/.cc` *(new)*, `src/qt-widgets/FrameStatsChartsWidget.h/.cc` *(new)*,
+  `src/qt-widgets/FrameStatsSweepWidget.h/.cc` *(new)*, `src/app-logic/AbsoluteFrameStats.h/.cc`,
+  `src/qt-widgets/AbsoluteFrameStatsDock.h/.cc`.
 
 ### True Polar Wander layer
 A manually added layer that rasterises the connected continent layers, solves for the combined
@@ -131,6 +193,19 @@ of one right-hand column; panels resize in narrow (tiled) windows and their size
   `src/qt-widgets/ViewportWindow.h/.cc`, `src/qt-widgets/VisualLayersDialog.h/.cc`,
   `src/qt-widgets/ReconstructionViewWidget.cc`, `src/qt-widgets/FeatureSearchDock.cc`,
   `src/qt-widgets/AbsoluteFrameStatsDock.cc`, `src/qt-widgets/CMakeLists.txt`.
+- **Feature panel and bottom panel** (2026-12-16): the Task Panel is the "Feature" tab of the
+  right-hand column, opened automatically by tools that need it, so the globe gets the full width;
+  the Clicked / Topology Sections panel opens only when needed ("Keep open" toggle). Commit
+  f63818ad5. Files: `src/qt-widgets/FeaturePanelDock.h/.cc` *(new)*,
+  `src/qt-widgets/BottomPanelAutoShow.h/.cc` *(new)*, `src/qt-widgets/DockLayout.h/.cc`,
+  `src/gui/FullScreenMode.cc`, `src/gui/LoadedFileWatcher.h/.cc`, `src/gui/FileIOFeedback.h`,
+  `src/qt-widgets/ViewportWindow.cc`.
+- **Dialogs become tabs** (2026-12-16): Style, Rotations, Poles, Properties, Files, Log and Animate
+  open as tabs of the right-hand column instead of separate windows (a tiling window manager no
+  longer gets extra tiles); the rotation sequence editor is inside the Rotations tab and no longer
+  modal, so time can change while editing. Commits 368470980, 59d5936e0. Files:
+  `src/qt-widgets/SidePanelDialogs.h/.cc` *(new)*, `src/gui/Dialogs.cc`,
+  `src/qt-widgets/QtWidgetUtils.cc`, the dialogs' `.h/.cc/.ui` files.
 
 ## Keyboard and fixes
 

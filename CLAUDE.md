@@ -97,6 +97,18 @@ Highlights plates whose motion contradicts their boundary type:
   upstream), which could swap left/right velocities and give false violations
 - Uses `PlateBoundaryStats` at ~10-degree spacing for convergence detection
 - Caches results per reconstruction time for performance
+- **More rules** (2026-12-16, `KinematicRuleSettings` in KinematicViolationDetector.h): ridge
+  obliquity (10°; ridge sections > 45° off the normal count as transforms and are skipped),
+  transform not parallel to relative motion (5°), plate speed (20 cm/yr), absolute-flow subduction
+  (opt-in; frame-dependent) - each an on/off `PythonCfgToggle` ("on"/"off", `PythonArgToggleWidget`),
+  limit and colour, sampled at 1°; samples with < 0.1 cm/yr relative motion or the same plate on both
+  sides are skipped. The old convergence check keeps its ~10° sampling and first-violation flagging,
+  so it never depends on the new rules. Built-in styles: **Default = the old colouring (new rules
+  off; also the category template, and a saved style without a rule's setting gets it off - so old
+  sessions look the same)**, Extended Rules (+ obliquity, transform, speed), All Rules (+ absolute
+  flow). Styles are registered by `register_kinematic_consistency_styles()` from the Draw Style
+  dialog setup (they need Python, which starts after the main window); Add... works for the category.
+  Results cached per reconstruction/time/rules via `get_kinematic_violations()`.
 
 #### Polarity-aware convergence check (SubductionZone)
 For `gpml:SubductionZone` sub-segments the detector now uses the feature's
@@ -115,7 +127,7 @@ the spurious red flagging seen when a subduction polyline is authored "going the
 overriding plate. Other convergent/divergent feature types (OrogenicBelt, MidOceanRidge, ContinentalRift)
 continue to use the polyline-direction-based `convergence_velocity_orthogonal` test.
 
-### Absolute Frame Stats Dock (Phase 1)
+### Absolute Frame Stats Dock (Phases 1 and 2)
 Live, in-GUI display of global plate-model diagnostics that update on every reconstruction
 resolve. Phase 1 ships two metrics; phases 2 and 3 will add the rest.
 
@@ -133,8 +145,19 @@ resolve. Phase 1 ships two metrics; phases 2 and 3 will add the rest.
 - Files: `src/app-logic/AbsoluteFrameStats.h/.cc`, `src/qt-widgets/AbsoluteFrameStatsDock.h/.cc`.
 - Cache: per-`(reconstruction_time, anchor_plate_id)` in the dock; re-entrancy guard.
 - UI: hidden by default. Window → "Show Absolute Frame Stats". A tab of the right-hand column.
-- Phase 2 will add trench-orthogonal absolute migration (TM⊥) over `gpml:SubductionZone`
-  sub-segments and median spreading rate over `gpml:MidOceanRidge` sub-segments.
+- **Phase 2** (2026-12-16, `src/app-logic/FrameBoundaryStats.h/.cc`, same compute pass): trench
+  migration |TM⊥| mean, signed mean (TM⊥ = -v_trench . n_overriding, + = retreat), std; median full
+  spreading rate (ridge samples > 70° from the normal dropped); subduction and ridge length. Matches
+  gplately's `tessellate_subduction_zones`/`tessellate_mid_ocean_ridges` (length-weighted, rigid
+  plates, 0.5° samples - 10° spacing under-counts length ~9 %). Polarity from the section feature.
+- **Time sweep**: `compute_absolute_frame_stats(proxies, time, anchor)` resolves at any time through
+  the layer proxies; `GPlatesGui::FrameStatsSweep` (src/gui/FrameStatsSweep.h/.cc) runs a sweep one
+  time per event-loop turn on the GUI thread (layer proxies aren't thread-safe), coarse-to-fine,
+  cached per time and checked against layer-proxy subject tokens + anchor; after a change the
+  previous sweep stays as grey lines. Charts: `FrameStatsChartsWidget` (QPainter - Homebrew's Qwt
+  is Qt 6), click/Left/Right set the time; `FrameStatsSweepWidget` (from/to/step, Stop, Export CSV).
+  Settings `gplates_cc/frame_stats/sweep_from|sweep_to|sweep_step|export_directory`. The dock skips
+  computing while hidden unless its overlays are on.
 
 ### JSON Project Manifests (agent-editable projects)
 A semantic plain-text project format (`.gplatesproj`, JSON content) designed so agents/humans can manage
@@ -246,6 +269,14 @@ written while off never run.
    - `screenshot {path .png, width?, height?}` → `path`, `width`, `height` (renders the active
      view with `GlobeAndMapWidget::render_to_qimage` on opaque black, as on screen).
    - `link {time?, view?}` → `link_time`, `link_view` (see Linked windows).
+   - `get_issues {begin?, end?, step?, provider?, grid_spacing?, show_overlay?}` → `providers[]`
+     (`name`, `issues[]` with id/category/severity/title/detail/time/lat/lon/feature_id/plate_id/
+     magnitude), `topology_summaries[]` (src/gui/AgentIssueCommands.h/.cc).
+   - `load_review_list {path, show?}` (src/gui/ProblemsAgentCommands.h/.cc; see Problems panel).
+   - `pole_fit {show, plate_id, either_pole, apwp, paleo_positions, max_age, step, select, probe,
+     screenshot, window_screenshot}` (registered by the Pole Fit panel).
+   Panels add commands with `AgentCommandServer::register_command()`. Agent screenshots contain no
+   globe text (labels).
 3. **Poll** `.../agent-commands/<pid>/result.json` until its `id` matches: `{"ok", "error",
    "warnings", ...}`.
 
@@ -313,8 +344,10 @@ Fixes (keep them - re-adding hard minimum widths brings the problem back):
   coordinates in the view bar. Projection combo and time slider shrink. Task Panel keeps its 183 px.
 - No minimum widths on the right-hand docks: Layers and Feature Search sit in a scroll area
   (`wrap_in_scroll_area()`), Absolute Frame Stats already did.
-- Layers, Feature Search and Absolute Frame Stats are tabs of one right-hand column
-  (`ViewportWindow::set_up_side_panels()`, tabs at the top); opening one from the Window menu raises its tab.
+- Feature (Task Panel), Layers, Feature Search, Absolute Frame Stats, Problems and Pole Fit are tabs of
+  one right-hand column (`ViewportWindow::set_up_side_panels()`, tabs at the top), plus the former
+  dialogs below; opening one from the Window menu raises its tab. With many tabs the dock tab bars
+  elide titles and scroll (otherwise the window's minimum width grows on macOS).
 - `DockSizeKeeper` (src/qt-widgets/DockLayout.h/.cc) remembers one size per dock area in QSettings
   (`gplates_cc/dock_size/right|bottom|...`, shared by all instances), saved when a separator drag
   ends, applied when a panel is shown/re-docked; default right width 320, never more than 45 % of
@@ -365,8 +398,9 @@ collection was *edited in VibePlates* since load/reload/save - tracked with a
 rotation poles normalised). Otherwise a top `QToolBar` notice ("LoadedFileWatcherNoticeBar") offers
 Reload from disk / Keep mine; deleted files are reported and stay loaded. Saving over a file that
 changed on disk asks Overwrite / Reload Instead / Cancel. Project save never writes feature files.
-The title gets a leading "• " while any file is unsaved (`UnsavedChangesTracker::
-unsaved_feature_collections_changed`) - note files that load already unsaved show it at once.
+The title gets a leading "• " when `LoadedFileWatcher::has_edited_files()` (signal
+`edited_files_changed`): files edited in VibePlates since load/reload/save, or new unnamed files with
+unsaved changes - not files flagged unsaved by loading. The red status-bar icon is unchanged.
 File > Save All Changed Files is ⌥⌘S; Redo also has ⇧⌘Z.
 
 ### Command palette (View > Command Palette, Cmd+Shift+P)
@@ -396,6 +430,99 @@ current time); double-clicking a pole in Sequences sets the time. The sequence e
 read-only Rate column (`src/gui/StageRotationRates.h/.cc`): stage rate between consecutive enabled
 poles, red above 2.5 °/Myr, orange over 3x the median of up to two neighbouring stages each side.
 
+### Feature panel and bottom panel
+The Task Panel is `FeaturePanelDock` (src/qt-widgets/FeaturePanelDock.h/.cc, "Dock_Feature"), the
+first tab of the right-hand column (tabified before Layers in `set_up_side_panels()`), hidden by
+default; the globe gets the full width. `FeaturePanelDock::get_tool_panel_use()` decides which canvas
+tools show it (digitise, Modify/Move Pole, Build/Edit Topology, Measure, Small Circle), which restore
+the previous state (Choose Feature) and which leave it (drag/zoom, vertex tools). Window > Show
+Feature Panel; Full Screen hides it. `BottomPanelAutoShow` (src/qt-widgets/BottomPanelAutoShow.h/.cc)
+shows the Clicked / Topology Sections dock on new Clicked rows or a topology tool and hides it when
+the table is empty and no topology tool is active (once per event-loop turn; not in Full Screen);
+"Keep Bottom Panel Open" (Window menu + a "Keep open" button), QSettings
+`gplates_cc/bottom_panel/keep_open`. The bottom dock owns the bottom-right corner; DockSizeKeeper's
+default bottom height is 200. `ReconstructionViewWidget::insert_task_panel()` is unused. Known: the
+topology A/R/W shortcuts stop working if the user closes the Feature panel during a topology tool.
+
+### Former dialogs are right-column tabs (Style, Rotations, Poles, Properties, Files, Log, Animate)
+Draw Style, Total Reconstruction Sequences and Poles, Feature Properties, Manage Feature Collections,
+Log and Animate are marked in `gui/Dialogs.cc` with `SidePanelDialogs::mark_as_side_panel()`
+(src/qt-widgets/SidePanelDialogs.h/.cc); `QtWidgetUtils::pop_up_dialog()` calls
+`SidePanelDialogs::pop_up()`, which on first pop-up moves the dialog into its own dock
+(`Dock_<name>`: `Qt::Widget`, `wrap_in_scroll_area()`, tabbed into the right column, DockSizeKeeper)
+and later shows the dock and raises its tab. An event filter ignores Escape/close and re-shows the
+dialog if code hides it; `find_dock()` finds the dock among ancestors; views with Minimum/Fixed width
+policies become Expanding. **Code that shows these dialogs must go through `pop_up()`** - a direct
+`show()` before the first pop-up opens a window. The Rotations sequence editor is embedded and
+non-modal (time can change while editing): Apply targets the editor's own feature; a callback on the
+feature + its revision detects edits/unloads elsewhere; unapplied edits ask before being discarded.
+Still separate dialogs: New Sequence, file Metadata, Export, Python console. Animate needs ~486 px.
+
+### Model checks and the Problems panel
+Shared interface `src/app-logic/ModelIssues.h/.cc`: `ModelIssue` (id, severity, category, title,
+detail, optional time/lat/lon/feature_id/plate_id/magnitude+unit/geometry), `ModelIssueProvider`
+(`collect_issues(app_state, time)`, optional `collect_issues_over_time_range`, which must not change
+the app's time; the panel calls it one step at a time, begin == end), `ModelIssueRegistry::instance()`.
+Providers (all run on the GUI thread, cached per time/model state):
+- **Topology** (`src/app-logic/TopologyHealth.h/.cc`, categories "Topology"/"Networks"): topologies
+  that did not resolve, with the reason (resolvers record it in `TopologyResolveDiagnostics`, keyed by
+  reconstruct handle, ≤ 512 resolves kept); gap/overlap regions of resolved plate polygons on a 1°
+  (or 0.5°) cell-centre grid, vibeplate mece definitions (overlap = Σ area x (count-1)); slab polygons
+  excluded; cells under networks are not gaps (`rigid_gap_km2` keeps vibeplate's number); every
+  enabled topology layer counts, hidden ones too. Matches pygplates exactly (Muller 2019, Merdith 2020).
+  Overlay: View > Show Gaps and Overlaps (`action_Show_Gaps_And_Overlaps`; gaps red, overlaps orange,
+  network overlaps yellow; main layer `TOPOLOGY_HEALTH_LAYER`), View > Fine Gap and Overlap Grid.
+- **Rotation** (`src/app-logic/RotationHealth.h/.cc`, `RotationHealthProvider`): for the default
+  tree's rotation files, recomputed on file/anchor/extend-option/feature changes, time-independent:
+  crossover mismatch (angle between the two sequences' absolute rotations at the crossover; matches
+  pygplates `find_crossovers`; swaps take the fixed plate's rotation 1e-4 Myr to the correct side;
+  `@xo_ig` honoured), rates > 2.5 °/Myr and jumps (`src/app-logic/StageRotationRates.h/.cc`, moved
+  from gui/), plates drawn unrotated, long-path poles, one-pole/duplicate/out-of-order/overlapping
+  sequences, moving == fixed, discarded `.rot` lines. Problems older than the model's time range
+  (oldest 10-Myr sample where ≥ 25 % of plates with features rotate) are INFO.
+- **Crust ownership** and **Kinematics** (`src/app-logic/CrustOwnership.h/.cc`,
+  `src/gui/ModelCheckIssueProviders.h/.cc`, `register_model_check_issue_providers()`): crust polygons
+  of visible reconstruct layers on a plate polygon moving > 2 cm/yr relative to their own plate over
+  both 1-Myr stages (the own.py rule; ≥ 25 % or ≥ 50,000 km² on a wrong host; one global equal-area
+  lattice, ~5,000 km² per point; network points ignored); kinematic rule violations per boundary
+  section at the worst sample, using the first visible layer's Kinematic Consistency style rules.
+- **Paleomag** (Pole Fit panel): poles beyond 2 x A95.
+- **Review** (`src/app-logic/ReviewListIssueProvider.h/.cc`): agent-written review lists, JSON
+  `{"title","items":[{id,note,title?,time,lat,lon,feature_id,plate_id,severity}]}` or CSV with the same
+  columns; Accept/Reject (+comment) written to `<list>.verdicts.json` (`{id: {verdict, comment, at}}`,
+  QSaveFile); agent command `load_review_list`.
+Problems panel (`src/qt-widgets/ProblemsDock.h/.cc`): Window > Show Problems (Cmd+Shift+M), F8 /
+Shift+F8 next/previous; collects only while showing (300 ms debounce); click/Return sets the time,
+focuses the feature, centres the view and highlights the geometry (two child layers of
+`HIGHLIGHT_LAYER`); Scan... runs `collect_issues_over_time_range(t, t, step)` once per event-loop turn
+with Cancel ("To" defaults to the 99.9th percentile of topology times). Settings
+`gplates_cc/problems/{scan_from,scan_to,scan_step,hidden_categories,hidden_severities,review_list_dir}`.
+
+### Pole Fit panel (paleomagnetic poles vs the model)
+`src/app-logic/PoleFit.h/.cc`, `src/gui/PoleFitModel.h/.cc`, `src/qt-widgets/PoleFitDock.h/.cc`;
+Window > Show Pole Fit. Misfit = great-circle distance from the pole, rotated by its plate's rotation at
+its age in the anchor frame (anchor 4 is the user's paleomag frame), to the north pole - or the closer
+geographic pole with "Either pole" (`pole_fit/either_pole`); green ≤ A95, amber ≤ 2 x A95, red beyond.
+Age range from the name prefix "A-B Ma" ("Ga" read as Ma). Recomputed only on anchor / pole layer /
+rotation changes (subject tokens), not time steps (~20 ms for 570 poles). Model APWP of a plate on the
+globe (+ its poles and A95 circles, present-day or paleo positions) and a paleolatitude probe chart.
+Drawn in `OVERLAY_LAYER` (always active; side panels add child layers). Matches pygplates to ~1e-10°.
+
+### Hover readout and boundary kinematics
+`HoverReadoutWidget` (view bar, the last item `ResponsiveRow` hides; shows lat/lon itself while the
+mouse-coordinates box is hidden, which happens first in narrow windows): plate under the cursor
+(resolved plate polygons, then reconstructed polygons - "static..." layers first - then networks),
+its velocity (session anchor, 1 Myr t+1→t via `calculate_plate_stage_rotation()`; network velocity
+inside deforming networks) and the topmost visible numerical raster's value (`RasterPointSampler`,
+64x64 cached tiles, reconstructed rasters too); 20 Hz throttle; data gathered once per reconstruction
+by `GPlatesGui::PointReadout` (invalidated on `reconstructed` and `VisualLayers::changed`).
+`BoundaryKinematicsWidget` (inserted in `TaskPanel::set_up_feature_tab`): on a Choose Feature click
+on a boundary (or near a plate edge) shows convergence, parallel component, obliquity, both plates'
+velocities and, for subduction zones, overriding/subducting plates and trench advance/retreat, via
+`PointKinematics::calculate_boundary_kinematics` (PlateBoundaryStats on one sub-segment). Polarity is
+read from the section's own feature (as the renderer's teeth); `KinematicViolationDetector` reads the
+stat's boundary feature, which can differ for topological lines. Matches pygplates.
+
 ### Build note: Homebrew Qt 6 headers
 Homebrew links Qt 6 (`qtbase`, a dependency of qwt/vtk/...) into `/opt/homebrew/include`, which is
 an include path for GDAL etc., so `<QtCore/QtCore>` could resolve to Qt 6 and fail
@@ -408,15 +535,24 @@ Qt 5 keg's `include/` first (`GPLATES_QT5_PREFIX`). Other Homebrew-upgrade break
 otherwise it starts with "Python Initialization Failed". Check with
 `otool -L build/bin/VibePlates.app/Contents/MacOS/VibePlates | grep -i python` (both must be the same 3.XY).
 
+**Qwt must be built for Qt 5.** Homebrew's `qwt` now links Qt 6 (`qtbase`), so linking it loads
+Qt 5 *and* Qt 6 into the process (startup log: "Class ... is implemented in both .../qtbase/... and
+.../qt@5/..." - duplicate Objective-C classes, "mysterious crashes"; one crash in Qt's macOS style was
+seen 2026-12-16), and the Kinematic Graphs dialog (the only Qwt user) mixes the two ABIs. Use a Qwt
+built against qt@5 instead - one is at `~/vibeplates-worktrees/deps/qwt-6.3.0-qt5` (Qwt 6.3.0 source,
+same sha256 as Homebrew's; `qmake` from qt@5, designer plugin off, install name made absolute with
+`install_name_tool -id`). Check: `otool -L <binary> | grep -i qwt` and no "implemented in both" lines
+in the startup output.
+
 Configuring a fresh build tree (Homebrew, Qt 5). Upstream's `find_package(QT NAMES Qt6 Qt5)` picks
 Qt 6 if it can, so pin Qt 5 with `QT_DIR`; upstream's FindQwt.cmake no longer searches Qt 5 kegs,
 so give Qwt explicitly:
 ```
+QWT=~/vibeplates-worktrees/deps/qwt-6.3.0-qt5/lib/qwt.framework
 cmake -S . -B build -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_PREFIX_PATH=/opt/homebrew/opt/qt@5 -DQT_DIR=/opt/homebrew/opt/qt@5/lib/cmake/Qt5 \
   -DPython3_EXECUTABLE=/opt/homebrew/bin/python3.XY \
-  -DQWT_INCLUDE_DIR=/opt/homebrew/opt/qwt/lib/qwt.framework/Headers \
-  -DQWT_LIBRARY=/opt/homebrew/opt/qwt/lib/qwt.framework
+  -DQWT_INCLUDE_DIR=$QWT/Headers -DQWT_LIBRARY=$QWT
 ```
 
 ## Conventions
