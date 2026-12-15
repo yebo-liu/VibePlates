@@ -33,6 +33,7 @@
  *     reload        {"path"} | {"all": true}, optional "force" (discard unsaved edits)
  *     screenshot    {"path": "/abs/file.png", "width"?, "height"?}  (pixels of the image)
  *     link          {"time"?: bool, "view"?: bool}   (Window > Link Time/View Across Windows)
+ *     load_review_list {"path", "show"?}   a review list for the Problems panel (ProblemsAgentCommands.h)
  *
  * A load makes the instance known by the loaded manifest (its name is shown in the
  * window title and reported as "project_path"). A save is a side-effect-free snapshot

@@ -54,6 +54,13 @@ namespace GPlatesAppLogic
 
 		Severity severity = WARNING;
 
+		/**
+		 * Optional id, stable across re-collections and unique within its provider (e.g. a review
+		 * item's id). The panel uses it to keep the selection when issues are re-collected, and the
+		 * agent channel reports it. Leave empty if there is none.
+		 */
+		QString id;
+
 		//! Short category shown as a filter, e.g. "Topology", "Rotation", "Crust", "Kinematics", "Review".
 		QString category;
 
@@ -123,6 +130,11 @@ namespace GPlatesAppLogic
 		 * application's reconstruction time; compute what they need at other times themselves
 		 * (e.g. through the layer proxies, which take a reconstruction time). Return an empty
 		 * vector if not supported (the default).
+		 *
+		 * The panel calls this one time step at a time (@a begin_time == @a end_time) from the GUI
+		 * thread, between event-loop turns, so it can show progress and cancel - so each call should
+		 * stay short (well under a second). The agent channel's "get_issues" with a "time" calls it
+		 * the same way.
 		 */
 		virtual
 		std::vector<ModelIssue>

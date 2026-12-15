@@ -209,6 +209,8 @@ set(srcs
     PlateIdColourPalettes.h
     PoleManipulationCanvasToolWorkflow.cc
     PoleManipulationCanvasToolWorkflow.h
+    ProblemsAgentCommands.cc
+    ProblemsAgentCommands.h
     ProjectionException.h
     PythonConfiguration.cc
     PythonConfiguration.h

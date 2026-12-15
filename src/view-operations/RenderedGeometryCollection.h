@@ -151,6 +151,10 @@ namespace GPlatesViewOperations
 			SMALL_CIRCLE_CANVAS_TOOL_WORKFLOW_LAYER,
 			HELLINGER_CANVAS_TOOL_WORKFLOW_LAYER,
 
+			// Highlights that belong to no visual layer or canvas tool, drawn over everything
+			// (e.g. the Problems panel's selected issue). Activated by its user (VibePlates).
+			HIGHLIGHT_LAYER,
+
 			NUM_LAYERS // Must be the last enum.
 		};
 

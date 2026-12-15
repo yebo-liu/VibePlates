@@ -233,6 +233,8 @@ set(srcs
     ResolvedTriangulationUtils.h
     ResolvedVertexSourceInfo.cc
     ResolvedVertexSourceInfo.h
+    ReviewListIssueProvider.cc
+    ReviewListIssueProvider.h
     RotationUtils.cc
     RotationUtils.h
     ScalarCoverageEvolution.cc
