@@ -40,7 +40,8 @@ namespace GPlatesGui
 	 *  - "Kinematics" (category "Kinematics"): violations of the kinematic rules at plate
 	 *    boundaries and on plates (convergence sign, absolute flow at trenches, plate speed, ridge
 	 *    obliquity, transform parallelism) - with the rules and thresholds of the Kinematic
-	 *    Consistency draw style of the first visible layer that uses one, otherwise the defaults.
+	 *    Consistency draw style of the first visible layer that uses one, otherwise those of the
+	 *    Default style (only the convergence-sign checks).
 	 *
 	 * Call once at startup (the main window does).
 	 */

@@ -296,10 +296,11 @@ namespace GPlatesGui
 
 	/**
 	 * Registers the Kinematic Consistency styles, if the category has none yet: the built-ins
-	 * "Default" (the convergent/divergent checks plus ridge obliquity, transform parallelism and
-	 * plate speed, with vibeplate's thresholds; also the template the dialog's Add button clones),
-	 * "Convergence Only" (only the original convergent/divergent checks) and "All Rules" (also
-	 * the absolute-flow check), then the styles the user added (saved in the preferences).
+	 * "Default" (only the original convergent/divergent checks - the colouring existing sessions
+	 * and projects use; also the template the dialog's Add button clones), "Extended Rules" (plus
+	 * ridge obliquity, transform parallelism and plate speed, with vibeplate's thresholds) and
+	 * "All Rules" (also the absolute-flow check), then the styles the user added (saved in the
+	 * preferences).
 	 * Needs Python to be initialised (the colour items hold Python objects).
 	 */
 	void

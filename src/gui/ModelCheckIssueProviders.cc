@@ -511,7 +511,7 @@ namespace
 
 		/**
 		 * The rules of the Kinematic Consistency style of the first visible layer that uses one
-		 * (so the panel agrees with the colouring), otherwise the defaults.
+		 * (so the panel agrees with the colouring), otherwise the Default style's (convergence only).
 		 */
 		GPlatesAppLogic::KinematicRuleSettings
 		get_rule_settings() const

@@ -77,26 +77,29 @@ namespace GPlatesAppLogic
 	 * RULE 1 ridge orthogonality (+-10 deg), transform parallelism (+-5 deg), the opt-in
 	 * absolute-flow subduction hinge (subducting plate must move towards the trench in the
 	 * absolute frame) and the 20 cm/yr hard velocity limit.
+	 *
+	 * Default-constructed, every new rule is off: the original colouring (the "Default" style, and
+	 * any saved style or session that has no setting for a rule).
 	 */
 	struct KinematicRuleSettings
 	{
-		bool check_ridge_obliquity = true;
+		bool check_ridge_obliquity = false;
 		//! Largest allowed angle between the spreading direction and the ridge normal (degrees).
 		double ridge_obliquity_limit_degrees = 10.0;
 
-		bool check_transform_parallelism = true;
+		bool check_transform_parallelism = false;
 		//! Largest allowed angle between the relative motion and the transform strike (degrees).
 		double transform_parallelism_limit_degrees = 5.0;
 
 		/**
-		 * Off by default, as in vibeplate: it depends on the anchor (absolute) frame, and trench
-		 * retreat with a slowly moving subducting plate is common in real models.
+		 * Opt-in, as in vibeplate (only in @a all_rules): it depends on the anchor (absolute) frame,
+		 * and trench retreat with a slowly moving subducting plate is common in real models.
 		 */
 		bool check_absolute_flow = false;
 		//! The subducting plate must move towards the trench faster than this (cm/yr, anchor frame).
 		double absolute_flow_min_rate_cm_per_yr = 0.0;
 
-		bool check_plate_speed = true;
+		bool check_plate_speed = false;
 		//! Largest allowed plate speed (cm/yr, anchor frame).
 		double plate_speed_limit_cm_per_yr = 20.0;
 
@@ -107,6 +110,11 @@ namespace GPlatesAppLogic
 		static
 		KinematicRuleSettings
 		convergence_only();
+
+		//! The original checks plus ridge obliquity, transform parallelism and plate speed.
+		static
+		KinematicRuleSettings
+		extended_rules();
 
 		//! Every rule, the absolute-flow check included.
 		static

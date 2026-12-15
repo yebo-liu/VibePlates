@@ -919,9 +919,20 @@ GPlatesAppLogic::KinematicRuleSettings::convergence_only()
 
 
 GPlatesAppLogic::KinematicRuleSettings
-GPlatesAppLogic::KinematicRuleSettings::all_rules()
+GPlatesAppLogic::KinematicRuleSettings::extended_rules()
 {
 	KinematicRuleSettings settings;
+	settings.check_ridge_obliquity = true;
+	settings.check_transform_parallelism = true;
+	settings.check_plate_speed = true;
+	return settings;
+}
+
+
+GPlatesAppLogic::KinematicRuleSettings
+GPlatesAppLogic::KinematicRuleSettings::all_rules()
+{
+	KinematicRuleSettings settings = extended_rules();
 	settings.check_absolute_flow = true;
 	return settings;
 }

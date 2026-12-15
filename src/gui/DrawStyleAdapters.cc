@@ -538,7 +538,7 @@ GPlatesGui::register_kinematic_consistency_styles(
 					application_state,
 					*category,
 					"Default",
-					GPlatesAppLogic::KinematicRuleSettings());
+					GPlatesAppLogic::KinematicRuleSettings::convergence_only());
 	draw_style_manager->register_style(default_style, true /*built_in*/);
 
 	// The template is cloned for new styles (the Draw Style dialog's Add button, and project
@@ -549,8 +549,8 @@ GPlatesGui::register_kinematic_consistency_styles(
 			new KinematicConsistencyStyleAdapter(
 					application_state,
 					*category,
-					"Convergence Only",
-					GPlatesAppLogic::KinematicRuleSettings::convergence_only()),
+					"Extended Rules",
+					GPlatesAppLogic::KinematicRuleSettings::extended_rules()),
 			true /*built_in*/);
 
 	draw_style_manager->register_style(
