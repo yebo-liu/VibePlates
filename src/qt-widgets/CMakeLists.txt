@@ -587,6 +587,8 @@ set(srcs
     TopologyNetworkResolverLayerOptionsWidget.cc
     TopologyNetworkResolverLayerOptionsWidget.h
     TopologyNetworkResolverLayerOptionsWidgetUi.ui
+    TopologyHealthOverlay.cc
+    TopologyHealthOverlay.h
     TopologyToolsWidget.cc
     TopologyToolsWidget.h
     TopologyToolsWidgetUi.ui

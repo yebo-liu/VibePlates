@@ -7,6 +7,7 @@
  * $Date$
  * 
  * Copyright (C) 2008, 2010 The University of Sydney, Australia
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *
@@ -141,6 +142,10 @@ namespace GPlatesViewOperations
 		{
 			// All reconstructed geometries, etc get rendered into this layer...
 			RECONSTRUCTION_LAYER,
+
+			// VibePlates: gaps and overlaps between plate polygons (View > Show Gaps and Overlaps),
+			// drawn over the reconstruction...
+			TOPOLOGY_HEALTH_LAYER,
 
 			// Canvas tool workflow layers...
 			VIEW_CANVAS_TOOL_WORKFLOW_LAYER,

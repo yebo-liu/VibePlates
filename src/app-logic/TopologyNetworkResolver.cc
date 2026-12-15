@@ -7,6 +7,7 @@
  * 
  * Copyright (C) 2008, 2010 The University of Sydney, Australia
  * Copyright (C) 2008, 2009, 2013 California Institute of Technology 
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *
@@ -40,6 +41,7 @@
 #include "ResolvedVertexSourceInfo.h"
 #include "TopologyInternalUtils.h"
 #include "TopologyNetworkResolver.h"
+#include "TopologyResolveDiagnostics.h"
 #include "TopologyUtils.h"
 
 #include "global/AssertionFailureException.h"
@@ -133,6 +135,34 @@ GPlatesAppLogic::TopologyNetworkResolver::finalise_post_feature_properties(
 	{
 		create_resolved_topology_network();
 	}
+	else if (d_current_resolved_network.topological_network_property)
+	{
+		// VibePlates: none of the boundary sections exist at this time - remember it for the
+		// topology health check (Problems panel).
+		record_resolve_failure(std::vector<GPlatesMaths::PointOnSphere>(), false/*antipodal_points*/);
+	}
+}
+
+
+void
+GPlatesAppLogic::TopologyNetworkResolver::record_resolve_failure(
+		const std::vector<GPlatesMaths::PointOnSphere> &boundary_points,
+		bool antipodal_points)
+{
+	std::vector<GPlatesModel::FeatureId> found_section_feature_ids;
+	for (const ResolvedNetwork::BoundarySection &boundary_section : d_current_resolved_network.boundary_sections)
+	{
+		found_section_feature_ids.push_back(boundary_section.d_source_feature_id);
+	}
+
+	TopologyResolveDiagnostics::record_failure(
+			d_reconstruct_handle,
+			TopologyResolveDiagnostics::NETWORK,
+			d_currently_visited_feature->feature_id(),
+			d_reconstruction_time,
+			found_section_feature_ids,
+			boundary_points,
+			antipodal_points);
 }
 
 
@@ -856,6 +886,11 @@ GPlatesAppLogic::TopologyNetworkResolver::create_resolved_topology_network()
 	// just return without creating a resolved topological geometry.
 	if (boundary_polygon_validity != GPlatesUtils::GeometryConstruction::VALID)
 	{
+		// VibePlates: remember why, for the topology health check (Problems panel).
+		record_resolve_failure(
+				boundary_points,
+				boundary_polygon_validity == GPlatesUtils::GeometryConstruction::INVALID_ANTIPODAL_SEGMENT_ENDPOINTS);
+
 // These errors never really get fixed in the topology datasets so might as well stop spamming the log.
 // Better to write a pyGPlates script to detect these types of errors as a post-process.
 #if 0
