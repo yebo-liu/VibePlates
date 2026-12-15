@@ -151,7 +151,7 @@ def main():
     print("Merge base with %s: %s" % (args.upstream, merge_base[:10]))
     print("Upstream files modified: %d" % len(modified))
     if missing:
-        print("\n%s the change notice (%d):" % ("Notice added to" if args.fix else "Lacking", len(missing)))
+        print("\n%s (%d):" % ("Change notice added to" if args.fix else "Lacking the change notice", len(missing)))
         for path in missing:
             print("  " + path)
     else:
