@@ -215,6 +215,8 @@ set(srcs
     PlateIdColourPalettes.h
     PoleFitModel.cc
     PoleFitModel.h
+    PointReadout.cc
+    PointReadout.h
     PoleManipulationCanvasToolWorkflow.cc
     PoleManipulationCanvasToolWorkflow.h
     ProblemsAgentCommands.cc

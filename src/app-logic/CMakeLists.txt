@@ -118,6 +118,10 @@ set(srcs
     TopologyHealth.h
     TopologyResolveDiagnostics.cc
     TopologyResolveDiagnostics.h
+    PointKinematics.cc
+    PointKinematics.h
+    RasterPointSampler.cc
+    RasterPointSampler.h
     PlateOptimisationGradient.cc
     PlateOptimisationGradient.h
     PlateBoundaryStats.cc
@@ -401,12 +405,16 @@ set(gplates_only_srcs
     PartitionFeatureUtils.h
     PropertyExtractors.cc
     PropertyExtractors.h
+    PointKinematics.cc
+    PointKinematics.h
     RasterLayerParams.cc
     RasterLayerParams.h
     RasterLayerProxy.cc
     RasterLayerProxy.h
     RasterLayerTask.cc
     RasterLayerTask.h
+    RasterPointSampler.cc
+    RasterPointSampler.h
     ReconstructGraph.cc
     ReconstructGraph.h
     ReconstructGraphImpl.cc

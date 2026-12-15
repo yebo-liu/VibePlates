@@ -6,6 +6,7 @@
  * $Date$ 
  * 
  * Copyright (C) 2008, 2011 The University of Sydney, Australia
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *
@@ -32,6 +33,7 @@
 
 #include "ActionButtonBox.h"
 #include "DigitisationWidget.h"
+#include "BoundaryKinematicsWidget.h"
 #include "FeatureSummaryWidget.h"
 #include "LightingWidget.h"
 #include "MeasureDistanceWidget.h"
@@ -263,6 +265,9 @@ GPlatesQtWidgets::TaskPanel::set_up_feature_tab(
 	// as we have less than five buttons right now.
 	ab_lay->addItem(new QSpacerItem(10, 10, QSizePolicy::Expanding, QSizePolicy::Minimum));
 	
+	// VibePlates: relative plate motion at a clicked plate boundary (self-contained widget).
+	lay->addWidget(new BoundaryKinematicsWidget(view_state.get_other_view_state(), page));
+
 	// After the action buttons, a spacer to eat up remaining space and push all
 	// the widgets to the top of the Feature tab.
 	lay->addItem(new QSpacerItem(10, 10, QSizePolicy::Minimum, QSizePolicy::Expanding));
