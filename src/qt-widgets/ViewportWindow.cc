@@ -77,6 +77,7 @@
 #include "QtWidgetUtils.h"
 #include "ReadErrorAccumulationDialog.h"
 #include "ReconstructionViewWidget.h"
+#include "RotationNavigationActions.h"
 #include "SaveFileDialog.h"
 #include "AbsoluteFrameStatsDock.h"
 #include "FeatureSearchDock.h"
@@ -496,6 +497,10 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 			[this]() { set_window_title(d_last_project_filename); });
 
 	install_instance_switch_shortcuts();
+
+	// [ ] = younger/older pole of the selected plate, { } = younger/older topology hand-off age
+	// (Reconstruction menu). Camera rotation moved from [ ] to Ctrl+[ Ctrl+] for these.
+	new RotationNavigationActions(get_view_state(), *this, *menu_Reconstruction);
 
     // Create the visual layers dialog (but don't show it yet).
     // This is so it can listen for signals before it first pops up

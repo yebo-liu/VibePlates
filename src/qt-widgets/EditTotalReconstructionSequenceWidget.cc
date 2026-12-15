@@ -26,7 +26,11 @@
 #include <boost/optional.hpp>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QFont>
+#include <QHeaderView>
+#include <QLocale>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QStandardItemModel>
 // Fix Qt6 metatype for boost::optional<GPlatesPropertyValues::GpmlTimeSample> in Q_DECLARE_METATYPE()...
 #include <QTypeInfo_fix.h>
@@ -35,6 +39,7 @@
 #include "app-logic/TRSUtils.h"
 #include "app-logic/TotalReconstructionSequencePlateIdFinder.h"
 #include "app-logic/TotalReconstructionSequenceTimePeriodFinder.h"
+#include "gui/StageRotationRates.h"
 #include "model/PropertyValueFinder.h"
 #include "model/FeatureHandle.h"
 #include "model/FeatureVisitor.h"
@@ -61,6 +66,7 @@ namespace ColumnNames
 		LATITUDE,
 		LONGITUDE,
 		ANGLE,
+		RATE, // Read-only stage rotation rate from the previous (younger) enabled pole.
 		COMMENT,
 		ACTIONS,
 
@@ -103,6 +109,20 @@ namespace
 	};
 
 	
+
+	/**
+	 * An empty, read-only Rate cell (filled in by refresh_rate_column()).
+	 */
+	void
+	fill_table_with_rate_placeholder(
+		QTableWidget *table,
+		int row)
+	{
+		QTableWidgetItem *rate_item = new QTableWidgetItem();
+		rate_item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+		rate_item->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+		table->setItem(row, ColumnNames::RATE, rate_item);
+	}
 
 	void
 	fill_table_with_comment(
@@ -260,12 +280,16 @@ namespace
 				time_sample->description().get()->get_value().get());
 		}
 		fill_table_with_comment(table, row_count, comment);
+		fill_table_with_rate_placeholder(table, row_count);
 		
 		if(time_sample->is_disabled())
 		{
 			for (int i = 0; i < table->horizontalHeader()->count()-1; i++)
 			{
-				table->item(row_count, i)->setData(Qt::BackgroundRole, QColor(Qt::gray));
+				if (table->item(row_count, i))
+				{
+					table->item(row_count, i)->setData(Qt::BackgroundRole, QColor(Qt::gray));
+				}
 			}
 		}
 		QVariant qv;
@@ -363,6 +387,7 @@ namespace
 		table->setItem(row,ColumnNames::LONGITUDE,lon_item);
 		table->setItem(row,ColumnNames::ANGLE,angle_item);
 		table->setItem(row,ColumnNames::COMMENT,comment_item);
+		fill_table_with_rate_placeholder(table,row);
 	}
 
 	/**
@@ -555,6 +580,18 @@ GPlatesQtWidgets::EditTotalReconstructionSequenceWidget::EditTotalReconstruction
 	table_sequences->horizontalHeader()->setSectionResizeMode(ColumnNames::ACTIONS,QHeaderView::Fixed);
 	table_sequences->horizontalHeader()->resizeSection(ColumnNames::ACTIONS,dummy.width());
 	table_sequences->verticalHeader()->setDefaultSectionSize(dummy.height());
+	table_sequences->horizontalHeader()->setSectionResizeMode(ColumnNames::RATE,QHeaderView::ResizeToContents);
+	if (QTableWidgetItem *rate_header_item = table_sequences->horizontalHeaderItem(ColumnNames::RATE))
+	{
+		rate_header_item->setText(QObject::tr("Rate"));
+		rate_header_item->setToolTip(
+				QObject::tr("Stage rotation rate (\u00b0/Myr) from the previous (younger) enabled pole to this one "
+					"(the stage pole is in the tooltip of each rate).\n"
+					"Red: above %1 \u00b0/Myr - usually a typo in this pole or the one before it.\n"
+					"Orange: over %2x the neighbouring stages - a typo, or a real change in motion.")
+						.arg(GPlatesGui::StageRotationRates::SPIKE_THRESHOLD_DEG_PER_MYR)
+						.arg(GPlatesGui::StageRotationRates::JUMP_RATIO));
+	}
 
 	// FIXME: In addition to any text in label_validation, 
 	// consider displaying some kind of warning icon as well. 
@@ -615,6 +652,7 @@ GPlatesQtWidgets::EditTotalReconstructionSequenceWidget::update_table_widget_fro
 	table_sequences->setRowCount(row_count);
 
     set_indeterminate_fields_for_table(table_sequences);
+	refresh_rate_column();
 }
 
 void
@@ -818,6 +856,7 @@ GPlatesQtWidgets::EditTotalReconstructionSequenceWidget::sort_table_by_time()
 {
 	update_table_from_last_active_cell(table_sequences);
 	table_sequences->sortItems(ColumnNames::TIME);
+	refresh_rate_column();
 }
 
 bool
@@ -840,6 +879,8 @@ GPlatesQtWidgets::EditTotalReconstructionSequenceWidget::validate()
         // the table goes through validation again, and so any time-related feedback will appear.
         label_validation->setText(QObject::tr("Plate ids of 999 not currently supported in creation/editing."));
     }
+
+	refresh_rate_column();
 
 	// This signal can be picked up for example by the parent Edit... and Create... 
 	// dialogs to update their Apply/Create buttons. 
@@ -991,8 +1032,12 @@ GPlatesQtWidgets::EditTotalReconstructionSequenceWidget::handle_disable_pole(
 		set_action_widget_in_row(row);
 		for (int i = 0; i < table_sequences->horizontalHeader()->count()-1; i++)
 		{
-			table_sequences->item(row, i)->setData(Qt::BackgroundRole, QColor(bg_color));
+			if (table_sequences->item(row, i))
+			{
+				table_sequences->item(row, i)->setData(Qt::BackgroundRole, QColor(bg_color));
+			}
 		}
+		refresh_rate_column();
 	}
 }
 
@@ -1060,3 +1105,194 @@ GPlatesQtWidgets::EditTotalReconstructionSequenceWidget::make_irregular_sampling
 }
 
 
+namespace
+{
+	/**
+	 * Reads a number from a cell of the sequence table ("indet" - an identity rotation's
+	 * lat/lon - counts as zero).
+	 */
+	bool
+	read_table_cell_number(
+			QTableWidget *table,
+			int row,
+			int column,
+			double &value)
+	{
+		QTableWidgetItem *item = table->item(row, column);
+		if (!item)
+		{
+			return false;
+		}
+
+		const QVariant data = item->data(Qt::DisplayRole);
+		if (data.type() == QVariant::Double ||
+			data.type() == QVariant::Int ||
+			data.type() == QVariant::LongLong)
+		{
+			value = data.toDouble();
+			return true;
+		}
+
+		const QString text = item->text().trimmed();
+		if (text == QObject::tr("indet"))
+		{
+			value = 0.0;
+			return true;
+		}
+
+		bool ok = false;
+		value = QLocale().toDouble(text, &ok);
+		if (!ok)
+		{
+			value = text.toDouble(&ok);
+		}
+		return ok;
+	}
+
+
+	QString
+	format_stage_rate_tooltip(
+			const GPlatesGui::StageRotationRates::StageRate &stage_rate)
+	{
+		using GPlatesGui::StageRotationRates::StageRate;
+
+		const QLocale locale_;
+		switch (stage_rate.status)
+		{
+		case StageRate::DISABLED:
+			return QObject::tr("Disabled pole - left out of the stage rates.");
+		case StageRate::INVALID:
+			return QObject::tr("This pole's numbers could not be read.");
+		case StageRate::YOUNGEST:
+			return QObject::tr("Youngest enabled pole - there is no younger pole to make a stage with.");
+		case StageRate::SAME_TIME:
+			return QObject::tr("Same time as the previous enabled pole (%1 Ma).")
+					.arg(locale_.toString(stage_rate.younger_time));
+		case StageRate::OK:
+			break;
+		}
+
+		QString tooltip = QObject::tr("Stage %1 - %2 Ma: %3 \u00b0/Myr")
+				.arg(locale_.toString(stage_rate.younger_time))
+				.arg(locale_.toString(stage_rate.older_time))
+				.arg(locale_.toString(stage_rate.rate_deg_per_myr, 'f', 3));
+		if (stage_rate.stage_pole_indeterminate)
+		{
+			tooltip += QObject::tr("\nStage pole: indeterminate (no rotation)");
+		}
+		else
+		{
+			tooltip += QObject::tr("\nStage pole (fixed plate frame, %1 \u2192 %2 Ma): lat %3, lon %4, angle %5\u00b0")
+					.arg(locale_.toString(stage_rate.older_time))
+					.arg(locale_.toString(stage_rate.younger_time))
+					.arg(locale_.toString(stage_rate.stage_pole_latitude, 'f', 2))
+					.arg(locale_.toString(stage_rate.stage_pole_longitude, 'f', 2))
+					.arg(locale_.toString(stage_rate.stage_angle_degrees, 'f', 3));
+		}
+		if (stage_rate.is_spike)
+		{
+			tooltip += QObject::tr("\nAbove %1 \u00b0/Myr - check this pole and the one before it for a typo.")
+					.arg(GPlatesGui::StageRotationRates::SPIKE_THRESHOLD_DEG_PER_MYR);
+		}
+		if (stage_rate.is_jump)
+		{
+			tooltip += QObject::tr("\nOver %1x the neighbouring stages (median %2 \u00b0/Myr) - "
+					"a typo in this pole or the one before it, or a real change in motion.")
+					.arg(GPlatesGui::StageRotationRates::JUMP_RATIO)
+					.arg(locale_.toString(stage_rate.neighbour_median_deg_per_myr, 'f', 3));
+		}
+		return tooltip;
+	}
+}
+
+
+void
+GPlatesQtWidgets::EditTotalReconstructionSequenceWidget::refresh_rate_column()
+{
+	using GPlatesGui::StageRotationRates::Pole;
+	using GPlatesGui::StageRotationRates::StageRate;
+
+	// Setting the Rate cells must not count as the user editing the table.
+	const QSignalBlocker signal_blocker(table_sequences);
+
+	const int num_rows = table_sequences->rowCount();
+
+	std::vector<Pole> poles(num_rows);
+	for (int row = 0; row < num_rows; ++row)
+	{
+		Pole &pole = poles[row];
+		pole.enabled = true;
+		if (QTableWidgetItem *time_item = table_sequences->item(row, ColumnNames::TIME))
+		{
+			const boost::optional<GPlatesPropertyValues::GpmlTimeSample::non_null_ptr_type> sample =
+					time_item->data(Qt::UserRole).value<boost::optional<GPlatesPropertyValues::GpmlTimeSample::non_null_ptr_type> >();
+			if (sample && sample.get()->is_disabled())
+			{
+				pole.enabled = false;
+			}
+		}
+		pole.valid =
+				read_table_cell_number(table_sequences, row, ColumnNames::TIME, pole.time) &&
+				read_table_cell_number(table_sequences, row, ColumnNames::LATITUDE, pole.latitude) &&
+				read_table_cell_number(table_sequences, row, ColumnNames::LONGITUDE, pole.longitude) &&
+				read_table_cell_number(table_sequences, row, ColumnNames::ANGLE, pole.angle_degrees);
+	}
+
+	const std::vector<StageRate> stage_rates = GPlatesGui::StageRotationRates::calculate_stage_rates(poles);
+
+	static const QColor DISABLED_COLOUR(Qt::gray);
+	static const QColor SPIKE_COLOUR(255, 175, 175);
+	static const QColor JUMP_COLOUR(255, 215, 150);
+
+	const QLocale locale_;
+	for (int row = 0; row < num_rows; ++row)
+	{
+		const StageRate &stage_rate = stage_rates[row];
+
+		QTableWidgetItem *rate_item = table_sequences->item(row, ColumnNames::RATE);
+		if (!rate_item)
+		{
+			fill_table_with_rate_placeholder(table_sequences, row);
+			rate_item = table_sequences->item(row, ColumnNames::RATE);
+		}
+
+		QString text;
+		switch (stage_rate.status)
+		{
+		case StageRate::DISABLED:  text = QObject::tr("disabled"); break;
+		case StageRate::INVALID:   text = QObject::tr("?"); break;
+		case StageRate::YOUNGEST:  text = QString(); break;
+		case StageRate::SAME_TIME: text = QObject::tr("same time"); break;
+		case StageRate::OK:        text = locale_.toString(stage_rate.rate_deg_per_myr, 'f', 2); break;
+		}
+		rate_item->setText(text);
+		rate_item->setToolTip(format_stage_rate_tooltip(stage_rate));
+
+		QFont font = rate_item->font();
+		font.setBold(stage_rate.is_spike || stage_rate.is_jump);
+		font.setItalic(stage_rate.status != StageRate::OK);
+		rate_item->setFont(font);
+
+		// Row background: disabled, spike, jump, or the default.
+		QVariant background;
+		if (stage_rate.status == StageRate::DISABLED)
+		{
+			background = DISABLED_COLOUR;
+		}
+		else if (stage_rate.is_spike)
+		{
+			background = SPIKE_COLOUR;
+		}
+		else if (stage_rate.is_jump)
+		{
+			background = JUMP_COLOUR;
+		}
+		for (int column = 0; column < ColumnNames::ACTIONS; ++column)
+		{
+			if (QTableWidgetItem *item = table_sequences->item(row, column))
+			{
+				item->setData(Qt::BackgroundRole, background);
+			}
+		}
+	}
+}

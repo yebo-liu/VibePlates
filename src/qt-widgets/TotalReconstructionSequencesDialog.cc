@@ -36,6 +36,7 @@
 #include <QMessageBox>
 #include <QMetaType>
 #include <QDebug>
+#include <QCheckBox>
 
 #include "CreateTotalReconstructionSequenceDialog.h"
 #include "EditTotalReconstructionSequenceDialog.h"
@@ -49,6 +50,10 @@
 #include "app-logic/TotalReconstructionSequenceTimePeriodFinder.h"
 
 #include "global/LogException.h"
+
+#include "gui/AnimationController.h"
+#include "gui/FeatureFocus.h"
+#include "gui/RotationNavigation.h"
 
 #include "maths/MathsUtils.h"
 
@@ -557,7 +562,9 @@ GPlatesQtWidgets::TotalReconstructionSequencesDialog::TotalReconstructionSequenc
         d_app_state(view_state.get_application_state()),
         d_create_trs_dialog_ptr(NULL),
         d_edit_trs_dialog_ptr(NULL),
-        d_metadata_dlg(NULL)
+        d_metadata_dlg(NULL),
+        d_view_state(view_state),
+        d_follow_selected_plate_checkbox(NULL)
 {
     setupUi(this);
 
@@ -581,6 +588,7 @@ GPlatesQtWidgets::TotalReconstructionSequencesDialog::TotalReconstructionSequenc
 	enable_seq_button->setVisible(false);
     
     make_signal_slot_connections();
+    set_up_follow_selected_plate();
 }
 
 GPlatesQtWidgets::TotalReconstructionSequencesDialog::~TotalReconstructionSequencesDialog()
@@ -960,6 +968,13 @@ GPlatesQtWidgets::TotalReconstructionSequencesDialog::update()
     treewidget_seqs->sortItems(ColumnNames::COLSPAN,Qt::AscendingOrder);
     button_Delete_Sequence->setDisabled(true);
     button_Edit_Sequence->setDisabled(true);
+
+    // The rebuilt tree is unfiltered: filter it again (to the selected plate if following).
+    if (!apply_follow_selected_plate() &&
+        !lineedit_Filter_by_Plate_ID->text().isEmpty())
+    {
+        apply_filter();
+    }
 }
 
 
@@ -2029,6 +2044,154 @@ GPlatesQtWidgets::TotalReconstructionSequencesDialog::set_seq_disabled(
 }
 
 
+void
+GPlatesQtWidgets::TotalReconstructionSequencesDialog::set_up_follow_selected_plate()
+{
+	d_follow_selected_plate_checkbox = new QCheckBox(tr("&Follow selected plate"), this);
+	d_follow_selected_plate_checkbox->setChecked(true);
+	d_follow_selected_plate_checkbox->setToolTip(
+			tr("When a feature is selected, show only the sequences of its plate "
+				"(gpml:reconstructionPlateId)."));
+	// On its own row under the filter row (in the filter row it would widen the dialog past a
+	// narrow tiled window).
+	verticalLayout_2->insertWidget(verticalLayout_2->indexOf(line), d_follow_selected_plate_checkbox);
+
+	QObject::connect(
+			&d_view_state.get_feature_focus(),
+			SIGNAL(focus_changed(GPlatesGui::FeatureFocus &)),
+			this,
+			SLOT(handle_feature_focus_changed(GPlatesGui::FeatureFocus &)));
+	QObject::connect(
+			d_follow_selected_plate_checkbox,
+			&QCheckBox::toggled,
+			this,
+			[this](bool checked) { if (checked) { apply_follow_selected_plate(); } });
+	QObject::connect(
+			treewidget_seqs,
+			SIGNAL(itemDoubleClicked(QTreeWidgetItem *, int)),
+			this,
+			SLOT(handle_item_double_clicked(QTreeWidgetItem *, int)));
+
+	treewidget_seqs->setToolTip(tr("Double-click a pole to reconstruct to its time."));
+}
 
 
+void
+GPlatesQtWidgets::TotalReconstructionSequencesDialog::handle_feature_focus_changed(
+		GPlatesGui::FeatureFocus &/*feature_focus*/)
+{
+	apply_follow_selected_plate();
+}
 
+
+bool
+GPlatesQtWidgets::TotalReconstructionSequencesDialog::apply_follow_selected_plate()
+{
+	if (!d_follow_selected_plate_checkbox ||
+		!d_follow_selected_plate_checkbox->isChecked())
+	{
+		return false;
+	}
+
+	// Nothing focused (eg, a click on empty space), or no plate ID: keep the current filter.
+	const boost::optional<GPlatesModel::integer_plate_id_type> plate_id =
+			GPlatesGui::RotationNavigation::get_reconstruction_plate_id(
+					d_view_state.get_feature_focus().focused_feature());
+	if (!plate_id)
+	{
+		return false;
+	}
+
+	lineedit_Filter_by_Plate_ID->setText(QString::number(plate_id.get()));
+	apply_filter();
+
+	// Expand the plate's own sequences (it is the moving plate) so its poles show, and make the
+	// one at the current reconstruction time the current item (so Edit Sequence edits it).
+	const double reconstruction_time = d_app_state.get_current_reconstruction_time();
+	QTreeWidgetItem *first_moving_sequence_item = NULL;
+	QTreeWidgetItem *current_time_sequence_item = NULL;
+	GPlatesAppLogic::TotalReconstructionSequencePlateIdFinder plate_id_finder;
+	GPlatesAppLogic::TotalReconstructionSequenceTimePeriodFinder time_period_finder(true);
+	for (int file_index = 0; file_index < treewidget_seqs->topLevelItemCount(); ++file_index)
+	{
+		QTreeWidgetItem *file_item = treewidget_seqs->topLevelItem(file_index);
+		for (int seq_index = 0; seq_index < file_item->childCount(); ++seq_index)
+		{
+			QTreeWidgetItem *sequence_item = file_item->child(seq_index);
+			if (sequence_item->isHidden())
+			{
+				continue;
+			}
+
+			tree_item_to_feature_map_type::const_iterator feature_iter =
+					d_tree_item_to_feature_map.find(sequence_item);
+			if (feature_iter == d_tree_item_to_feature_map.end() ||
+				!feature_iter->second.is_valid())
+			{
+				continue;
+			}
+
+			plate_id_finder.reset();
+			plate_id_finder.visit_feature(feature_iter->second);
+			if (plate_id_finder.moving_ref_frame_plate_id() &&
+				plate_id_finder.moving_ref_frame_plate_id().get() == plate_id.get())
+			{
+				file_item->setExpanded(true);
+				sequence_item->setExpanded(true);
+				if (!first_moving_sequence_item)
+				{
+					first_moving_sequence_item = sequence_item;
+				}
+
+				time_period_finder.reset();
+				time_period_finder.visit_feature(feature_iter->second);
+				if (!current_time_sequence_item &&
+					time_period_finder.begin_time() && time_period_finder.end_time() &&
+					time_period_finder.begin_time()->is_real() && time_period_finder.end_time()->is_real() &&
+					// "begin" is the older (larger) time.
+					time_period_finder.end_time()->value() <= reconstruction_time &&
+					reconstruction_time <= time_period_finder.begin_time()->value())
+				{
+					current_time_sequence_item = sequence_item;
+				}
+			}
+		}
+	}
+
+	QTreeWidgetItem *sequence_item_to_show = current_time_sequence_item
+			? current_time_sequence_item
+			: first_moving_sequence_item;
+	if (sequence_item_to_show)
+	{
+		treewidget_seqs->setCurrentItem(sequence_item_to_show);
+		treewidget_seqs->scrollToItem(sequence_item_to_show, QAbstractItemView::PositionAtTop);
+	}
+
+	return true;
+}
+
+
+void
+GPlatesQtWidgets::TotalReconstructionSequencesDialog::handle_item_double_clicked(
+		QTreeWidgetItem *item,
+		int /*column*/)
+{
+	if (!item ||
+		item->type() != UserItemTypes::POLE_ITEM_TYPE)
+	{
+		return;
+	}
+
+	GPlatesPropertyValues::GpmlTimeSample *time_sample =
+			item->data(0, Qt::UserRole).value<GPlatesPropertyValues::GpmlTimeSample *>();
+	if (!time_sample)
+	{
+		return;
+	}
+
+	const GPlatesPropertyValues::GeoTimeInstant time = time_sample->valid_time()->get_time_position();
+	if (time.is_real())
+	{
+		d_view_state.get_animation_controller().set_view_time(time.value());
+	}
+}

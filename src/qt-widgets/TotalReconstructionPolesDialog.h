@@ -29,6 +29,7 @@
 #ifndef GPLATES_QTWIDGETS_TOTALRECONSTRUCTIONPOLESDIALOG_H
 #define GPLATES_QTWIDGETS_TOTALRECONSTRUCTIONPOLESDIALOG_H
 
+#include <boost/optional.hpp>
 #include <boost/weak_ptr.hpp>
 #include <QDialog>
 
@@ -37,13 +38,22 @@
 #include "GPlatesDialog.h"
 #include "SaveFileDialog.h"
 
+#include "model/types.h"
+
 #include "presentation/VisualLayer.h"
+
+class QCheckBox;
 
 
 namespace GPlatesAppLogic
 {
 	class ApplicationState;
 	class ReconstructionTree;
+}
+
+namespace GPlatesGui
+{
+	class FeatureFocus;
 }
 
 namespace GPlatesPresentation
@@ -109,6 +119,13 @@ namespace GPlatesQtWidgets
 
 		void
 		update_if_layer_changed();
+
+		/**
+		 * "Follow selected plate": show only the focused feature's plate when the focus changes.
+		 */
+		void
+		handle_feature_focus_changed(
+				GPlatesGui::FeatureFocus &feature_focus);
 
 	private:
 	
@@ -199,6 +216,21 @@ namespace GPlatesQtWidgets
 		 * the next time we become visible.
 		 */
 		bool d_need_to_update_when_visible;
+
+		//! "Follow selected plate" (added to the layer row in code).
+		QCheckBox *d_follow_selected_plate_checkbox;
+
+		//! The plate being followed (the last focused feature's plate ID), if any.
+		boost::optional<GPlatesModel::integer_plate_id_type> d_followed_plate_id;
+
+		void
+		set_up_follow_selected_plate();
+
+		/**
+		 * Filter the tables and trees to the followed plate (or show everything if not following).
+		 */
+		void
+		apply_follow_selected_plate();
 	};
 }
 

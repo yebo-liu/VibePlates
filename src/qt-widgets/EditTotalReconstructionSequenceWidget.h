@@ -222,6 +222,13 @@ namespace GPlatesQtWidgets
 			  int row);
 
 		/**
+		 * Fill the read-only Rate column (stage rotation rate from the previous enabled pole)
+		 * and highlight rows whose rate is a spike or a sharp jump (usually a typo).
+		 */
+		void
+		refresh_rate_column();
+
+		/**
 		 * Borrowed from TopologySectionsTable - used to prevent 
 		 * update and related methods from triggering the itemChanged signal.
 		 * 

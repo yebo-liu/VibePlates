@@ -54,10 +54,17 @@ namespace GPlatesAppLogic
 	class ReconstructionTree;
 }
 
+namespace GPlatesGui
+{
+	class FeatureFocus;
+}
+
 namespace GPlatesPresentation
 {
 	class ViewState;
 }
+
+class QCheckBox;
 
 namespace GPlatesQtWidgets
 {
@@ -214,6 +221,21 @@ namespace GPlatesQtWidgets
 		is_seq_disabled(
 				GPlatesModel::FeatureHandle::weak_ref);
 
+		/**
+		 * "Follow selected plate": filter to the focused feature's plate when the focus changes.
+		 */
+		void
+		handle_feature_focus_changed(
+				GPlatesGui::FeatureFocus &feature_focus);
+
+		/**
+		 * Double-clicking a pole sets the reconstruction time to the pole's time.
+		 */
+		void
+		handle_item_double_clicked(
+				QTreeWidgetItem *item,
+				int column);
+
 		void
 		set_seq_disabled(
 				GPlatesModel::FeatureHandle::weak_ref,
@@ -346,6 +368,21 @@ namespace GPlatesQtWidgets
 		* the dialog will be destructed by qt automatically when destructing its parent.
 		*/
 		MetadataDialog* d_metadata_dlg;
+
+		GPlatesPresentation::ViewState &d_view_state;
+
+		//! "Follow selected plate" (added to the filter row in code).
+		QCheckBox *d_follow_selected_plate_checkbox;
+
+		void
+		set_up_follow_selected_plate();
+
+		/**
+		 * If following, filter to the focused feature's plate and expand its sequences.
+		 * Returns false (leaving the filter alone) if not following or no plate is focused.
+		 */
+		bool
+		apply_follow_selected_plate();
 	};
 
 }
