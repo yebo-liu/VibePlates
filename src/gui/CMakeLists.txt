@@ -12,6 +12,8 @@ set(srcs
     AgeColourPalettes.h
     AgentCommandServer.cc
     AgentCommandServer.h
+    AgentViewCommands.cc
+    AgentViewCommands.h
     AnimationController.cc
     AnimationController.h
     BuiltinColourPalettes.cc
@@ -169,6 +171,8 @@ set(srcs
     MacOSWindowUtils.h
     LayerPainter.cc
     LayerPainter.h
+    LinkedWindows.cc
+    LinkedWindows.h
     LogFilterModel.cc
     LogFilterModel.h
     Map.cc

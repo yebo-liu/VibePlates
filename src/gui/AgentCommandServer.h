@@ -4,7 +4,13 @@
  * \file
  * Per-instance file-based command channel for local automation.
  *
- * Each GPlates process watches
+ * Opt-in: the channel is off unless "Allow AI Agents to Control This Window" (Window menu)
+ * is checked. Its state is saved as the QSettings key "agent/command_channel_enabled"
+ * (default false) and used by windows opened later; toggling it acts on this window at once.
+ * While it is off the command directory below does not exist (nothing is watched or
+ * consumed) and the InstanceRegistry entry says "agent_channel": false.
+ *
+ * While on, the GPlates process watches
  *   <AppDataLocation>/agent-commands/<PID>/command.json
  * (a sibling of the InstanceRegistry's "instances" directory). Local tooling
  * (eg, an AI agent driving GPlates for the user) discovers running instances
@@ -12,12 +18,21 @@
  * instance's directory, and reads the outcome back from result.json in the
  * same directory.
  *
- * Protocol (all files UTF-8 JSON):
+ * Protocol (all files UTF-8 JSON; every path must be absolute):
  *
- *   command.json:  { "id": "<any string>",
- *                    "command": "info" | "save_project_manifest" | "load_project_manifest",
- *                    "path": "/absolute/path.gplatesproj",    // for save/load
- *                    "make_current": bool }                   // for save (optional)
+ *   command.json:  { "id": "<any string>", "command": "<name>", ...arguments... }
+ *
+ *     info                                   state: files, layers, trees, project, view, links
+ *     save_project_manifest {"path", "make_current"?}
+ *     load_project_manifest {"path"}
+ *     set_time      {"time": Ma}
+ *     set_anchor    {"plate_id": N}
+ *     focus         {"feature_id": "GPlates-..."} | {"plate_id": N} | {"lat", "lon"},
+ *                   optional "zoom" (percent, 100..100000)
+ *     get_view                               time, anchor, camera, zoom, projection, globe/map
+ *     reload        {"path"} | {"all": true}, optional "force" (discard unsaved edits)
+ *     screenshot    {"path": "/abs/file.png", "width"?, "height"?}  (pixels of the image)
+ *     link          {"time"?: bool, "view"?: bool}   (Window > Link Time/View Across Windows)
  *
  * A load makes the instance known by the loaded manifest (its name is shown in the
  * window title and reported as "project_path"). A save is a side-effect-free snapshot
@@ -61,6 +76,7 @@
 #include <QString>
 
 
+class QAction;
 class QFileSystemWatcher;
 
 namespace GPlatesAppLogic
@@ -75,6 +91,8 @@ namespace GPlatesPresentation
 
 namespace GPlatesGui
 {
+	class LinkedWindows;
+
 	class AgentCommandServer :
 			public QObject
 	{
@@ -100,6 +118,43 @@ namespace GPlatesGui
 		command_directory_for_pid(
 				qint64 pid);
 
+
+		//! Checkable "Allow AI Agents to Control This Window" action (for the Window menu).
+		QAction *
+		enable_action() const
+		{
+			return d_enable_action;
+		}
+
+
+		bool
+		is_enabled() const
+		{
+			return !d_command_dir.isEmpty();
+		}
+
+
+		/**
+		 * Lets the "link" command and "info" reach the window links (optional).
+		 */
+		void
+		set_linked_windows(
+				LinkedWindows *linked_windows)
+		{
+			d_linked_windows = linked_windows;
+		}
+
+	public Q_SLOTS:
+
+		/**
+		 * Turns the channel on or off for this window now. If @a remember is true the choice
+		 * is also saved as the default for windows opened later.
+		 */
+		void
+		set_enabled(
+				bool enabled,
+				bool remember = true);
+
 	private Q_SLOTS:
 
 		void
@@ -117,15 +172,22 @@ namespace GPlatesGui
 				const QJsonObject &result);
 
 		void
+		start();
+
+		void
 		cleanup();
 
 		GPlatesAppLogic::ApplicationState &d_application_state;
 		GPlatesPresentation::ViewState &d_view_state;
 
-		//! Empty if the command directory could not be created (server then inactive).
+		//! Empty while the channel is off (or if the command directory could not be created).
 		QString d_command_dir;
 
 		QFileSystemWatcher *d_watcher;
+
+		QAction *d_enable_action;
+
+		LinkedWindows *d_linked_windows;
 	};
 }
 

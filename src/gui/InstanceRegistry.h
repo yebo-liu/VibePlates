@@ -40,6 +40,8 @@
 #include <vector>
 #include <boost/optional.hpp>
 
+#include <QJsonObject>
+#include <QJsonValue>
 #include <QString>
 
 
@@ -85,6 +87,28 @@ namespace GPlatesGui
 		void
 		write_self_entry(
 				const boost::optional<QString> &project_path = boost::none);
+
+
+		/**
+		 * Sets an extra field (eg, "agent_channel": false) in this process's
+		 * registry entry and, if @a write is true, rewrites the entry (otherwise
+		 * it is written with the next rewrite). Extra fields are kept across
+		 * later calls to @a write_self_entry (eg, when the project changes).
+		 */
+		void
+		set_self_entry_field(
+				const QString &key,
+				const QJsonValue &value,
+				bool write = true);
+
+
+		/**
+		 * Returns the registry entry (all fields) of the process with the
+		 * given PID, or boost::none if it has no entry or is no longer alive.
+		 */
+		boost::optional<QJsonObject>
+		read_entry(
+				qint64 pid);
 
 
 		/**
