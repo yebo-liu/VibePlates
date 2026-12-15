@@ -80,6 +80,7 @@
 #include "ReadErrorAccumulationDialog.h"
 #include "ReconstructionViewWidget.h"
 #include "RotationNavigationActions.h"
+#include "TopologyHealthOverlay.h"
 #include "SaveFileDialog.h"
 #include "AbsoluteFrameStatsDock.h"
 #include "FeatureSearchDock.h"
@@ -529,6 +530,10 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 	set_up_side_panels();
 
 	CommandPalette::install(*this);  // View > Command Palette (Cmd+Shift+P).
+
+	// Topology health: registers its issue provider (Problems panel) and adds
+	// View > Show Gaps and Overlaps.
+	TopologyHealthOverlay::install(*this);
 
 	// Crust ownership and kinematic rule checks for the Problems panel.
 	GPlatesGui::register_model_check_issue_providers(get_view_state());
