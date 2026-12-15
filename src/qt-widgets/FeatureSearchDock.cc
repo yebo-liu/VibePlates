@@ -302,6 +302,7 @@ namespace
 
 	// AND-of-tokens match. Each token must appear somewhere in @a fields.haystack
 	// (case-insensitive); numeric tokens additionally try an exact plate-id match.
+	// "plate:101" (or "p:101") matches only features whose plate id is exactly 101.
 	bool
 	matches(
 			const FeatureFields &fields,
@@ -312,6 +313,19 @@ namespace
 			if (tok.isEmpty())
 			{
 				continue;
+			}
+			if (tok.startsWith("plate:") || tok.startsWith("p:"))
+			{
+				bool is_numeric = false;
+				const unsigned long parsed = tok.mid(tok.indexOf(':') + 1).toULong(&is_numeric);
+				if (is_numeric)
+				{
+					if (!fields.plate_id || fields.plate_id.get() != parsed)
+					{
+						return false;
+					}
+					continue;
+				}
 			}
 			bool token_matched = fields.haystack.contains(tok);
 			if (!token_matched)
@@ -419,6 +433,8 @@ GPlatesQtWidgets::FeatureSearchDock::set_up_ui()
 	// Search line edit.
 	d_search_edit = new QLineEdit(container);
 	d_search_edit->setPlaceholderText(tr("Type tokens — e.g. \"Gondwana 701\""));
+	d_search_edit->setToolTip(tr("Every word must match the type, name, plate ID or file.\n"
+			"plate:701 lists only features whose plate ID is exactly 701."));
 	d_search_edit->setClearButtonEnabled(true);
 	outer->addWidget(d_search_edit);
 

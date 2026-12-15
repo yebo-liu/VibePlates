@@ -97,6 +97,9 @@ namespace GPlatesQtWidgets
 		get_project_display_name(
 				const QString &project_filename);
 
+		//! The user preference holding the projects folder (also read by the command palette).
+		static const QString FOLDER_PREFERENCE_KEY;
+
 	protected:
 
 		bool
@@ -122,8 +125,6 @@ namespace GPlatesQtWidgets
 		handle_current_item_changed();
 
 	private:
-
-		static const QString FOLDER_PREFERENCE_KEY;
 
 		GPlatesAppLogic::UserPreferences &d_user_preferences;
 		GPlatesGui::FileIOFeedback &d_file_io_feedback;

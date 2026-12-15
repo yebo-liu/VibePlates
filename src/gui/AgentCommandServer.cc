@@ -43,6 +43,7 @@
 
 #include "AgentCommandServer.h"
 
+#include "AgentIssueCommands.h"
 #include "AgentViewCommands.h"
 #include "ProblemsAgentCommands.h"
 #include "InstanceRegistry.h"
@@ -398,6 +399,11 @@ GPlatesGui::AgentCommandServer::execute_command(
 		return;
 	}
 
+	if (GPlatesGui::AgentIssueCommands::execute(command_name, command, result, d_application_state))
+	{
+		return;
+	}
+
 	// load_review_list (the Problems panel).
 	if (GPlatesGui::ProblemsAgentCommands::execute(
 			command_name, command, result, d_view_state.get_other_view_state()))
@@ -478,6 +484,7 @@ GPlatesGui::AgentCommandServer::execute_command(
 	const QStringList valid_commands = QStringList()
 			<< "info" << "save_project_manifest" << "load_project_manifest" << "link"
 			<< GPlatesGui::AgentViewCommands::command_names()
+			<< GPlatesGui::AgentIssueCommands::command_names()
 			<< GPlatesGui::ProblemsAgentCommands::command_names();
 	result["ok"] = false;
 	result["error"] = QString("Unknown command '%1' (valid: %2).")
