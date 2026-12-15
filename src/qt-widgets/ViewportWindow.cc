@@ -85,6 +85,7 @@
 #include "AbsoluteFrameStatsDock.h"
 #include "FeatureSearchDock.h"
 #include "ProblemsDock.h"
+#include "PoleFitDock.h"
 #include "SearchResultsDockWidget.h"
 #include "TaskPanel.h"
 #include "FeaturePanelDock.h"
@@ -325,6 +326,15 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 	ProblemsDock *problems_dock = new ProblemsDock(*d_dock_state_ptr, *this);
 	problems_dock->dock_at_right();
 	problems_dock->hide();
+
+	// Pole Fit panel (paleomagnetic poles vs the model). Hidden by default; shown via Window menu.
+	d_pole_fit_dock_ptr = new PoleFitDock(
+			*d_dock_state_ptr,
+			get_application_state(),
+			get_view_state(),
+			*this);
+	d_pole_fit_dock_ptr->dock_at_right();
+	d_pole_fit_dock_ptr->hide();
 
 	// Specify which dock widget area should occupy the bottom left corner of the main window.
 	//
@@ -1158,6 +1168,10 @@ GPlatesQtWidgets::ViewportWindow::connect_window_menu_actions()
 	{
 		menu_Window->addActions(problems_dock->get_window_menu_actions());
 	}
+	QAction *action_show_pole_fit = d_pole_fit_dock_ptr->toggleViewAction();
+	action_show_pole_fit->setText(tr("Show &Pole Fit"));
+	action_show_pole_fit->setObjectName("action_Show_Pole_Fit");
+	menu_Window->addAction(action_show_pole_fit);
 
 	QObject::connect(action_Log_Dialog, SIGNAL(triggered()),
 			&dialogs(), SLOT(pop_up_log_dialog()));
@@ -1411,13 +1425,26 @@ GPlatesQtWidgets::ViewportWindow::set_up_side_panels()
 		if (ProblemsDock *problems_dock = findChild<ProblemsDock *>())
 		{
 			tabifyDockWidget(d_absolute_frame_stats_dock_ptr, problems_dock);  // shows/raises itself
+			if (d_pole_fit_dock_ptr)
+			{
+				tabifyDockWidget(problems_dock, d_pole_fit_dock_ptr);
+			}
+		}
+		else if (d_pole_fit_dock_ptr)
+		{
+			tabifyDockWidget(d_absolute_frame_stats_dock_ptr, d_pole_fit_dock_ptr);
 		}
 
 		// Opening a panel from the Window menu brings its tab to the front (Qt's toggle-view
 		// action only shows it, which leaves it behind the current tab).
 		for (QDockWidget *dock : { static_cast<QDockWidget *>(d_feature_search_dock_ptr),
-								   static_cast<QDockWidget *>(d_absolute_frame_stats_dock_ptr) })
+								   static_cast<QDockWidget *>(d_absolute_frame_stats_dock_ptr),
+								   static_cast<QDockWidget *>(d_pole_fit_dock_ptr) })
 		{
+			if (!dock)
+			{
+				continue;
+			}
 			QObject::connect(
 					dock->toggleViewAction(), &QAction::triggered,
 					dock,
@@ -1433,6 +1460,7 @@ GPlatesQtWidgets::ViewportWindow::set_up_side_panels()
 	dock_size_keeper->track(d_feature_search_dock_ptr);
 	dock_size_keeper->track(d_absolute_frame_stats_dock_ptr);
 	dock_size_keeper->track(findChild<ProblemsDock *>());
+	dock_size_keeper->track(d_pole_fit_dock_ptr);
 	dock_size_keeper->track(d_search_results_dock_ptr);
 
 	// Wider, easy-to-grab separators between the panels and the globe (macOS uses 1 pixel).

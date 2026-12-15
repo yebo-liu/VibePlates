@@ -428,6 +428,8 @@ set(srcs
     OpenProjectRelativeOrAbsoluteDialog.cc
     OpenProjectRelativeOrAbsoluteDialog.h
     OpenProjectRelativeOrAbsoluteDialogUi.ui
+    PoleFitDock.cc
+    PoleFitDock.h
     PoleSequenceTableWidget.cc
     PoleSequenceTableWidget.h
     PoleSequenceTableWidgetUi.ui

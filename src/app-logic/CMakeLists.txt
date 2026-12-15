@@ -112,6 +112,8 @@ set(srcs
     KinematicViolationDetector.h
     ModelIssues.cc
     ModelIssues.h
+    PoleFit.cc
+    PoleFit.h
     TopologyHealth.cc
     TopologyHealth.h
     TopologyResolveDiagnostics.cc

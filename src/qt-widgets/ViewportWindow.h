@@ -101,6 +101,7 @@ namespace GPlatesQtWidgets
 	class CanvasToolBarDockWidget;
 	class AbsoluteFrameStatsDock;
 	class FeatureSearchDock;
+	class PoleFitDock;
 	class DockWidget;
 	class GlobeCanvas;
 	class MapView;
@@ -627,6 +628,9 @@ namespace GPlatesQtWidgets
 		 * collections. Toggled from the Window menu and via Cmd+F.
 		 */
 		QPointer<FeatureSearchDock> d_feature_search_dock_ptr;
+
+		//! Pole Fit panel: model misfit to the loaded paleomagnetic poles, model APWP.
+		QPointer<PoleFitDock> d_pole_fit_dock_ptr;
 
 		/**
 		 * The "Layers" dock holding the VisualLayersDialog (the Layers panel). Docked in the main

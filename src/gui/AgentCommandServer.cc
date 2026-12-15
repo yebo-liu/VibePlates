@@ -23,6 +23,7 @@
  * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 
+#include <map>
 #include <vector>
 #include <boost/optional.hpp>
 
@@ -63,6 +64,15 @@
 
 namespace
 {
+	//! Commands added by panels with AgentCommandServer::register_command().
+	std::map<QString, GPlatesGui::AgentCommandServer::command_handler_type> &
+	get_registered_commands()
+	{
+		static std::map<QString, GPlatesGui::AgentCommandServer::command_handler_type> registered_commands;
+		return registered_commands;
+	}
+
+
 	const char *AGENT_COMMANDS_SUBDIR = "agent-commands";
 	const char *COMMAND_FILENAME = "command.json";
 	const char *RESULT_FILENAME = "result.json";
@@ -204,6 +214,15 @@ GPlatesGui::AgentCommandServer::start()
 GPlatesGui::AgentCommandServer::~AgentCommandServer()
 {
 	cleanup();
+}
+
+
+void
+GPlatesGui::AgentCommandServer::register_command(
+		const QString &command_name,
+		command_handler_type handler)
+{
+	get_registered_commands()[command_name] = handler;
 }
 
 
@@ -481,11 +500,23 @@ GPlatesGui::AgentCommandServer::execute_command(
 		return;
 	}
 
-	const QStringList valid_commands = QStringList()
+	// Commands registered by panels.
+	const auto registered_command = get_registered_commands().find(command_name);
+	if (registered_command != get_registered_commands().end())
+	{
+		registered_command->second(command, result);
+		return;
+	}
+
+	QStringList valid_commands = QStringList()
 			<< "info" << "save_project_manifest" << "load_project_manifest" << "link"
 			<< GPlatesGui::AgentViewCommands::command_names()
 			<< GPlatesGui::AgentIssueCommands::command_names()
 			<< GPlatesGui::ProblemsAgentCommands::command_names();
+	for (const auto &registered : get_registered_commands())
+	{
+		valid_commands << registered.first;
+	}
 	result["ok"] = false;
 	result["error"] = QString("Unknown command '%1' (valid: %2).")
 			.arg(command_name, valid_commands.join(", "));
