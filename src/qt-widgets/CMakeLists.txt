@@ -507,6 +507,8 @@ set(srcs
     RemappedColourPaletteWidgetUi.ui
     ResizeToContentsTextEdit.cc
     ResizeToContentsTextEdit.h
+    RotationNavigationActions.cc
+    RotationNavigationActions.h
     SaveFileDialog.cc
     SaveFileDialog.h
     SaveFileDialogImpl.cc

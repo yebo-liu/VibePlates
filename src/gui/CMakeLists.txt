@@ -219,6 +219,8 @@ set(srcs
     RasterColourPalette.cc
     RasterColourPalette.h
     RenderSettings.h
+    RotationNavigation.cc
+    RotationNavigation.h
     SceneLightingParameters.cc
     SceneLightingParameters.h
     SessionMenu.cc
@@ -231,6 +233,8 @@ set(srcs
     SmallCircleCanvasToolWorkflow.h
     SphericalGrid.cc
     SphericalGrid.h
+    StageRotationRates.cc
+    StageRotationRates.h
     Stars.cc
     Stars.h
     Symbol.cc

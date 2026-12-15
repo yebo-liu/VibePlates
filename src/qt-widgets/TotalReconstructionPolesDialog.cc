@@ -27,6 +27,7 @@
  */
 
 #include <functional>
+#include <QCheckBox>
 #include <QHeaderView>
 #include <QTableWidget>
 #include <QMap>
@@ -48,6 +49,8 @@
 #include "app-logic/ReconstructionTree.h"
 
 #include "gui/CsvExport.h"
+#include "gui/FeatureFocus.h"
+#include "gui/RotationNavigation.h"
 
 #include "maths/MathsUtils.h"
 
@@ -309,7 +312,8 @@ GPlatesQtWidgets::TotalReconstructionPolesDialog::TotalReconstructionPolesDialog
 				[] (GPlatesPresentation::VisualLayerType::Type layer_type)
 				{ return layer_type == GPlatesAppLogic::LayerTaskType::RECONSTRUCTION; },
 				this)),
-	d_need_to_update_when_visible(false)
+	d_need_to_update_when_visible(false),
+	d_follow_selected_plate_checkbox(NULL)
 {
 	setupUi(this);
 	QtWidgetUtils::add_widget_to_placeholder(
@@ -365,6 +369,7 @@ GPlatesQtWidgets::TotalReconstructionPolesDialog::TotalReconstructionPolesDialog
 	set_plate(d_application_state.get_current_anchored_plate_id());
 
 	make_signal_slot_connections();
+	set_up_follow_selected_plate();
 }
 
 
@@ -606,6 +611,8 @@ GPlatesQtWidgets::TotalReconstructionPolesDialog::update()
 	{
 		d_curr_visual_layer = boost::weak_ptr<GPlatesPresentation::VisualLayer>();
 	}
+
+	apply_follow_selected_plate();
 }
 
 
@@ -727,3 +734,124 @@ GPlatesQtWidgets::TotalReconstructionPolesDialog::make_signal_slot_connections()
 			SLOT(update_if_visible()));
 }
 
+
+void
+GPlatesQtWidgets::TotalReconstructionPolesDialog::set_up_follow_selected_plate()
+{
+	d_follow_selected_plate_checkbox = new QCheckBox(tr("&Follow selected plate"), this);
+	d_follow_selected_plate_checkbox->setChecked(true);
+	d_follow_selected_plate_checkbox->setToolTip(
+			tr("When a feature is selected, show only its plate (gpml:reconstructionPlateId): "
+				"its rows in the tables, its circuit, and its place in the tree."));
+	// After the layer combobox.
+	horizontalLayout_2->insertWidget(2, d_follow_selected_plate_checkbox);
+
+	QObject::connect(
+			&d_view_state.get_feature_focus(),
+			SIGNAL(focus_changed(GPlatesGui::FeatureFocus &)),
+			this,
+			SLOT(handle_feature_focus_changed(GPlatesGui::FeatureFocus &)));
+	QObject::connect(
+			d_follow_selected_plate_checkbox,
+			&QCheckBox::toggled,
+			this,
+			[this](bool) { apply_follow_selected_plate(); });
+
+	// Start with the plate selected now (if any).
+	d_followed_plate_id = GPlatesGui::RotationNavigation::get_reconstruction_plate_id(
+			d_view_state.get_feature_focus().focused_feature());
+}
+
+
+void
+GPlatesQtWidgets::TotalReconstructionPolesDialog::handle_feature_focus_changed(
+		GPlatesGui::FeatureFocus &feature_focus)
+{
+	// Nothing focused (eg, a click on empty space), or no plate ID: keep following the last plate.
+	const boost::optional<GPlatesModel::integer_plate_id_type> plate_id =
+			GPlatesGui::RotationNavigation::get_reconstruction_plate_id(feature_focus.focused_feature());
+	if (plate_id)
+	{
+		d_followed_plate_id = plate_id;
+		apply_follow_selected_plate();
+	}
+}
+
+
+void
+GPlatesQtWidgets::TotalReconstructionPolesDialog::apply_follow_selected_plate()
+{
+	if (!d_follow_selected_plate_checkbox)
+	{
+		return;
+	}
+
+	const bool following = d_follow_selected_plate_checkbox->isChecked() && d_followed_plate_id;
+	const QString plate_string = following ? QString::number(d_followed_plate_id.get()) : QString();
+
+	bool found_plate = false;
+
+	// Relative rotations: the plate's own row and the rows of plates moving relative to it.
+	for (int row = 0; row < table_relative->rowCount(); ++row)
+	{
+		const QTableWidgetItem *plate_item = table_relative->item(row, ColumnNames::PLATEID);
+		const QTableWidgetItem *fixed_item = table_relative->item(row, ColumnNames::FIXED);
+		const bool is_plate = plate_item && plate_item->text() == plate_string;
+		const bool show = !following ||
+				is_plate ||
+				(fixed_item && fixed_item->text() == plate_string);
+		table_relative->setRowHidden(row, !show);
+		found_plate = found_plate || is_plate;
+	}
+
+	// Equivalent rotations: the plate's row.
+	for (int row = 0; row < table_equivalent->rowCount(); ++row)
+	{
+		const QTableWidgetItem *plate_item = table_equivalent->item(row, ColumnNames::PLATEID);
+		const bool show = !following ||
+				(plate_item && plate_item->text() == plate_string);
+		table_equivalent->setRowHidden(row, !show);
+	}
+
+	// Plate circuits: the plate's circuit, expanded.
+	for (int index = 0; index < tree_circuit->topLevelItemCount(); ++index)
+	{
+		QTreeWidgetItem *item = tree_circuit->topLevelItem(index);
+		const bool is_plate = following && item->text(0) == plate_string;
+		item->setHidden(following && !is_plate);
+		if (is_plate)
+		{
+			item->setExpanded(true);
+		}
+	}
+
+	// Reconstruction tree: keep the whole tree, but open the branch down to the plate and select it.
+	if (following)
+	{
+		const QList<QTreeWidgetItem *> items =
+				tree_reconstruction->findItems(plate_string, Qt::MatchExactly | Qt::MatchRecursive, 0);
+		if (!items.isEmpty())
+		{
+			for (QTreeWidgetItem *parent = items.front()->parent(); parent; parent = parent->parent())
+			{
+				parent->setExpanded(true);
+			}
+			tree_reconstruction->setCurrentItem(items.front());
+			tree_reconstruction->scrollToItem(items.front());
+		}
+	}
+
+	if (!following)
+	{
+		d_follow_selected_plate_checkbox->setText(tr("&Follow selected plate"));
+	}
+	else if (found_plate)
+	{
+		d_follow_selected_plate_checkbox->setText(tr("&Follow selected plate (%1)").arg(plate_string));
+	}
+	else
+	{
+		d_follow_selected_plate_checkbox->setText(
+				tr("&Follow selected plate (%1: not in this tree)").arg(plate_string));
+	}
+}

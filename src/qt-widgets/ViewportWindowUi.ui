@@ -552,7 +552,7 @@
     <string>Rotate &amp;Clockwise</string>
    </property>
    <property name="shortcut">
-    <string>]</string>
+    <string>Ctrl+]</string>
    </property>
   </action>
   <action name="action_Rotate_Camera_Anticlockwise">
@@ -564,7 +564,7 @@
     <string>Rotate &amp;Anti-clockwise</string>
    </property>
    <property name="shortcut">
-    <string>[</string>
+    <string>Ctrl+[</string>
    </property>
   </action>
   <action name="action_Reset_Camera_Orientation">
