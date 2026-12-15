@@ -8,7 +8,7 @@
  * $Revision$
  * $Date$
  *
- * Copyright (C) 2026 VIBEPLATES_COPYRIGHT_HOLDER
+ * Copyright (C) 2026 Curtin University
  *
  * This file is part of GPlates.
  *
