@@ -58,6 +58,7 @@ namespace GPlatesAppLogic
 namespace GPlatesGui
 {
 	class FeatureFocus;
+	class LoadedFileWatcher;
 	class UnsavedChangesTracker;
 }
 
@@ -550,6 +551,12 @@ namespace GPlatesGui
 		 * This dialog is parented to ViewportWindow so Qt takes care of the cleanup.
 		 */
 		GPlatesQtWidgets::OgrSrsWriteOptionDialog *d_ogr_srs_write_option_dialog_ptr;
+
+		/**
+		 * Watches the loaded files for changes made outside GPlates (reloads them, and asks before
+		 * a save overwrites one). Parented to this object so Qt takes care of the cleanup.
+		 */
+		LoadedFileWatcher *d_loaded_file_watcher_ptr;
 	};
 
 

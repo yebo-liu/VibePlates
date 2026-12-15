@@ -169,6 +169,8 @@ set(srcs
     MacOSWindowUtils.h
     LayerPainter.cc
     LayerPainter.h
+    LoadedFileWatcher.cc
+    LoadedFileWatcher.h
     LogFilterModel.cc
     LogFilterModel.h
     Map.cc

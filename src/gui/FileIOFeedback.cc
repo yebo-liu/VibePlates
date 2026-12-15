@@ -38,6 +38,7 @@
 
 #include "Dialogs.h"
 #include "FeatureFocus.h"
+#include "LoadedFileWatcher.h"
 #include "UnsavedChangesTracker.h"
 
 #include "app-logic/ApplicationState.h"
@@ -718,9 +719,12 @@ GPlatesGui::FileIOFeedback::FileIOFeedback(
 					&viewport_window())),
 	d_ogr_srs_write_option_dialog_ptr(
 			new GPlatesQtWidgets::OgrSrsWriteOptionDialog(
-				&viewport_window()))
+				&viewport_window())),
+	d_loaded_file_watcher_ptr(NULL)
 {
 	setObjectName("FileIOFeedback");
+
+	d_loaded_file_watcher_ptr = new LoadedFileWatcher(*d_file_state_ptr, *this, viewport_window_, this);
 }
 
 
@@ -914,6 +918,9 @@ void
 GPlatesGui::FileIOFeedback::reload_file(
 		GPlatesAppLogic::FeatureCollectionFileState::file_reference file)
 {
+	// What is on disk now is what GPlates will have loaded (so it isn't seen as a change on disk).
+	d_loaded_file_watcher_ptr->about_to_reload(file.get_file().get_file_info().get_qfileinfo().filePath());
+
 	// If the currently focused feature is in the feature collection that is to
 	// be reloaded, save the feature id and the property name of the focused
 	// geometry, so that the focus can remain on the same conceptual geometry.
@@ -1152,6 +1159,18 @@ GPlatesGui::FileIOFeedback::save_file(
 	// Pop-up error dialogs need a parent so that they don't just blindly appear in the centre of
 	// the screen.
 	QWidget *parent_widget = &(viewport_window());
+
+	// Don't silently overwrite a loaded file that was changed outside GPlates since GPlates loaded
+	// or last saved it: ask Overwrite / Reload Instead / Cancel.
+	if (!d_loaded_file_watcher_ptr->confirm_write(file_ref))
+	{
+		return false;
+	}
+
+	// ...and don't mistake this write for a change made outside GPlates.
+	const LoadedFileWatcher::WriteGuard loaded_file_watcher_write_guard(
+			*d_loaded_file_watcher_ptr,
+			file_ref.get_file_info().get_qfileinfo().filePath());
 
 	try
 	{
