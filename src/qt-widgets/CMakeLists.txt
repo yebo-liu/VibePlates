@@ -449,6 +449,8 @@ set(srcs
     PreferencesPaneView.cc
     PreferencesPaneView.h
     PreferencesPaneViewUi.ui
+    ProblemsDock.cc
+    ProblemsDock.h
     ProgressDialog.h
     ProgressDialogUi.ui
     ProjectionControlWidget.cc

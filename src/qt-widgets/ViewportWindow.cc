@@ -84,6 +84,7 @@
 #include "SaveFileDialog.h"
 #include "AbsoluteFrameStatsDock.h"
 #include "FeatureSearchDock.h"
+#include "ProblemsDock.h"
 #include "SearchResultsDockWidget.h"
 #include "TaskPanel.h"
 #include "FeaturePanelDock.h"
@@ -318,6 +319,12 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 			*this);
 	d_feature_search_dock_ptr->dock_at_right();
 	d_feature_search_dock_ptr->hide();
+
+	// Create the Problems panel (issues found by the ModelIssueProviders, review lists).
+	// Hidden by default; shown via Window > Show Problems (Cmd+Shift+M) or F8.
+	ProblemsDock *problems_dock = new ProblemsDock(*d_dock_state_ptr, *this);
+	problems_dock->dock_at_right();
+	problems_dock->hide();
 
 	// Specify which dock widget area should occupy the bottom left corner of the main window.
 	//
@@ -1146,6 +1153,12 @@ GPlatesQtWidgets::ViewportWindow::connect_window_menu_actions()
 	action_show_feature_search->setObjectName("action_Show_Feature_Search");
 	menu_Window->addAction(action_show_feature_search);
 
+	// Show Problems (Cmd+Shift+M), Next/Previous Problem (F8/Shift+F8).
+	if (ProblemsDock *problems_dock = findChild<ProblemsDock *>())
+	{
+		menu_Window->addActions(problems_dock->get_window_menu_actions());
+	}
+
 	QObject::connect(action_Log_Dialog, SIGNAL(triggered()),
 			&dialogs(), SLOT(pop_up_log_dialog()));
 	// ----
@@ -1395,6 +1408,10 @@ GPlatesQtWidgets::ViewportWindow::set_up_side_panels()
 	{
 		tabifyDockWidget(d_layers_dock_ptr, d_feature_search_dock_ptr);
 		tabifyDockWidget(d_feature_search_dock_ptr, d_absolute_frame_stats_dock_ptr);
+		if (ProblemsDock *problems_dock = findChild<ProblemsDock *>())
+		{
+			tabifyDockWidget(d_absolute_frame_stats_dock_ptr, problems_dock);  // shows/raises itself
+		}
 
 		// Opening a panel from the Window menu brings its tab to the front (Qt's toggle-view
 		// action only shows it, which leaves it behind the current tab).
@@ -1415,6 +1432,7 @@ GPlatesQtWidgets::ViewportWindow::set_up_side_panels()
 	dock_size_keeper->track(d_layers_dock_ptr);
 	dock_size_keeper->track(d_feature_search_dock_ptr);
 	dock_size_keeper->track(d_absolute_frame_stats_dock_ptr);
+	dock_size_keeper->track(findChild<ProblemsDock *>());
 	dock_size_keeper->track(d_search_results_dock_ptr);
 
 	// Wider, easy-to-grab separators between the panels and the globe (macOS uses 1 pixel).
