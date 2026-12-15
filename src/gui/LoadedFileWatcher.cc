@@ -67,17 +67,19 @@ namespace
 
 
 	/**
-	 * Sets a flag when the feature collection it is attached to is modified (or gets new features).
+	 * Sets a flag when the feature collection it is attached to is modified (or gets new features),
+	 * and calls a function (which must be cheap - it is called for every modification).
 	 */
 	class EditedCallback :
 			public GPlatesModel::WeakReferenceCallback<GPlatesModel::FeatureCollectionHandle>
 	{
 	public:
 
-		explicit
 		EditedCallback(
-				bool &edited) :
-			d_edited(&edited)
+				bool &edited,
+				const std::function<void ()> &edited_callback) :
+			d_edited(&edited),
+			d_edited_callback(edited_callback)
 		{  }
 
 		void
@@ -85,7 +87,7 @@ namespace
 				const weak_reference_type &,
 				const modified_event_type &) override
 		{
-			*d_edited = true;
+			set_edited();
 		}
 
 		void
@@ -93,12 +95,23 @@ namespace
 				const weak_reference_type &,
 				const added_event_type &) override
 		{
-			*d_edited = true;
+			set_edited();
 		}
 
 	private:
 
+		void
+		set_edited()
+		{
+			*d_edited = true;
+			if (d_edited_callback)
+			{
+				d_edited_callback();
+			}
+		}
+
 		bool *d_edited;
+		std::function<void ()> d_edited_callback;
 	};
 
 
@@ -201,12 +214,13 @@ GPlatesGui::LoadedFileWatcher::DiskStamp::operator==(
 
 
 GPlatesGui::LoadedFileWatcher::EditTracker::EditTracker(
-		const GPlatesModel::FeatureCollectionHandle::weak_ref &feature_collection_) :
+		const GPlatesModel::FeatureCollectionHandle::weak_ref &feature_collection_,
+		const std::function<void ()> &edited_callback) :
 	feature_collection(feature_collection_),
 	edited(false)
 {
 	// Attached to our own copy of the weak reference (callbacks are not copied with it).
-	feature_collection.attach_callback(new EditedCallback(edited));
+	feature_collection.attach_callback(new EditedCallback(edited, edited_callback));
 }
 
 
@@ -244,6 +258,8 @@ GPlatesGui::LoadedFileWatcher::LoadedFileWatcher(
 	d_watcher(new QFileSystemWatcher(this)),
 	d_debounce_timer(new QTimer(this)),
 	d_processing(false),
+	d_edited_files_check_pending(false),
+	d_had_edited_files(false),
 	d_notice_label(NULL),
 	d_reload_button(NULL),
 	d_keep_button(NULL),
@@ -445,6 +461,9 @@ GPlatesGui::LoadedFileWatcher::handle_file_state_changed()
 	}
 
 	update_watched_paths();
+
+	// Files were unloaded, renamed (Save As) or loaded (eg, a new file holding a new feature).
+	schedule_edited_files_check();
 }
 
 
@@ -477,7 +496,10 @@ GPlatesGui::LoadedFileWatcher::update_edit_trackers(
 		}
 		if (!edit_tracker)
 		{
-			edit_tracker.reset(new EditTracker(feature_collection));
+			edit_tracker.reset(
+					new EditTracker(
+							feature_collection,
+							[this]() { schedule_edited_files_check(); }));
 		}
 
 		edit_trackers.push_back(edit_tracker);
@@ -535,6 +557,8 @@ GPlatesGui::LoadedFileWatcher::forget_edits(
 
 		edit_tracker->edited = false;
 	}
+
+	schedule_edited_files_check();
 }
 
 
@@ -551,6 +575,70 @@ GPlatesGui::LoadedFileWatcher::forget_edits_later(
 			{
 				forget_edits(path, false/*only_if_saved*/);
 			});
+}
+
+
+bool
+GPlatesGui::LoadedFileWatcher::has_edited_files() const
+{
+	for (QHash<QString, WatchedFile>::const_iterator watched_iter = d_watched_files.constBegin();
+		watched_iter != d_watched_files.constEnd();
+		++watched_iter)
+	{
+		if (has_unsaved_edits(watched_iter.key()))
+		{
+			return true;
+		}
+	}
+
+	// New files (not yet saved under a name) hold only what was made in GPlates.
+	const std::vector<GPlatesAppLogic::FeatureCollectionFileState::file_reference> loaded_files =
+			d_file_state.get_loaded_files();
+	for (const GPlatesAppLogic::FeatureCollectionFileState::file_reference &loaded_file : loaded_files)
+	{
+		if (!loaded_file.get_file().get_file_info().get_qfileinfo().filePath().isEmpty())
+		{
+			continue;
+		}
+		const GPlatesModel::FeatureCollectionHandle::weak_ref feature_collection =
+				loaded_file.get_file().get_feature_collection();
+		if (feature_collection.is_valid() &&
+			feature_collection->contains_unsaved_changes())
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
+
+void
+GPlatesGui::LoadedFileWatcher::schedule_edited_files_check()
+{
+	if (d_edited_files_check_pending)
+	{
+		return;
+	}
+	d_edited_files_check_pending = true;
+
+	// After the current event: by then the model notifications of a load or reload have been
+	// delivered and forgotten (forget_edits_later() is queued before this when both happen).
+	QTimer::singleShot(0, this, [this]() { check_edited_files(); });
+}
+
+
+void
+GPlatesGui::LoadedFileWatcher::check_edited_files()
+{
+	d_edited_files_check_pending = false;
+
+	const bool edited_files = has_edited_files();
+	if (edited_files != d_had_edited_files)
+	{
+		d_had_edited_files = edited_files;
+		Q_EMIT edited_files_changed(edited_files);
+	}
 }
 
 

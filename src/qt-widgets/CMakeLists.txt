@@ -41,6 +41,8 @@ set(srcs
     AssignReconstructionPlateIdsDialog.cc
     AssignReconstructionPlateIdsDialog.h
     AssignReconstructionPlateIdsDialogUi.ui
+    BottomPanelAutoShow.cc
+    BottomPanelAutoShow.h
     CalculateReconstructionPoleDialog.cc
     CalculateReconstructionPoleDialog.h
     CalculateReconstructionPoleDialogUi.ui
@@ -262,6 +264,8 @@ set(srcs
     ExportVelocityOptionsWidget.cc
     ExportVelocityOptionsWidget.h
     ExportVelocityOptionsWidgetUi.ui
+    FeaturePanelDock.cc
+    FeaturePanelDock.h
     FeaturePropertiesDialog.cc
     FeaturePropertiesDialog.h
     FeaturePropertiesDialogUi.ui

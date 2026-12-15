@@ -29,6 +29,7 @@
 #ifndef GPLATES_GUI_LOADEDFILEWATCHER_H
 #define GPLATES_GUI_LOADEDFILEWATCHER_H
 
+#include <functional>
 #include <vector>
 #include <boost/noncopyable.hpp>
 #include <boost/shared_ptr.hpp>
@@ -149,6 +150,28 @@ namespace GPlatesGui
 		about_to_reload(
 				const QString &filename);
 
+
+		/**
+		 * Whether any loaded file was edited in GPlates since it was loaded, reloaded or saved (and
+		 * still has unsaved changes), or is a new file (no filename) with unsaved changes.
+		 *
+		 * Unlike UnsavedChangesTracker::has_unsaved_feature_collections() this ignores files that
+		 * were only flagged unsaved by being read (eg, an old GPML version upgraded, rotation poles
+		 * adjusted), so it is what the window title's "unsaved" bullet shows.
+		 */
+		bool
+		has_edited_files() const;
+
+	Q_SIGNALS:
+
+		/**
+		 * Emitted when @a has_edited_files changes (checked once per event-loop turn, after the
+		 * model notifications of a load or reload have been delivered and forgotten).
+		 */
+		void
+		edited_files_changed(
+				bool has_edited_files);
+
 	private Q_SLOTS:
 
 		void
@@ -208,9 +231,9 @@ namespace GPlatesGui
 		struct EditTracker :
 				private boost::noncopyable
 		{
-			explicit
 			EditTracker(
-					const GPlatesModel::FeatureCollectionHandle::weak_ref &feature_collection_);
+					const GPlatesModel::FeatureCollectionHandle::weak_ref &feature_collection_,
+					const std::function<void ()> &edited_callback);
 
 			GPlatesModel::FeatureCollectionHandle::weak_ref feature_collection;
 			bool edited;
@@ -280,6 +303,12 @@ namespace GPlatesGui
 				const QString &path);
 
 		void
+		schedule_edited_files_check();
+
+		void
+		check_edited_files();
+
+		void
 		begin_write(
 				const QString &path);
 
@@ -345,6 +374,12 @@ namespace GPlatesGui
 
 		//! Guards against re-entering @a process_pending_changes (eg, from a modal error dialog).
 		bool d_processing;
+
+		//! A check of @a has_edited_files is scheduled.
+		bool d_edited_files_check_pending;
+
+		//! @a has_edited_files at the last check.
+		bool d_had_edited_files;
 
 		//! Notices shown in the notice bar, oldest first (at most one per file).
 		QList<Notice> d_notices;
