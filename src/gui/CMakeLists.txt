@@ -237,8 +237,6 @@ set(srcs
     SmallCircleCanvasToolWorkflow.h
     SphericalGrid.cc
     SphericalGrid.h
-    StageRotationRates.cc
-    StageRotationRates.h
     Stars.cc
     Stars.h
     Symbol.cc

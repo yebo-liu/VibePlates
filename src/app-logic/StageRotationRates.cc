@@ -48,7 +48,7 @@ namespace
 
 	GPlatesMaths::FiniteRotation
 	make_total_rotation(
-			const GPlatesGui::StageRotationRates::Pole &pole)
+			const GPlatesAppLogic::StageRotationRates::Pole &pole)
 	{
 		const GPlatesMaths::PointOnSphere euler_pole =
 				GPlatesMaths::make_point_on_sphere(
@@ -73,8 +73,8 @@ namespace
 }
 
 
-std::vector<GPlatesGui::StageRotationRates::StageRate>
-GPlatesGui::StageRotationRates::calculate_stage_rates(
+std::vector<GPlatesAppLogic::StageRotationRates::StageRate>
+GPlatesAppLogic::StageRotationRates::calculate_stage_rates(
 		const std::vector<Pole> &poles)
 {
 	std::vector<StageRate> stage_rates(poles.size());

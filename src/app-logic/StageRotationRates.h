@@ -22,13 +22,13 @@
  * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 
-#ifndef GPLATES_GUI_STAGEROTATIONRATES_H
-#define GPLATES_GUI_STAGEROTATIONRATES_H
+#ifndef GPLATES_APP_LOGIC_STAGEROTATIONRATES_H
+#define GPLATES_APP_LOGIC_STAGEROTATIONRATES_H
 
 #include <vector>
 
 
-namespace GPlatesGui
+namespace GPlatesAppLogic
 {
 	namespace StageRotationRates
 	{
@@ -120,4 +120,4 @@ namespace GPlatesGui
 	}
 }
 
-#endif // GPLATES_GUI_STAGEROTATIONRATES_H
+#endif // GPLATES_APP_LOGIC_STAGEROTATIONRATES_H

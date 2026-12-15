@@ -100,6 +100,7 @@
 #include "app-logic/FeatureCollectionFileIO.h"
 #include "app-logic/FeatureCollectionFileState.h"
 #include "app-logic/ReconstructionGeometryUtils.h"
+#include "app-logic/RotationHealthProvider.h"
 
 #include "canvas-tools/GeometryOperationState.h"
 #include "canvas-tools/MeasureDistanceState.h"
@@ -526,6 +527,9 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 	// [ ] = younger/older pole of the selected plate, { } = younger/older topology hand-off age
 	// (Reconstruction menu). Camera rotation moved from [ ] to Ctrl+[ Ctrl+] for these.
 	new RotationNavigationActions(get_view_state(), *this, *menu_Reconstruction);
+
+	// Rotation-file checks (crossovers, rate spikes, unrotated plates...) for the Problems panel.
+	GPlatesAppLogic::RotationHealthProvider::register_provider();
 
     // Create the visual layers dialog (but don't show it yet).
     // This is so it can listen for signals before it first pops up
