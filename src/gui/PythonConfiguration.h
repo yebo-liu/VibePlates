@@ -8,6 +8,7 @@
 *   $Date: 2010-03-16 15:26:54 +1100 (Tue, 16 Mar 2010) $
 *
 * Copyright (C) 2011 The University of Sydney, Australia
+* Modified for VibePlates by Yebo Liu (Curtin University), 2026.
 *
 * This file is part of GPlates.
 *
@@ -300,6 +301,50 @@ namespace GPlatesGui
 		}
 
 	private:
+	};
+
+
+	/**
+	 * An on/off item, shown as a check box in the Draw Style dialog. Its value is the string
+	 * "on" or "off" - it is a @a PythonCfgString so sessions and project manifests save and
+	 * restore it like any string item ("true"/"yes"/"1" also read as on).
+	 */
+	class PythonCfgToggle : public PythonCfgString
+	{
+	public:
+		PythonCfgToggle(
+				const QString& cfg_name,
+				bool on) :
+			PythonCfgString(cfg_name, on ? "on" : "off")
+		{ }
+
+		void
+		set_value(
+				const QVariant& new_value)
+		{
+			PythonCfgString::set_value(QString(is_on_string(new_value.toString()) ? "on" : "off"));
+		}
+
+		bool
+		is_on() const
+		{
+			return is_on_string(d_value.toString());
+		}
+
+		static
+		bool
+		is_on_string(
+				const QString& str)
+		{
+			const QString s = str.trimmed().toLower();
+			return s == "on" || s == "true" || s == "yes" || s == "1";
+		}
+
+		PythonCfgToggle*
+		clone() const
+		{
+			return new PythonCfgToggle(*this);
+		}
 	};
 }
 #endif    //GPLATES_GUI_PYTHON_CONFIGURATION_H

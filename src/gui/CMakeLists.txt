@@ -205,6 +205,8 @@ set(srcs
     MapTransform.h
     Mipmapper.cc
     Mipmapper.h
+    ModelCheckIssueProviders.cc
+    ModelCheckIssueProviders.h
     OpaqueSphere.cc
     OpaqueSphere.h
     Palette.cc

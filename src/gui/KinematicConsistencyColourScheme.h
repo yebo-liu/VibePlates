@@ -22,6 +22,7 @@
 
 #include <set>
 #include <boost/optional.hpp>
+#include <boost/shared_ptr.hpp>
 
 #include "Colour.h"
 #include "ColourScheme.h"
@@ -39,17 +40,32 @@ namespace GPlatesAppLogic
 namespace GPlatesGui
 {
 	/**
-	 * Colours plates based on whether their kinematic behaviour matches their boundary type.
+	 * Colours plates based on whether their kinematic behaviour matches their boundary type
+	 * and the kinematic rules (see GPlatesAppLogic::KinematicRuleSettings).
 	 *
-	 * Plates at convergent boundaries (subduction zones) that are actually diverging get one colour.
-	 * Plates at divergent boundaries (ridges) that are actually converging get another colour.
-	 * All other plates get a default colour.
+	 * Each kind of violation has its own colour; a plate with several kinds gets the colour of
+	 * the first in GPlatesAppLogic::KinematicViolationType order (convergent, divergent,
+	 * absolute flow, plate speed, ridge obliquity, transform). All other plates get a default colour.
 	 */
 	class KinematicConsistencyColourScheme :
 			public ColourScheme
 	{
 	public:
 
+		struct Colours
+		{
+			Colour violation[GPlatesAppLogic::NUM_KINEMATIC_VIOLATION_TYPES];
+			Colour no_violation;
+		};
+
+		KinematicConsistencyColourScheme(
+				GPlatesAppLogic::ApplicationState &application_state,
+				const GPlatesAppLogic::KinematicRuleSettings &rule_settings,
+				const Colours &colours);
+
+		/**
+		 * The original constructor: convergent/divergent checks only.
+		 */
 		KinematicConsistencyColourScheme(
 				GPlatesAppLogic::ApplicationState &application_state,
 				const Colour &convergent_violation_colour,
@@ -68,18 +84,20 @@ namespace GPlatesGui
 
 	private:
 
+		Colour
+		get_plate_colour(
+				boost::optional<GPlatesModel::integer_plate_id_type> plate_id) const;
+
 		void
 		update_violation_cache() const;
 
 		GPlatesAppLogic::ApplicationState &d_application_state;
+		GPlatesAppLogic::KinematicRuleSettings d_rule_settings;
+		Colours d_colours;
 
-		Colour d_convergent_violation_colour;
-		Colour d_divergent_violation_colour;
-		Colour d_default_colour;
-
-		// Cached violation results.
-		mutable boost::optional<double> d_cached_reconstruction_time;
-		mutable GPlatesAppLogic::KinematicViolationResult d_cached_violations;
+		// The violations (from GPlatesAppLogic::get_kinematic_violations(), which caches them per
+		// reconstruction, time and rules - shared with the Problems panel).
+		mutable boost::shared_ptr<const GPlatesAppLogic::KinematicViolationResult> d_violations;
 		mutable bool d_computing; // guard against re-entrant computation
 	};
 

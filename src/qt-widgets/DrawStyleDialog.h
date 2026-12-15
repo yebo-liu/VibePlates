@@ -6,6 +6,7 @@
  * $Date$ 
  * 
  * Copyright (C) 2010 The University of Sydney, Australia
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *
@@ -205,7 +206,12 @@ namespace GPlatesQtWidgets
 			{
 				return new PythonArgPaletteWidget(item,this);
 			}
-		
+
+			if (GPlatesGui::PythonCfgToggle *toggle_item = dynamic_cast<GPlatesGui::PythonCfgToggle*>(item))
+			{
+				return new PythonArgToggleWidget(toggle_item, this);
+			}
+
 			return new PythonArgDefaultWidget(item,this);
 		}
 

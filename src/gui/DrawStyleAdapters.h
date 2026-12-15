@@ -48,6 +48,8 @@
 #include "PlateIdColourPalettes.h"
 #include "PythonConfiguration.h"
 
+#include "app-logic/KinematicViolationDetector.h"
+
 namespace GPlatesAppLogic
 {
 	class ApplicationState;
@@ -257,7 +259,8 @@ namespace GPlatesGui
 
 
 	/**
-	 * StyleAdapter for the Kinematic Consistency colour scheme with configurable colours.
+	 * StyleAdapter for the Kinematic Consistency colour scheme, with configurable colours and,
+	 * for each kinematic rule, an on/off check box and a threshold.
 	 */
 	class KinematicConsistencyStyleAdapter :
 		public StyleAdapter
@@ -266,7 +269,9 @@ namespace GPlatesGui
 		KinematicConsistencyStyleAdapter(
 				GPlatesAppLogic::ApplicationState &application_state,
 				const StyleCategory &cata,
-				const QString &s_name = QString());
+				const QString &s_name = QString(),
+				const GPlatesAppLogic::KinematicRuleSettings &rule_settings =
+						GPlatesAppLogic::KinematicRuleSettings());
 
 		const DrawStyle
 		get_style(
@@ -274,6 +279,10 @@ namespace GPlatesGui
 
 		StyleAdapter*
 		deep_clone() const;
+
+		//! The rules and thresholds set in this style's configuration.
+		GPlatesAppLogic::KinematicRuleSettings
+		get_rule_settings() const;
 
 	private:
 
@@ -283,6 +292,20 @@ namespace GPlatesGui
 		GPlatesAppLogic::ApplicationState &d_application_state;
 		mutable boost::shared_ptr<const ColourScheme> d_scheme;
 	};
+
+
+	/**
+	 * Registers the Kinematic Consistency styles, if the category has none yet: the built-ins
+	 * "Default" (only the original convergent/divergent checks - the colouring existing sessions
+	 * and projects use; also the template the dialog's Add button clones), "Extended Rules" (plus
+	 * ridge obliquity, transform parallelism and plate speed, with vibeplate's thresholds) and
+	 * "All Rules" (also the absolute-flow check), then the styles the user added (saved in the
+	 * preferences).
+	 * Needs Python to be initialised (the colour items hold Python objects).
+	 */
+	void
+	register_kinematic_consistency_styles(
+			GPlatesAppLogic::ApplicationState &application_state);
 }
 
 #endif  // GPLATES_GUI_DRAWSTYLEADAPTERS_H

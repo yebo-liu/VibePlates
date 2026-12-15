@@ -639,18 +639,8 @@ GPlatesQtWidgets::DrawStyleDialog::init_dlg()
 	d_blank_icon = QIcon(blank_pixmap);
 	d_style_mgr = GPlatesGui::DrawStyleManager::instance();
 
-	// Register the Kinematic Consistency built-in style if not already registered.
-	{
-		const GPlatesGui::StyleCategory *kc_cat = d_style_mgr->get_catagory("KinematicConsistency");
-		if (kc_cat && d_style_mgr->get_styles(*kc_cat).empty())
-		{
-			GPlatesAppLogic::ApplicationState &app_state =
-					d_view_state.get_application_state();
-			d_style_mgr->register_style(
-					new GPlatesGui::KinematicConsistencyStyleAdapter(app_state, *kc_cat, "Default"),
-					true /*built_in*/);
-		}
-	}
+	// Register the Kinematic Consistency built-in styles if not already registered.
+	GPlatesGui::register_kinematic_consistency_styles(d_view_state.get_application_state());
 
 	//init_category_table();
 	make_signal_slot_connections();

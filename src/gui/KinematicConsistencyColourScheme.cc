@@ -30,15 +30,32 @@
 
 GPlatesGui::KinematicConsistencyColourScheme::KinematicConsistencyColourScheme(
 		GPlatesAppLogic::ApplicationState &application_state,
+		const GPlatesAppLogic::KinematicRuleSettings &rule_settings,
+		const Colours &colours) :
+	d_application_state(application_state),
+	d_rule_settings(rule_settings),
+	d_colours(colours),
+	d_computing(false)
+{
+}
+
+
+GPlatesGui::KinematicConsistencyColourScheme::KinematicConsistencyColourScheme(
+		GPlatesAppLogic::ApplicationState &application_state,
 		const Colour &convergent_violation_colour,
 		const Colour &divergent_violation_colour,
 		const Colour &default_colour) :
 	d_application_state(application_state),
-	d_convergent_violation_colour(convergent_violation_colour),
-	d_divergent_violation_colour(divergent_violation_colour),
-	d_default_colour(default_colour),
+	d_rule_settings(GPlatesAppLogic::KinematicRuleSettings::convergence_only()),
 	d_computing(false)
 {
+	for (int type = 0; type < GPlatesAppLogic::NUM_KINEMATIC_VIOLATION_TYPES; ++type)
+	{
+		d_colours.violation[type] = default_colour;
+	}
+	d_colours.violation[GPlatesAppLogic::CONVERGENT_VIOLATION] = convergent_violation_colour;
+	d_colours.violation[GPlatesAppLogic::DIVERGENT_VIOLATION] = divergent_violation_colour;
+	d_colours.no_violation = default_colour;
 }
 
 
@@ -50,29 +67,8 @@ GPlatesGui::KinematicConsistencyColourScheme::get_colour(
 	update_violation_cache();
 
 	// Get the plate ID of this reconstruction geometry.
-	boost::optional<GPlatesModel::integer_plate_id_type> plate_id =
-			GPlatesAppLogic::ReconstructionGeometryUtils::get_plate_id(&reconstruction_geometry);
-
-	if (!plate_id)
-	{
-		return d_default_colour;
-	}
-
-	// Check for convergent violation (subduction zone that's diverging).
-	if (d_cached_violations.convergent_violation_plate_ids.find(*plate_id)
-		!= d_cached_violations.convergent_violation_plate_ids.end())
-	{
-		return d_convergent_violation_colour;
-	}
-
-	// Check for divergent violation (ridge that's converging).
-	if (d_cached_violations.divergent_violation_plate_ids.find(*plate_id)
-		!= d_cached_violations.divergent_violation_plate_ids.end())
-	{
-		return d_divergent_violation_colour;
-	}
-
-	return d_default_colour;
+	return get_plate_colour(
+			GPlatesAppLogic::ReconstructionGeometryUtils::get_plate_id(&reconstruction_geometry));
 }
 
 
@@ -92,42 +88,38 @@ GPlatesGui::KinematicConsistencyColourScheme::get_colour(
 					GPML_RECONSTRUCTION_PLATE_ID);
 	if (!gpml_plate_id)
 	{
-		return d_default_colour;
+		return d_colours.no_violation;
 	}
-	const boost::optional<GPlatesModel::integer_plate_id_type> plate_id = gpml_plate_id.get()->get_value();
 
-	// Check for convergent violation.
-	if (d_cached_violations.convergent_violation_plate_ids.find(*plate_id)
-		!= d_cached_violations.convergent_violation_plate_ids.end())
+	return get_plate_colour(gpml_plate_id.get()->get_value());
+}
+
+
+GPlatesGui::Colour
+GPlatesGui::KinematicConsistencyColourScheme::get_plate_colour(
+		boost::optional<GPlatesModel::integer_plate_id_type> plate_id) const
+{
+	if (!plate_id || !d_violations)
 	{
-		return d_convergent_violation_colour;
+		return d_colours.no_violation;
 	}
 
-	// Check for divergent violation.
-	if (d_cached_violations.divergent_violation_plate_ids.find(*plate_id)
-		!= d_cached_violations.divergent_violation_plate_ids.end())
+	// The first violation type (convergent, divergent, absolute flow, speed, ridge, transform).
+	const boost::optional<GPlatesAppLogic::KinematicViolationType> violation_type =
+			d_violations->get_plate_violation_type(plate_id.get());
+	if (!violation_type)
 	{
-		return d_divergent_violation_colour;
+		return d_colours.no_violation;
 	}
 
-	return d_default_colour;
+	return d_colours.violation[violation_type.get()];
 }
 
 
 void
 GPlatesGui::KinematicConsistencyColourScheme::update_violation_cache() const
 {
-	const double current_time = d_application_state.get_current_reconstruction_time();
-
-	// Use bit-exact comparison — reconstruction times in GPlates are set to exact values,
-	// not computed via floating-point arithmetic, so this is safe.
-	if (d_cached_reconstruction_time &&
-		d_cached_reconstruction_time.get() == current_time)
-	{
-		return; // Cache is still valid.
-	}
-
-	// Guard against re-entrant calls. detect_kinematic_violations() queries the
+	// Guard against re-entrant calls. Detecting violations queries the
 	// reconstruction which can trigger rendering callbacks.
 	if (d_computing)
 	{
@@ -136,9 +128,12 @@ GPlatesGui::KinematicConsistencyColourScheme::update_violation_cache() const
 
 	d_computing = true;
 
-	// Recompute violations at the current reconstruction time.
-	d_cached_violations = GPlatesAppLogic::detect_kinematic_violations(d_application_state);
-	d_cached_reconstruction_time = current_time;
+	// Cached per reconstruction (any change to time, anchor, layers or features makes a new one),
+	// time and rules, so this is quick except the first time after a change.
+	d_violations = GPlatesAppLogic::get_kinematic_violations(
+			d_application_state,
+			d_rule_settings,
+			d_application_state.get_current_reconstruction_time());
 
 	d_computing = false;
 }
