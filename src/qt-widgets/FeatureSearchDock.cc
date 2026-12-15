@@ -466,6 +466,21 @@ GPlatesQtWidgets::FeatureSearchDock::focus_search_field()
 
 
 void
+GPlatesQtWidgets::FeatureSearchDock::search_for(
+		const QString &query)
+{
+	if (!d_search_edit)
+	{
+		return;
+	}
+	d_search_edit->setText(query);  // Starts the debounce timer...
+	d_debounce_timer->stop();       // ...but search now instead.
+	perform_search();
+	focus_search_field();
+}
+
+
+void
 GPlatesQtWidgets::FeatureSearchDock::rebuild_layer_combo()
 {
 	GPlatesPresentation::VisualLayers &visual_layers = d_view_state.get_visual_layers();
