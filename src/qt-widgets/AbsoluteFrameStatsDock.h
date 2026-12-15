@@ -43,6 +43,11 @@ namespace GPlatesAppLogic
 	class ApplicationState;
 }
 
+namespace GPlatesGui
+{
+	class FrameStatsSweep;
+}
+
 namespace GPlatesPresentation
 {
 	class ViewState;
@@ -52,6 +57,7 @@ namespace GPlatesPresentation
 
 namespace GPlatesQtWidgets
 {
+	class FrameStatsSweepWidget;
 	class ViewportWindow;
 
 	/**
@@ -107,6 +113,11 @@ namespace GPlatesQtWidgets
 		handle_poles_toggled(
 				bool checked);
 
+		// The panel was shown or hidden (incl. its tab being raised/covered).
+		void
+		handle_visibility_changed(
+				bool visible);
+
 	private:
 
 		void
@@ -142,6 +153,21 @@ namespace GPlatesQtWidgets
 		QLabel *d_header_label;
 		QLabel *d_nr_value_label;
 		QLabel *d_pv_value_label;
+
+		// Trench and ridge stats (FrameBoundaryStats).
+		QLabel *d_tm_abs_value_label;
+		QLabel *d_tm_mean_value_label;
+		QLabel *d_tm_std_value_label;
+		QLabel *d_spreading_value_label;
+		QLabel *d_subduction_length_value_label;
+		QLabel *d_ridge_length_value_label;
+
+		// Per-time stats cache and the background time sweep (owned by this dock).
+		GPlatesGui::FrameStatsSweep *d_frame_stats_sweep;
+		FrameStatsSweepWidget *d_sweep_widget;
+
+		// A reconstruction happened while the panel was hidden (stats not computed then).
+		bool d_refresh_pending;
 
 		// Per-plate breakdown: Plate ID, Area %, |omega| (deg/Myr), v_RMS (cm/yr),
 		// share % of global RMS-squared. Sorted by share descending.

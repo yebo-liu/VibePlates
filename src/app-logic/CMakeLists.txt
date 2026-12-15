@@ -104,6 +104,8 @@ set(srcs
     PartitionFeatureUtils.h
     AbsoluteFrameStats.cc
     AbsoluteFrameStats.h
+    FrameBoundaryStats.cc
+    FrameBoundaryStats.h
     KinematicViolationDetector.cc
     KinematicViolationDetector.h
     ModelIssues.cc
