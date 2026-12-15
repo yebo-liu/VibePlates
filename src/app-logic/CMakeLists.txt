@@ -108,6 +108,10 @@ set(srcs
     KinematicViolationDetector.h
     ModelIssues.cc
     ModelIssues.h
+    TopologyHealth.cc
+    TopologyHealth.h
+    TopologyResolveDiagnostics.cc
+    TopologyResolveDiagnostics.h
     PlateOptimisationGradient.cc
     PlateOptimisationGradient.h
     PlateBoundaryStats.cc

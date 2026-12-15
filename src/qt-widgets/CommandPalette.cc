@@ -88,8 +88,6 @@ namespace
 
 	const int MAX_RECENT_COMMANDS = 8;
 
-	//! Same key as QuickOpenProjectDialog::FOLDER_PREFERENCE_KEY (the Quick Open projects folder).
-	const char *const QUICK_OPEN_FOLDER_PREFERENCE_KEY = "paths/quick_open_project_folder";
 
 	//! Rows moved by PageUp/PageDown.
 	const int PAGE_STEP = 10;
@@ -667,7 +665,7 @@ GPlatesQtWidgets::CommandPalette::add_project_commands()
 {
 	// The projects Quick Open Project lists (the user's project folder).
 	const QString folder = d_viewport_window.get_application_state().get_user_preferences()
-			.get_value(QUICK_OPEN_FOLDER_PREFERENCE_KEY).toString();
+			.get_value(QuickOpenProjectDialog::FOLDER_PREFERENCE_KEY).toString();
 	if (folder.isEmpty())
 	{
 		return;
@@ -751,7 +749,7 @@ GPlatesQtWidgets::CommandPalette::make_plate_search_command(
 				// As Cmd+F: show the panel (raising its tab in the right-hand column), then search.
 				feature_search_dock->show();
 				feature_search_dock->raise();
-				feature_search_dock->search_for(QString::number(plate_id));
+				feature_search_dock->search_for(QString("plate:%1").arg(plate_id));
 			};
 	return command;
 }

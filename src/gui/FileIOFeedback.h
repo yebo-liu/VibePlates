@@ -308,6 +308,16 @@ namespace GPlatesGui
 		extract_feature_collection_filenames_from_file_urls(
 				const QList<QUrl> &urls);
 
+
+		/**
+		 * Watches the loaded files for changes on disk, and knows which were edited in GPlates.
+		 */
+		LoadedFileWatcher &
+		loaded_file_watcher()
+		{
+			return *d_loaded_file_watcher_ptr;
+		}
+
 	public Q_SLOTS:
 
 		/**
