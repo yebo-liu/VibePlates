@@ -50,6 +50,7 @@
 #include "MapView.h"
 #include "LeaveFullScreenButton.h"
 #include "GlobeAndMapWidget.h"
+#include "HoverReadoutWidget.h"
 
 #include "gui/MapProjection.h"
 #include "gui/MapTransform.h"
@@ -677,14 +678,28 @@ GPlatesQtWidgets::ReconstructionViewWidget::construct_viewbar_with_projections(
 	QFrame *mouse_coords_frame = wrap_with_frame(mouse_coords_widget);
 	viewbar_layout->addWidget(mouse_coords_frame);
 
-	// gplates_cc: a narrower projection box, and in a narrow window the camera and then the
-	// mouse coordinates make way - see ResponsiveRow.
+	// VibePlates: what is under the mouse (plate, velocity, raster value) - see HoverReadoutWidget.
+	HoverReadoutWidget *hover_readout = new HoverReadoutWidget(d_view_state, viewbar_widget.get());
+	QObject::connect(
+			&d_globe_and_map_widget_ptr->get_globe_canvas(), &GlobeCanvas::mouse_pointer_position_changed,
+			hover_readout, &HoverReadoutWidget::set_globe_pointer_position);
+	QObject::connect(
+			&d_globe_and_map_widget_ptr->get_map_view(), &MapView::mouse_pointer_position_changed,
+			hover_readout, &HoverReadoutWidget::set_map_pointer_position);
+	hover_readout->set_coordinates_widget(mouse_coords_frame);
+	QFrame *hover_readout_frame = wrap_with_frame(hover_readout);
+	viewbar_layout->addWidget(hover_readout_frame);
+
+	// gplates_cc: a narrower projection box, and in a narrow window the camera, then the
+	// mouse coordinates, then the hover readout make way - see ResponsiveRow.
 	if (QComboBox *combo = d_projection_control_widget_ptr->findChild<QComboBox *>("combo_projections"))
 	{
 		combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
 		combo->setMinimumContentsLength(8);
 	}
-	new ResponsiveRow(viewbar_widget.get(), QList<QWidget *>() << camera_coords_widget << mouse_coords_frame);
+	new ResponsiveRow(
+			viewbar_widget.get(),
+			QList<QWidget *>() << camera_coords_widget << mouse_coords_frame << hover_readout_frame);
 
 
 	return viewbar_widget;

@@ -207,6 +207,8 @@ set(srcs
     Palette.h
     PlateIdColourPalettes.cc
     PlateIdColourPalettes.h
+    PointReadout.cc
+    PointReadout.h
     PoleManipulationCanvasToolWorkflow.cc
     PoleManipulationCanvasToolWorkflow.h
     ProjectionException.h

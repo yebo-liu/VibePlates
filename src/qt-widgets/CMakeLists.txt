@@ -41,6 +41,8 @@ set(srcs
     AssignReconstructionPlateIdsDialog.cc
     AssignReconstructionPlateIdsDialog.h
     AssignReconstructionPlateIdsDialogUi.ui
+    BoundaryKinematicsWidget.cc
+    BoundaryKinematicsWidget.h
     CalculateReconstructionPoleDialog.cc
     CalculateReconstructionPoleDialog.h
     CalculateReconstructionPoleDialogUi.ui
@@ -337,6 +339,8 @@ set(srcs
     HellingerStatsDialogUi.ui
     HellingerThread.cc
     HellingerThread.h
+    HoverReadoutWidget.cc
+    HoverReadoutWidget.h
     ImportRasterDialog.cc
     ImportRasterDialog.h
     ImportScalarField3DDialog.cc
