@@ -1,3 +1,5 @@
+# Modified for VibePlates by Yebo Liu (Curtin University), 2026.
+
 ########################################################################
 #                                                                      #
 # This file creates targets for building, installing and packaging.    #

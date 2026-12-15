@@ -6,6 +6,7 @@
  * $Date$ 
  * 
  * Copyright (C) 2009, 2010, 2011 The University of Sydney, Australia
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *

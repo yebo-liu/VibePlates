@@ -1,3 +1,5 @@
+# Modified for VibePlates by Yebo Liu (Curtin University), 2026.
+
 #
 # List the non-generated source files (*.h, *.cc, *.ui, *.qrc).
 #

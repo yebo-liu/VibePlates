@@ -5,6 +5,7 @@
  * 
  * Copyright (C) 2008, 2009 California Institute of Technology
  * Copyright (C) 2011 The University of Sydney, Australia
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *
