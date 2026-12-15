@@ -6,6 +6,7 @@
  * $Date$ 
  * 
  * Copyright (C) 2009 The University of Sydney, Australia
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *
@@ -58,7 +59,7 @@ namespace
 		names << "Dock_search_results";
 		names << "Dock_canvas_toolbar";
 		names << "statusbar";
-		names << "TaskPanel";
+		names << "Dock_Feature";  // VibePlates: the Task Panel is in this dock
 		names << "ZoomSlider";	// Had some trouble hiding this one; seems ok now.
 		return names;		// QStringList is pimpl-idiom so this isn't a bad thing.
 	}

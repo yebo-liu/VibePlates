@@ -7,6 +7,7 @@
  * 
  * Copyright (C) 2008, 2010 The University of Sydney, Australia
  * Copyright (C) 2008, 2009 California Institute of Technology 
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *
@@ -35,6 +36,7 @@
 #include "ReconstructedFeatureGeometry.h"
 #include "ReconstructionGeometryUtils.h"
 #include "TopologyInternalUtils.h"
+#include "TopologyResolveDiagnostics.h"
 #include "TopologyUtils.h"
 
 #include "model/PropertyValueFinder.h"
@@ -676,6 +678,9 @@ GPlatesAppLogic::TopologyGeometryResolver::create_resolved_topological_boundary(
 	// just return without creating a resolved topological geometry.
 	if (polygon_validity != GPlatesUtils::GeometryConstruction::VALID)
 	{
+		// VibePlates: remember why, for the topology health check (Problems panel).
+		record_resolve_failure(TopologyResolveDiagnostics::BOUNDARY, polygon_points, polygon_validity);
+
 // These errors never really get fixed in the topology datasets so might as well stop spamming the log.
 // Better to write a pyGPlates script to detect these types of errors as a post-process.
 #if 0
@@ -765,6 +770,9 @@ GPlatesAppLogic::TopologyGeometryResolver::create_resolved_topological_line()
 	// just return without creating a resolved topological geometry.
 	if (polyline_validity != GPlatesUtils::GeometryConstruction::VALID)
 	{
+		// VibePlates: remember why, for the topology health check (Problems panel).
+		record_resolve_failure(TopologyResolveDiagnostics::LINE, resolved_line_points, polyline_validity);
+
 // These errors never really get fixed in the topology datasets so might as well stop spamming the log.
 // Better to write a pyGPlates script to detect these types of errors as a post-process.
 #if 0
@@ -798,6 +806,29 @@ GPlatesAppLogic::TopologyGeometryResolver::create_resolved_topological_line()
 			d_resolved_topological_lines,
 			GPLATES_ASSERTION_SOURCE);
 	d_resolved_topological_lines->push_back(rtl_ptr);
+}
+
+
+void
+GPlatesAppLogic::TopologyGeometryResolver::record_resolve_failure(
+		TopologyResolveDiagnostics::TopologyKind kind,
+		const std::vector<GPlatesMaths::PointOnSphere> &points,
+		GPlatesUtils::GeometryConstruction::GeometryConstructionValidity validity)
+{
+	std::vector<GPlatesModel::FeatureId> found_section_feature_ids;
+	for (const ResolvedGeometry::Section &section : d_resolved_geometry.d_sections)
+	{
+		found_section_feature_ids.push_back(section.d_source_feature_id);
+	}
+
+	TopologyResolveDiagnostics::record_failure(
+			d_reconstruct_handle,
+			kind,
+			d_currently_visited_feature->feature_id(),
+			d_reconstruction_tree->get_reconstruction_time(),
+			found_section_feature_ids,
+			points,
+			validity == GPlatesUtils::GeometryConstruction::INVALID_ANTIPODAL_SEGMENT_ENDPOINTS);
 }
 
 

@@ -143,11 +143,15 @@ namespace GPlatesViewOperations
 			// All reconstructed geometries, etc get rendered into this layer...
 			RECONSTRUCTION_LAYER,
 
-			// Always-visible overlays drawn by side panels (e.g. the Pole Fit panel's model APWP),
-			// independent of the canvas tool. Each owner adds its own child layer with
+			// VibePlates: always-visible overlays drawn by side panels (e.g. the Pole Fit panel's
+			// model APWP), independent of the canvas tool. Each owner adds its own child layer with
 			// create_child_rendered_layer_and_transfer_ownership() and toggles that child.
 			// Activated in ViewState (like RECONSTRUCTION_LAYER).
 			OVERLAY_LAYER,
+
+			// VibePlates: gaps and overlaps between plate polygons (View > Show Gaps and Overlaps),
+			// drawn over the reconstruction...
+			TOPOLOGY_HEALTH_LAYER,
 
 			// Canvas tool workflow layers...
 			VIEW_CANVAS_TOOL_WORKFLOW_LAYER,

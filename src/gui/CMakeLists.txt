@@ -14,6 +14,8 @@ set(srcs
     AgeColourPalettes.h
     AgentCommandServer.cc
     AgentCommandServer.h
+    AgentIssueCommands.cc
+    AgentIssueCommands.h
     AgentViewCommands.cc
     AgentViewCommands.h
     AnimationController.cc

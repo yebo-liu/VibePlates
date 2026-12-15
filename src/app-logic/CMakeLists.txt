@@ -110,6 +110,10 @@ set(srcs
     ModelIssues.h
     PoleFit.cc
     PoleFit.h
+    TopologyHealth.cc
+    TopologyHealth.h
+    TopologyResolveDiagnostics.cc
+    TopologyResolveDiagnostics.h
     PlateOptimisationGradient.cc
     PlateOptimisationGradient.h
     PlateBoundaryStats.cc
