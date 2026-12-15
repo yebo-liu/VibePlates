@@ -237,6 +237,10 @@ set(srcs
     ResolvedTriangulationUtils.h
     ResolvedVertexSourceInfo.cc
     ResolvedVertexSourceInfo.h
+    RotationHealth.cc
+    RotationHealth.h
+    RotationHealthProvider.cc
+    RotationHealthProvider.h
     RotationUtils.cc
     RotationUtils.h
     ScalarCoverageEvolution.cc
@@ -253,6 +257,8 @@ set(srcs
     ScalarField3DLayerTask.h
     SmallCircleGeometryPopulator.cc
     SmallCircleGeometryPopulator.h
+    StageRotationRates.cc
+    StageRotationRates.h
     TimeSpanUtils.cc
     TimeSpanUtils.h
     TopologyGeometryResolver.cc
