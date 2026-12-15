@@ -7,6 +7,7 @@
  * $Date$ 
  * 
  * Copyright (C) 2011 The University of Sydney, Australia
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *
@@ -25,6 +26,7 @@
  */
 
 #include <QPushButton>
+#include <QHBoxLayout>
 #include <QItemSelectionModel>
 #include <QApplication>
 #include <QClipboard>
@@ -93,6 +95,18 @@ GPlatesQtWidgets::LogDialog::LogDialog(
 
 	// Ensure everything is in sync.
 	handle_filter_changed();
+
+	// The dialog is the "Log" tab of the main window's right-hand column (SidePanelDialogs.h):
+	// no Close button (the tab closes the panel), and the filter on a row of its own so the
+	// column can be narrow.
+	buttonbox->hide();
+	label_show->setText(tr("Show:"));
+	horizontalLayout->removeWidget(label_filter);
+	horizontalLayout->removeWidget(lineedit_filter);
+	QHBoxLayout *filter_row = new QHBoxLayout();
+	filter_row->addWidget(label_filter);
+	filter_row->addWidget(lineedit_filter, 1);
+	verticalLayout->insertLayout(verticalLayout->indexOf(listview_log), filter_row);
 }
 
 

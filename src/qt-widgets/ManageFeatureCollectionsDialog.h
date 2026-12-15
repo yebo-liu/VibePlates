@@ -6,6 +6,7 @@
  * $Date$ 
  * 
  * Copyright (C) 2006, 2007, 2008, 2009, 2010 The University of Sydney, Australia
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *
@@ -383,6 +384,11 @@ namespace GPlatesQtWidgets
 		void
 		connect_to_file_state_signals();
 
+		/**
+		 * Lays the dialog out as the "Files" tab of the main window's right-hand column.
+		 */
+		void
+		set_up_as_side_panel();
 	};
 }
 

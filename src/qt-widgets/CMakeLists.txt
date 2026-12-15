@@ -558,6 +558,8 @@ set(srcs
     ShapefileFileFormatConfigurationDialog.cc
     ShapefileFileFormatConfigurationDialog.h
     ShapefileFileFormatConfigurationDialogUi.ui
+    SidePanelDialogs.cc
+    SidePanelDialogs.h
     ShapefilePropertyMapper.cc
     ShapefilePropertyMapper.h
     SmallCircleWidget.cc

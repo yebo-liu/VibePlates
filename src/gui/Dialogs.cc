@@ -84,6 +84,7 @@
 #include "qt-widgets/SetCameraViewpointDialog.h"
 #include "qt-widgets/SetProjectionDialog.h"
 #include "qt-widgets/ShapefileAttributeViewerDialog.h"
+#include "qt-widgets/SidePanelDialogs.h"
 #include "qt-widgets/SpecifyAnchoredPlateIdDialog.h"
 #include "qt-widgets/SymbolManagerDialog.h"
 #include "qt-widgets/TotalReconstructionPolesDialog.h"
@@ -173,6 +174,9 @@ GPlatesGui::Dialogs::animate_dialog()
 		d_dialogs[dialog_type] = new dialog_typename(
 				view_state().get_animation_controller(),
 				&viewport_window());
+		// A tab of the right-hand column, not a window of its own (see SidePanelDialogs.h).
+		GPlatesQtWidgets::SidePanelDialogs::mark_as_side_panel(
+				*d_dialogs[dialog_type], tr("Animate"), "Animate");
 	}
 
 	return dynamic_cast<dialog_typename &>(*d_dialogs[dialog_type]);
@@ -408,6 +412,9 @@ GPlatesGui::Dialogs::draw_style_dialog()
 				// Parent on the visual layers dialog instead of the main window to help
 				// minimise blocking of the main window...
 				&visual_layers_dialog());
+		// A tab of the right-hand column, not a window of its own (see SidePanelDialogs.h).
+		GPlatesQtWidgets::SidePanelDialogs::mark_as_side_panel(
+				*d_dialogs[dialog_type], tr("Style"), "Style");
 	}
 
 	return dynamic_cast<dialog_typename &>(*d_dialogs[dialog_type]);
@@ -462,6 +469,9 @@ GPlatesGui::Dialogs::feature_properties_dialog()
 	if (d_dialogs[dialog_type].isNull())
 	{
 		d_dialogs[dialog_type] = new dialog_typename(view_state(), &viewport_window());
+		// A tab of the right-hand column, not a window of its own (see SidePanelDialogs.h).
+		GPlatesQtWidgets::SidePanelDialogs::mark_as_side_panel(
+				*d_dialogs[dialog_type], tr("Properties"), "Properties");
 	}
 
 	return dynamic_cast<dialog_typename &>(*d_dialogs[dialog_type]);
@@ -590,6 +600,9 @@ GPlatesGui::Dialogs::log_dialog()
 	if (d_dialogs[dialog_type].isNull())
 	{
 		d_dialogs[dialog_type] = new dialog_typename(application_state(), &viewport_window());
+		// A tab of the right-hand column, not a window of its own (see SidePanelDialogs.h).
+		GPlatesQtWidgets::SidePanelDialogs::mark_as_side_panel(
+				*d_dialogs[dialog_type], tr("Log"), "Log");
 	}
 
 	return dynamic_cast<dialog_typename &>(*d_dialogs[dialog_type]);
@@ -618,6 +631,9 @@ GPlatesGui::Dialogs::manage_feature_collections_dialog()
 				application_state().get_reconstruct_graph(),
 				view_state(),
 				&viewport_window());
+		// A tab of the right-hand column, not a window of its own (see SidePanelDialogs.h).
+		GPlatesQtWidgets::SidePanelDialogs::mark_as_side_panel(
+				*d_dialogs[dialog_type], tr("Files"), "Files");
 	}
 
 	return dynamic_cast<dialog_typename &>(*d_dialogs[dialog_type]);
@@ -849,6 +865,9 @@ GPlatesGui::Dialogs::total_reconstruction_poles_dialog()
 	if (d_dialogs[dialog_type].isNull())
 	{
 		d_dialogs[dialog_type] = new dialog_typename(view_state(), &viewport_window());
+		// A tab of the right-hand column, not a window of its own (see SidePanelDialogs.h).
+		GPlatesQtWidgets::SidePanelDialogs::mark_as_side_panel(
+				*d_dialogs[dialog_type], tr("Poles"), "Poles");
 	}
 
 	return dynamic_cast<dialog_typename &>(*d_dialogs[dialog_type]);
@@ -887,6 +906,9 @@ GPlatesGui::Dialogs::total_reconstruction_sequences_dialog()
 				application_state().get_feature_collection_file_state(),
 				view_state(),
 				&viewport_window());
+		// A tab of the right-hand column, not a window of its own (see SidePanelDialogs.h).
+		GPlatesQtWidgets::SidePanelDialogs::mark_as_side_panel(
+				*d_dialogs[dialog_type], tr("Rotations"), "Rotations");
 	}
 
 	return dynamic_cast<dialog_typename &>(*d_dialogs[dialog_type]);

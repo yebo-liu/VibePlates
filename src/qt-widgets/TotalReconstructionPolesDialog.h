@@ -232,6 +232,13 @@ namespace GPlatesQtWidgets
 		 */
 		void
 		apply_follow_selected_plate();
+
+		/**
+		 * Lays the dialog out as the "Poles" tab of the main window's right-hand column: no
+		 * minimum widths (the tables scroll instead), short labels and tab titles, no Close button.
+		 */
+		void
+		set_up_as_side_panel();
 	};
 }
 

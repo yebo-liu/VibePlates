@@ -6,6 +6,7 @@
  * $Date$ 
  * 
  * Copyright (C) 2010 The University of Sydney, Australia
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *
@@ -32,6 +33,7 @@
 
 #include <QMutex>
 #include <QMutexLocker>
+#include <QTimer>
 
 #include "ui_DrawStyleDialogUi.h"
 #include "GPlatesDialog.h"
@@ -154,6 +156,9 @@ namespace GPlatesQtWidgets
 
 		void
 		init_dlg();
+
+		void
+		set_up_as_side_panel();
 
 		void
 		make_signal_slot_connections();
@@ -330,6 +335,13 @@ namespace GPlatesQtWidgets
 		GPlatesGui::DrawStyleManager* d_style_mgr;
 		bool d_show_thumbnails;
 		bool d_ignore_next_main_repaint;
+
+		/**
+		 * Redraws the preview icons once the globe/map has stopped repainting for a moment (as a
+		 * side panel the dialog is often visible while the user scrubs time, and each preview
+		 * redraws the layers once per style).
+		 */
+		QTimer *d_preview_icons_timer;
 		GlobeAndMapWidget *d_globe_and_map_widget_ptr;
 		QString d_last_open_directory;
 		std::vector<QWidget*> d_cfg_widgets;

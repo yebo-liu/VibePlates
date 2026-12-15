@@ -24,11 +24,13 @@
  * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 
+#include <initializer_list>
 #include <boost/optional.hpp>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFont>
 #include <QHeaderView>
+#include <QLabel>
 #include <QLocale>
 #include <QPushButton>
 #include <QSignalBlocker>
@@ -555,6 +557,51 @@ GPlatesQtWidgets::EditPoleActionWidget::disable_pole()
 	{
 		edit_widget->handle_disable_pole(this, true);
 	}
+}
+
+
+void
+GPlatesQtWidgets::EditTotalReconstructionSequenceWidget::set_compact_layout()
+{
+	label_7->setText(tr("Moving:"));
+	label_7->setToolTip(tr("Moving plate ID"));
+	label_6->setText(tr("Fixed:"));
+	label_6->setToolTip(tr("Fixed plate ID"));
+
+	// "Insert Pole": Time and Angle, Lat and Lon, then Comment, then the Insert button
+	// (instead of all of them in one row).
+	for (QWidget *widget : std::initializer_list<QWidget *>{
+			label, spinbox_time, label_2, spinbox_lat, label_3, spinbox_lon, label_4, spinbox_angle,
+			label_5, lineedit_comment, button_insert })
+	{
+		gridLayout->removeWidget(widget);
+	}
+	for (QLabel *field_label : { label, label_2, label_3, label_4, label_5 })
+	{
+		field_label->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+	}
+	gridLayout->addWidget(label, 0, 0);
+	gridLayout->addWidget(spinbox_time, 0, 1);
+	gridLayout->addWidget(label_4, 0, 2);
+	gridLayout->addWidget(spinbox_angle, 0, 3);
+	gridLayout->addWidget(label_2, 1, 0);
+	gridLayout->addWidget(spinbox_lat, 1, 1);
+	gridLayout->addWidget(label_3, 1, 2);
+	gridLayout->addWidget(spinbox_lon, 1, 3);
+	gridLayout->addWidget(label_5, 2, 0);
+	gridLayout->addWidget(lineedit_comment, 2, 1, 1, 3);
+	gridLayout->addWidget(button_insert, 3, 1, 1, 3, Qt::AlignRight);
+	for (int column = 0; column < gridLayout->columnCount(); ++column)
+	{
+		gridLayout->setColumnStretch(column, (column == 1 || column == 3) ? 1 : 0);
+	}
+
+	// Keyboard order follows the new layout.
+	setTabOrder(spinbox_time, spinbox_angle);
+	setTabOrder(spinbox_angle, spinbox_lat);
+	setTabOrder(spinbox_lat, spinbox_lon);
+	setTabOrder(spinbox_lon, lineedit_comment);
+	setTabOrder(lineedit_comment, button_insert);
 }
 
 

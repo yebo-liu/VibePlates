@@ -6,6 +6,7 @@
  * $Date$ 
  * 
  * Copyright (C) 2007, 2008, 2009, 2011 The University of Sydney, Australia
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *
@@ -105,6 +106,12 @@ GPlatesQtWidgets::AnimateDialog::AnimateDialog(
 			this, SLOT(handle_animation_paused()));
 
 	QtWidgetUtils::resize_based_on_size_hint(this);
+
+	// The dialog is the "Animate" tab of the main window's right-hand column (SidePanelDialogs.h):
+	// no Close button (the tab closes the panel), and it doesn't close when the animation starts.
+	main_buttonbox->hide();
+	checkbox_Close_dialog_when_animation_starts->setChecked(false);
+	checkbox_Close_dialog_when_animation_starts->hide();
 }
 
 

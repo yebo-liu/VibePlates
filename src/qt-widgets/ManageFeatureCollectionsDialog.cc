@@ -6,6 +6,7 @@
  * $Date$ 
  * 
  * Copyright (C) 2006, 2007, 2008, 2009, 2010 The University of Sydney, Australia
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *
@@ -283,6 +284,8 @@ GPlatesQtWidgets::ManageFeatureCollectionsDialog::ManageFeatureCollectionsDialog
 
 	// Gray out all buttons that have to do with selected feature collections (initially no collections selected).
 	selection_buttons->setEnabled(false);
+
+	set_up_as_side_panel();
 
 	// Set up slots for Open File and Save All
 	QObject::connect(button_open_file, SIGNAL(clicked()), d_gui_file_io_feedback_ptr, SLOT(open_files()));
@@ -585,6 +588,7 @@ GPlatesQtWidgets::ManageFeatureCollectionsDialog::handle_selection_changed()
 
 	// Enable/disable all buttons related to selections based on whether any files/rows are selected.
 	selection_buttons->setEnabled(!selected_ranges.isEmpty());
+	button_clear_selection->setEnabled(!selected_ranges.isEmpty());  // (may be outside selection_buttons)
 }
 
 
@@ -1047,4 +1051,57 @@ GPlatesQtWidgets::ManageFeatureCollectionsDialog::dropEvent(
 	}
 
 	ev->ignore();
+}
+
+
+void
+GPlatesQtWidgets::ManageFeatureCollectionsDialog::set_up_as_side_panel()
+{
+	// The dialog is the "Files" tab of the main window's right-hand column (SidePanelDialogs.h),
+	// often in a narrow (tiled) window: the file names keep their width (format and actions scroll
+	// into view), the buttons for selected files go on a row of their own, and there is no Close
+	// button or description line.
+	label->hide();
+	button_close->hide();
+	label_unsaved_changes->setWordWrap(true);
+	label_no_presence_on_disk->setWordWrap(true);
+
+	QHeaderView *header = table_feature_collections->horizontalHeader();
+	header->setSectionResizeMode(ColumnNames::FILENAME, QHeaderView::Interactive);
+	header->resizeSection(ColumnNames::FILENAME, 220);
+	header->setStretchLastSection(true);
+
+	button_open_file->setText(tr("&Open..."));
+	button_save_all_changes->setText(tr("&Save All"));
+	button_save_selected->setText(tr("Save"));
+	button_reload_selected->setText(tr("Reload"));
+	button_unload_selected->setText(tr("Unload"));
+	button_clear_selection->setText(tr("Deselect"));
+
+	// Move the selected-files buttons from the end of the Open/Save All row to a row below it,
+	// except Deselect, which takes their place (both rows then fit a column ~300 pixels wide).
+	for (int index = 0; index < verticalLayout->count(); ++index)
+	{
+		QBoxLayout *row = dynamic_cast<QBoxLayout *>(verticalLayout->itemAt(index)->layout());
+		if (row && row->indexOf(button_open_file) >= 0)
+		{
+			const int selection_buttons_index = row->indexOf(selection_buttons);
+			row->removeWidget(selection_buttons);
+			horizontalLayout_3->removeWidget(button_clear_selection);
+			row->insertWidget(selection_buttons_index, button_clear_selection);
+			button_clear_selection->setEnabled(false);
+			horizontalLayout_3->addStretch();
+			verticalLayout->insertWidget(index + 1, selection_buttons);
+			break;
+		}
+	}
+	// (the spacer before Deselect is no longer needed)
+	for (int index = 0; index < horizontalLayout_3->count(); ++index)
+	{
+		if (horizontalLayout_3->itemAt(index)->spacerItem() && index + 1 < horizontalLayout_3->count())
+		{
+			delete horizontalLayout_3->takeAt(index);
+			break;
+		}
+	}
 }

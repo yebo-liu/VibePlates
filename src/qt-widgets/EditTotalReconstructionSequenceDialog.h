@@ -6,6 +6,7 @@
  * $Date: 2010-05-06 17:02:23 +0200 (to, 06 mai 2010) $ 
  * 
  * Copyright (C) 2011 Geological Survey of Norway
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *
@@ -28,10 +29,14 @@
 
 #include <QDialog>
 
+#include "model/RevisionId.h"
+
 #include "model/FeatureHandle.h"
 #include "property-values/GpmlIrregularSampling.h"
 
 #include "ui_EditTotalReconstructionSequenceDialogUi.h"
+
+class QLabel;
 
 namespace GPlatesQtWidgets
 {
@@ -55,6 +60,45 @@ namespace GPlatesQtWidgets
 	
         virtual
         ~EditTotalReconstructionSequenceDialog();
+
+		/**
+		 * The sequence being edited (invalid once it is no longer loaded).
+		 */
+		const GPlatesModel::FeatureHandle::weak_ref &
+		feature() const
+		{
+			return d_trs_feature;
+		}
+
+		/**
+		 * Whether there are edits that have not been applied (Apply is enabled).
+		 */
+		bool
+		has_unapplied_changes() const;
+
+		/**
+		 * If there are unapplied edits, asks whether to discard them. Returns true if there were
+		 * none or the user agreed.
+		 */
+		bool
+		confirm_discard_unapplied_changes();
+
+		/**
+		 * Called (on the next event-loop turn) after the model notified a change of the sequence:
+		 * the editor is not modal, so the sequence can be changed elsewhere (eg, by the pole
+		 * manipulation tool), reloaded or unloaded while it is open.
+		 */
+		void
+		handle_feature_changed();
+
+	public Q_SLOTS:
+
+		/**
+		 * As QDialog::reject() (Cancel, Escape), but when embedded in the sequences panel it first
+		 * asks before discarding unapplied edits.
+		 */
+		void
+		reject() override;
 
 	private Q_SLOTS:
 
@@ -81,6 +125,20 @@ namespace GPlatesQtWidgets
 
 		void
 		make_connections();
+
+		/**
+		 * Fills the editor from the sequence (also when it was changed elsewhere and has no
+		 * unapplied edits here).
+		 */
+		void
+		load_from_feature();
+
+		/**
+		 * Shows @a text under the buttons (hides the line if empty).
+		 */
+		void
+		set_status(
+				const QString &text);
 
 		/**
 		 * The TRS feature which we will edit.                                                                    
@@ -123,6 +181,19 @@ namespace GPlatesQtWidgets
 		 */
 		boost::optional<GPlatesModel::integer_plate_id_type> d_fixed_plate_id;
 
+		/**
+		 * A copy of d_trs_feature with a callback attached that calls handle_feature_changed().
+		 */
+		GPlatesModel::FeatureHandle::weak_ref d_watched_trs_feature;
+
+		//! The sequence's revision when it was loaded into, or last applied from, the editor.
+		GPlatesModel::RevisionId d_loaded_revision_id;
+
+		//! The sequence was changed elsewhere while this editor had unapplied edits.
+		bool d_changed_elsewhere;
+
+		//! A line under the buttons for "changed elsewhere" / "no longer loaded".
+		QLabel *d_status_label;
 	};
 
 }

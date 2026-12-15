@@ -6,6 +6,7 @@
  * $Date$ 
  * 
  * Copyright (C) 2008, 2010 The University of Sydney, Australia
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *
@@ -30,6 +31,8 @@
 #include <boost/foreach.hpp>
 #include <QString>
 #include <QStringList>
+
+#include <QHideEvent>
 
 #include "FeaturePropertiesDialog.h"
 
@@ -104,6 +107,10 @@ GPlatesQtWidgets::FeaturePropertiesDialog::FeaturePropertiesDialog(
 	// Refresh display - since the feature ref is invalid at this point,
 	// the dialog should lock everything down that might otherwise cause problems.
 	refresh_display();
+
+	// The dialog is the "Properties" tab of the main window's right-hand column
+	// (SidePanelDialogs.h): no Close button (the tab closes the panel).
+	buttonbox->hide();
 }
 
 
@@ -178,6 +185,18 @@ GPlatesQtWidgets::FeaturePropertiesDialog::setVisible(
 		d_edit_feature_properties_widget->clean_up();
 	}
 	QDialog::setVisible(visible);
+}
+
+
+void
+GPlatesQtWidgets::FeaturePropertiesDialog::hideEvent(
+		QHideEvent *event)
+{
+	if (!event->spontaneous())
+	{
+		d_edit_feature_properties_widget->commit_edit_widget_data();
+	}
+	GPlatesDialog::hideEvent(event);
 }
 
 

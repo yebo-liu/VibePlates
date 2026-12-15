@@ -28,8 +28,13 @@
  */
 
 #include <functional>
+#include <initializer_list>
 #include <QCheckBox>
 #include <QHeaderView>
+#include <QGridLayout>
+#include <QLabel>
+#include <QPushButton>
+#include <QTabWidget>
 #include <QTableWidget>
 #include <QMap>
 #include <QMessageBox>
@@ -371,6 +376,7 @@ GPlatesQtWidgets::TotalReconstructionPolesDialog::TotalReconstructionPolesDialog
 
 	make_signal_slot_connections();
 	set_up_follow_selected_plate();
+	set_up_as_side_panel();
 }
 
 
@@ -854,5 +860,63 @@ GPlatesQtWidgets::TotalReconstructionPolesDialog::apply_follow_selected_plate()
 	{
 		d_follow_selected_plate_checkbox->setText(
 				tr("&Follow selected plate (%1: not in this tree)").arg(plate_string));
+	}
+}
+
+
+void
+GPlatesQtWidgets::TotalReconstructionPolesDialog::set_up_as_side_panel()
+{
+	// The dialog is the "Poles" tab of the main window's right-hand column (SidePanelDialogs.h),
+	// often in a narrow (tiled) window: nothing may force a minimum width (the tables and trees
+	// scroll sideways instead), and there is no Close button (the tab closes the panel).
+	for (QWidget *widget : std::initializer_list<QWidget *>{ this, tabWidget, table_relative, table_equivalent })
+	{
+		widget->setMinimumWidth(0);
+	}
+	button_close->hide();
+	layout()->setContentsMargins(6, 6, 6, 6);
+
+	// "Follow selected plate" on its own row (in place of the line under the layer row), and a
+	// long layer name doesn't widen the panel.
+	if (d_follow_selected_plate_checkbox)
+	{
+		if (QGridLayout *grid = qobject_cast<QGridLayout *>(layout()))
+		{
+			horizontalLayout_2->removeWidget(d_follow_selected_plate_checkbox);
+			line->hide();
+			grid->addWidget(d_follow_selected_plate_checkbox, 1, 0);
+		}
+	}
+	d_visual_layers_combobox->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+	d_visual_layers_combobox->setMinimumContentsLength(12);
+
+	label_reconstruction_tree_layer->setText(tr("&Layer:"));
+	label_time->setText(tr("Time:"));
+	label_reference_plate->setText(tr("Ma   Anchor:"));
+
+	tabWidget->setUsesScrollButtons(true);
+	tabWidget->setElideMode(Qt::ElideRight);
+	const struct { QWidget *tab; const char *title; const char *tool_tip; } tabs[] = {
+		{ tab_table_relative, QT_TR_NOOP("&Relative"), QT_TR_NOOP("Relative rotations (rel. fixed plate)") },
+		{ tab_table_composed, QT_TR_NOOP("&Equivalent"), QT_TR_NOOP("Equivalent rotations rel. anchored plate") },
+		{ tab_tree, QT_TR_NOOP("&Tree"), QT_TR_NOOP("Reconstruction tree") },
+		{ tab_path_to_root, QT_TR_NOOP("&Circuits"), QT_TR_NOOP("Plate circuits to anchored plate") }
+	};
+	for (const auto &tab : tabs)
+	{
+		const int index = tabWidget->indexOf(tab.tab);
+		if (index >= 0)
+		{
+			tabWidget->setTabText(index, tr(tab.title));
+			tabWidget->setTabToolTip(index, tr(tab.tool_tip));
+		}
+	}
+
+	// The explanations under the tables wrap rather than widen the panel.
+	for (QLabel *explanation : { label_relative_rotations, label_equivalent_rotations,
+								 label_reconstruction_tree, label_plate_circuits })
+	{
+		explanation->setWordWrap(true);
 	}
 }
