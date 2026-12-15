@@ -120,6 +120,7 @@
 #include "gui/GuiDebug.h"
 #include "gui/ImportMenu.h"
 #include "gui/AgentCommandServer.h"
+#include "gui/LinkedWindows.h"
 #include "gui/InstanceRegistry.h"
 #include "gui/MacOSWindowUtils.h"
 #include "gui/PythonManager.h"
@@ -477,11 +478,19 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 			&QCoreApplication::aboutToQuit,
 			[]() { GPlatesGui::InstanceRegistry::remove_self_entry(); });
 
-	// Start the per-instance agent command channel: local automation (eg, an AI
-	// agent) can ask this instance to report its state or save/load a JSON
-	// project manifest by writing a command file into this process's
-	// agent-commands directory (a sibling of the instance registry).
-	new GPlatesGui::AgentCommandServer(d_application_state, get_view_state(), this);
+	// Window > Link Time/View Across Windows (sync with other running instances), and the
+	// opt-in agent command channel: when allowed (Window > Allow AI Agents to Control This
+	// Window), local automation (eg, an AI agent) drives this instance by writing a command file
+	// into this process's agent-commands directory (a sibling of the instance registry).
+	GPlatesGui::LinkedWindows *linked_windows = new GPlatesGui::LinkedWindows(*this, this);
+	GPlatesGui::AgentCommandServer *agent_command_server =
+			new GPlatesGui::AgentCommandServer(d_application_state, get_view_state(), this);
+	agent_command_server->set_linked_windows(linked_windows);
+	menu_Window->addSeparator();
+	menu_Window->addAction(linked_windows->link_time_action());
+	menu_Window->addAction(linked_windows->link_view_action());
+	menu_Window->addSeparator();
+	menu_Window->addAction(agent_command_server->enable_action());
 
 	set_window_title();
 

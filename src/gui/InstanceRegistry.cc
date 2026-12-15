@@ -43,6 +43,7 @@
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QProcess>
+#include <QSaveFile>
 #include <QStandardPaths>
 #include <QString>
 #include <QStringList>
@@ -56,6 +57,27 @@
 namespace
 {
 	const char *INSTANCES_SUBDIR = "instances";
+
+
+	/**
+	 * What this process last wrote to its registry entry, so that a rewrite of one part
+	 * (the project path, or an extra field such as "agent_channel") keeps the others.
+	 */
+	struct SelfEntryState
+	{
+		boost::optional<QString> project_path;
+		QJsonObject extra_fields;
+	};
+
+	SelfEntryState &
+	self_entry_state()
+	{
+		static SelfEntryState state;
+		return state;
+	}
+
+	void
+	write_self_entry_file();
 
 	bool
 	is_pid_alive(
@@ -120,61 +142,116 @@ void
 GPlatesGui::InstanceRegistry::write_self_entry(
 		const boost::optional<QString> &project_path)
 {
-	const qint64 pid = QCoreApplication::applicationPid();
-	const QString path = registry_file_for_pid(pid);
-	if (path.isEmpty())
+	self_entry_state().project_path = project_path;
+	write_self_entry_file();
+}
+
+
+void
+GPlatesGui::InstanceRegistry::set_self_entry_field(
+		const QString &key,
+		const QJsonValue &value,
+		bool write)
+{
+	self_entry_state().extra_fields.insert(key, value);
+	if (write)
 	{
-		return;
+		write_self_entry_file();
+	}
+}
+
+
+boost::optional<QJsonObject>
+GPlatesGui::InstanceRegistry::read_entry(
+		qint64 pid)
+{
+	if (!is_pid_alive(pid))
+	{
+		return boost::none;
 	}
 
-	// Preserve the "started_at" timestamp across rewrites so re-ranking is
-	// stable when project_path changes mid-session.
-	QString started_at;
+	QFile file(registry_file_for_pid(pid));
+	if (!file.open(QIODevice::ReadOnly))
 	{
-		QFile existing(path);
-		if (existing.exists() && existing.open(QIODevice::ReadOnly))
+		return boost::none;
+	}
+	const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
+	if (!doc.isObject())
+	{
+		return boost::none;
+	}
+	return doc.object();
+}
+
+
+namespace
+{
+	void
+	write_self_entry_file()
+	{
+		const qint64 pid = QCoreApplication::applicationPid();
+		const QString path = GPlatesGui::InstanceRegistry::registry_file_for_pid(pid);
+		if (path.isEmpty())
 		{
-			const QByteArray bytes = existing.readAll();
-			existing.close();
-			QJsonParseError err;
-			const QJsonDocument doc = QJsonDocument::fromJson(bytes, &err);
-			if (err.error == QJsonParseError::NoError && doc.isObject())
+			return;
+		}
+
+		// Preserve the "started_at" timestamp across rewrites so re-ranking is
+		// stable when project_path changes mid-session.
+		QString started_at;
+		{
+			QFile existing(path);
+			if (existing.exists() && existing.open(QIODevice::ReadOnly))
 			{
-				const QJsonObject obj = doc.object();
-				const QJsonValue v = obj.value(QStringLiteral("started_at"));
-				if (v.isString())
+				const QByteArray bytes = existing.readAll();
+				existing.close();
+				QJsonParseError err;
+				const QJsonDocument doc = QJsonDocument::fromJson(bytes, &err);
+				if (err.error == QJsonParseError::NoError && doc.isObject())
 				{
-					started_at = v.toString();
+					const QJsonObject obj = doc.object();
+					const QJsonValue v = obj.value(QStringLiteral("started_at"));
+					if (v.isString())
+					{
+						started_at = v.toString();
+					}
 				}
 			}
 		}
-	}
-	if (started_at.isEmpty())
-	{
-		started_at = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
-	}
+		if (started_at.isEmpty())
+		{
+			started_at = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
+		}
 
-	QJsonObject obj;
-	obj.insert(QStringLiteral("pid"), static_cast<double>(pid));
-	obj.insert(QStringLiteral("started_at"), started_at);
-	if (project_path)
-	{
-		obj.insert(QStringLiteral("project_path"), project_path.get());
-	}
-	else
-	{
-		obj.insert(QStringLiteral("project_path"), QJsonValue());
-	}
+		const SelfEntryState &state = self_entry_state();
 
-	const QJsonDocument doc(obj);
-	QFile out(path);
-	if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate))
-	{
-		qWarning() << "InstanceRegistry: failed to write" << path << ":" << out.errorString();
-		return;
+		QJsonObject obj = state.extra_fields;
+		obj.insert(QStringLiteral("pid"), static_cast<double>(pid));
+		obj.insert(QStringLiteral("started_at"), started_at);
+		if (state.project_path)
+		{
+			obj.insert(QStringLiteral("project_path"), state.project_path.get());
+		}
+		else
+		{
+			obj.insert(QStringLiteral("project_path"), QJsonValue());
+		}
+
+		// Write atomically (temporary file, then rename): other instances scan this directory
+		// and delete any entry they cannot parse, so they must never see a half-written file.
+		const QJsonDocument doc(obj);
+		QSaveFile out(path);
+		if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate))
+		{
+			qWarning() << "InstanceRegistry: failed to write" << path << ":" << out.errorString();
+			return;
+		}
+		out.write(doc.toJson(QJsonDocument::Indented));
+		if (!out.commit())
+		{
+			qWarning() << "InstanceRegistry: failed to write" << path << ":" << out.errorString();
+		}
 	}
-	out.write(doc.toJson(QJsonDocument::Indented));
-	out.close();
 }
 
 

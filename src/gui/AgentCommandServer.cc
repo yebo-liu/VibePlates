@@ -26,6 +26,7 @@
 #include <vector>
 #include <boost/optional.hpp>
 
+#include <QAction>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -36,9 +37,15 @@
 #include <QJsonParseError>
 #include <QJsonValue>
 #include <QSaveFile>
+#include <QSettings>
+#include <QSignalBlocker>
 #include <QStandardPaths>
 
 #include "AgentCommandServer.h"
+
+#include "AgentViewCommands.h"
+#include "InstanceRegistry.h"
+#include "LinkedWindows.h"
 
 #include "app-logic/ApplicationState.h"
 #include "app-logic/FeatureCollectionFileState.h"
@@ -57,6 +64,12 @@ namespace
 	const char *AGENT_COMMANDS_SUBDIR = "agent-commands";
 	const char *COMMAND_FILENAME = "command.json";
 	const char *RESULT_FILENAME = "result.json";
+
+	//! Saved choice of "Allow AI Agents to Control This Window" (default: off).
+	const char *ENABLED_SETTINGS_KEY = "agent/command_channel_enabled";
+
+	//! Registry entry field telling tools whether this window accepts commands.
+	const char *REGISTRY_KEY = "agent_channel";
 
 
 	QString
@@ -92,33 +105,27 @@ GPlatesGui::AgentCommandServer::AgentCommandServer(
 	QObject(parent_),
 	d_application_state(application_state),
 	d_view_state(view_state),
-	d_watcher(NULL)
+	d_watcher(NULL),
+	d_enable_action(new QAction(tr("Allow AI A&gents to Control This Window"), this)),
+	d_linked_windows(NULL)
 {
-	const QString base_dir = agent_commands_base_directory();
-	if (base_dir.isEmpty())
+	// Off unless the user has allowed it (the saved choice from Window > Allow AI Agents...).
+	if (QSettings().value(ENABLED_SETTINGS_KEY, false).toBool())
 	{
-		return;
+		start();
 	}
 
-	d_command_dir = base_dir + QDir::separator() +
-			QString::number(QCoreApplication::applicationPid());
-
-	// Wipe any stale content (eg, from a previous process with a recycled PID)
-	// so we never execute a command that predates this process.
-	QDir(d_command_dir).removeRecursively();
-	if (!QDir().mkpath(d_command_dir))
-	{
-		d_command_dir.clear();
-		return;
-	}
-
-	d_watcher = new QFileSystemWatcher(this);
-	d_watcher->addPath(d_command_dir);
+	d_enable_action->setObjectName("action_Allow_AI_Agents");
+	d_enable_action->setCheckable(true);
+	d_enable_action->setChecked(is_enabled());
+	d_enable_action->setStatusTip(tr(
+			"Let local tools (such as an AI agent) drive this window through command files: "
+			"report and change the time, anchor and view, take screenshots, load and save projects"));
 	QObject::connect(
-			d_watcher,
-			&QFileSystemWatcher::directoryChanged,
+			d_enable_action,
+			&QAction::toggled,
 			this,
-			&AgentCommandServer::process_pending_command);
+			[this](bool checked) { set_enabled(checked, true/*remember*/); });
 
 	// Remove the command directory on clean shutdown (the destructor also does
 	// this, but aboutToQuit fires even when the window is torn down late).
@@ -127,6 +134,68 @@ GPlatesGui::AgentCommandServer::AgentCommandServer(
 			&QCoreApplication::aboutToQuit,
 			this,
 			&AgentCommandServer::cleanup);
+
+	// Record the state even when it is "off" (tools use it to explain a missing answer).
+	GPlatesGui::InstanceRegistry::set_self_entry_field(REGISTRY_KEY, is_enabled());
+}
+
+
+void
+GPlatesGui::AgentCommandServer::set_enabled(
+		bool enabled,
+		bool remember)
+{
+	if (remember)
+	{
+		QSettings().setValue(ENABLED_SETTINGS_KEY, enabled);
+	}
+
+	if (enabled != is_enabled())
+	{
+		if (enabled)
+		{
+			start();
+		}
+		else
+		{
+			cleanup();
+		}
+		GPlatesGui::InstanceRegistry::set_self_entry_field(REGISTRY_KEY, is_enabled());
+	}
+
+	QSignalBlocker blocker(d_enable_action);
+	d_enable_action->setChecked(is_enabled());
+}
+
+
+void
+GPlatesGui::AgentCommandServer::start()
+{
+	const QString base_dir = agent_commands_base_directory();
+	if (base_dir.isEmpty())
+	{
+		return;
+	}
+
+	const QString command_dir = base_dir + QDir::separator() +
+			QString::number(QCoreApplication::applicationPid());
+
+	// Wipe any stale content (eg, from a previous process with a recycled PID, or a command
+	// written while the channel was off) so we never execute a command that predates this.
+	QDir(command_dir).removeRecursively();
+	if (!QDir().mkpath(command_dir))
+	{
+		return;
+	}
+	d_command_dir = command_dir;
+
+	d_watcher = new QFileSystemWatcher(this);
+	d_watcher->addPath(d_command_dir);
+	QObject::connect(
+			d_watcher,
+			&QFileSystemWatcher::directoryChanged,
+			this,
+			&AgentCommandServer::process_pending_command);
 }
 
 
@@ -152,6 +221,9 @@ GPlatesGui::AgentCommandServer::command_directory_for_pid(
 void
 GPlatesGui::AgentCommandServer::cleanup()
 {
+	delete d_watcher;
+	d_watcher = NULL;
+
 	if (!d_command_dir.isEmpty())
 	{
 		QDir(d_command_dir).removeRecursively();
@@ -279,6 +351,49 @@ GPlatesGui::AgentCommandServer::execute_command(
 				? QJsonValue(project_filename.get())
 				: QJsonValue();
 
+		// The view (time, anchor, camera, zoom, projection) and this window's links.
+		GPlatesGui::AgentViewCommands::add_view_fields(result, d_view_state.get_other_view_state());
+		result["agent_channel"] = true;
+		result["link_time"] = d_linked_windows && d_linked_windows->is_time_linked();
+		result["link_view"] = d_linked_windows && d_linked_windows->is_view_linked();
+
+		return;
+	}
+
+	if (command_name == "link")
+	{
+		if (!d_linked_windows)
+		{
+			result["ok"] = false;
+			result["error"] = "Window linking is not available.";
+			return;
+		}
+		for (const char *key : { "time", "view" })
+		{
+			if (command.contains(key) && !command.value(key).isBool())
+			{
+				result["ok"] = false;
+				result["error"] = QString("\"%1\" must be true or false.").arg(key);
+				return;
+			}
+		}
+		if (command.contains("time"))
+		{
+			d_linked_windows->set_time_linked(command.value("time").toBool());
+		}
+		if (command.contains("view"))
+		{
+			d_linked_windows->set_view_linked(command.value("view").toBool());
+		}
+		result["ok"] = true;
+		result["link_time"] = d_linked_windows->is_time_linked();
+		result["link_view"] = d_linked_windows->is_view_linked();
+		return;
+	}
+
+	if (GPlatesGui::AgentViewCommands::execute(
+			command_name, command, result, d_view_state.get_other_view_state()))
+	{
 		return;
 	}
 
@@ -352,10 +467,12 @@ GPlatesGui::AgentCommandServer::execute_command(
 		return;
 	}
 
+	const QStringList valid_commands = QStringList()
+			<< "info" << "save_project_manifest" << "load_project_manifest" << "link"
+			<< GPlatesGui::AgentViewCommands::command_names();
 	result["ok"] = false;
-	result["error"] = QString(
-			"Unknown command '%1' (valid: info, save_project_manifest, load_project_manifest).")
-			.arg(command_name);
+	result["error"] = QString("Unknown command '%1' (valid: %2).")
+			.arg(command_name, valid_commands.join(", "));
 }
 
 
