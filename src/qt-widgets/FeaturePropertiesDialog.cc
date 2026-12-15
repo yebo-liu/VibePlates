@@ -33,6 +33,7 @@
 #include <QStringList>
 
 #include <QHideEvent>
+#include <QLabel>
 
 #include "FeaturePropertiesDialog.h"
 
@@ -109,8 +110,40 @@ GPlatesQtWidgets::FeaturePropertiesDialog::FeaturePropertiesDialog(
 	refresh_display();
 
 	// The dialog is the "Properties" tab of the main window's right-hand column
-	// (SidePanelDialogs.h): no Close button (the tab closes the panel).
+	// (SidePanelDialogs.h): no Close button (the tab closes the panel), short tab titles and
+	// wrapped explanations so the column can be narrow (the property editors that are wider
+	// scroll sideways).
 	buttonbox->hide();
+	const struct { QWidget *tab; const char *title; const char *tool_tip; } tabs[] = {
+		{ d_query_feature_properties_widget, QT_TR_NOOP("&Query"), QT_TR_NOOP("Query Properties") },
+		{ d_edit_feature_properties_widget, QT_TR_NOOP("&Edit"), QT_TR_NOOP("Edit Properties") },
+		{ d_view_feature_geometries_widget, QT_TR_NOOP("&Coordinates"), QT_TR_NOOP("View Coordinates") }
+	};
+	for (const auto &tab : tabs)
+	{
+		const int index = tabwidget_query_edit->indexOf(tab.tab);
+		if (index >= 0)
+		{
+			tabwidget_query_edit->setTabText(index, tr(tab.title));
+			tabwidget_query_edit->setTabToolTip(index, tr(tab.tool_tip));
+		}
+	}
+	tabwidget_query_edit->setUsesScrollButtons(true);
+	tabwidget_query_edit->setElideMode(Qt::ElideRight);
+	for (QWidget *widget : { static_cast<QWidget *>(this), static_cast<QWidget *>(d_query_feature_properties_widget) })
+	{
+		if (widget->layout())
+		{
+			widget->layout()->setContentsMargins(6, 6, 6, 6);
+		}
+	}
+	for (QLabel *label : findChildren<QLabel *>())
+	{
+		if (label->text().length() > 30 || label->objectName() == "label_reconstruction_info")
+		{
+			label->setWordWrap(true);
+		}
+	}
 }
 
 

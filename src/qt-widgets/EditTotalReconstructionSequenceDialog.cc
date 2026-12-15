@@ -341,13 +341,19 @@ GPlatesQtWidgets::EditTotalReconstructionSequenceDialog::confirm_discard_unappli
 		return true;
 	}
 
-	return QMessageBox::question(
-			this,
+	// (a button of our own: macOS labels QMessageBox::Discard "Don't Save", which reads as if
+	// something were about to be saved)
+	QMessageBox message_box(
+			QMessageBox::Question,
 			tr("Discard Changes"),
 			tr("The sequence being edited has changes that have not been applied.\n\n"
 				"Discard them?"),
-			QMessageBox::Discard | QMessageBox::Cancel,
-			QMessageBox::Cancel) == QMessageBox::Discard;
+			QMessageBox::Cancel,
+			this);
+	QPushButton *discard_button = message_box.addButton(tr("Discard Changes"), QMessageBox::DestructiveRole);
+	message_box.setDefaultButton(QMessageBox::Cancel);
+	message_box.exec();
+	return message_box.clickedButton() == discard_button;
 }
 
 
