@@ -384,6 +384,18 @@ would otherwise hold letters in composition). Checked commands use a ✓ text co
 style draws item checkboxes only on the selected row). Keys are claimed in `ShortcutOverride`.
 After running, focus goes to the globe/map first and the command runs on the next event-loop turn.
 
+### Rotation navigation (Reconstruction menu)
+`[` / `]` jump to the younger/older pole of the selected feature's plate (gpml:reconstructionPlateId)
+in the loaded rotation files (disabled poles skipped); `{` / `}` jump to the younger/older topology
+hand-off age (begin/end of valid time of topological features in visible, active topology layers),
+landing 0.2 Ma on the older side (the user's rule: never probe exactly at a hand-off). Logic in
+`src/gui/RotationNavigation.h/.cc`, actions in `src/qt-widgets/RotationNavigationActions.h/.cc`.
+Camera rotation (upstream `[` / `]`) is now Cmd+[ / Cmd+]. Total Reconstruction Sequences / Poles
+have "Follow selected plate" (on by default; filters, expands and selects the sequence covering the
+current time); double-clicking a pole in Sequences sets the time. The sequence editor has a
+read-only Rate column (`src/gui/StageRotationRates.h/.cc`): stage rate between consecutive enabled
+poles, red above 2.5 °/Myr, orange over 3x the median of up to two neighbouring stages each side.
+
 ### Build note: Homebrew Qt 6 headers
 Homebrew links Qt 6 (`qtbase`, a dependency of qwt/vtk/...) into `/opt/homebrew/include`, which is
 an include path for GDAL etc., so `<QtCore/QtCore>` could resolve to Qt 6 and fail

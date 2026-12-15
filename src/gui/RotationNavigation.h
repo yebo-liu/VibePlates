@@ -4,7 +4,7 @@
  * a plate's poles in the loaded rotation files, and the "hand-off ages" of the topologies in
  * the visible topology layers (the begin/end times of their valid time periods).
  *
- * Copyright (C) 2026 VIBEPLATES_COPYRIGHT_HOLDER
+ * Copyright (C) 2026 Curtin University
  *
  * This file is part of GPlates.
  *

@@ -96,8 +96,18 @@ Each running instance watches `<AppDataLocation>/agent-commands/<pid>/command.js
 - Commits: 1feb57388 (2026-11-15); 7d5926d59 (2026-11-24).
 - Files: `src/gui/AgentCommandServer.h/.cc` *(new)*, `src/qt-widgets/ViewportWindow.cc`,
   `src/gui/CMakeLists.txt`.
+- **Opt-in and view commands** (2026-12-16): off by default (Window > Allow AI Agents to Control
+  This Window); new commands `set_time`, `set_anchor`, `focus`, `get_view`, `reload`,
+  `screenshot`, `link`. Commit 9ed5c5b4d. Files: `src/gui/AgentCommandServer.h/.cc`,
+  `src/gui/AgentViewCommands.h/.cc` *(new)*, `src/gui/InstanceRegistry.h/.cc`.
 
 ## Several windows
+
+### Linked windows
+Window > Link Time Across Windows / Link View Across Windows keep the reconstruction time and the
+camera in step across running instances. Commit 9ed5c5b4d (2026-12-16). Files:
+`src/gui/LinkedWindows.h/.cc` *(new)*, `src/gui/InstanceRegistry.h/.cc`,
+`src/qt-widgets/ViewportWindow.cc`.
 
 ### Instance registry, numbered windows, switching between instances
 Each instance registers itself (`<AppDataLocation>/instances/<pid>.json`); window titles start
@@ -135,6 +145,26 @@ of one right-hand column; panels resize in narrow (tiled) windows and their size
 - **Map projection switching**: forced map repaint; PROJ failures caught and logged. Commit
   ba97ba551 (2026-05-14). Files: `src/qt-widgets/GlobeAndMapWidget.cc`,
   `src/qt-widgets/MapCanvas.cc`.
+
+- **Files changed on disk** (2026-12-16): loaded files edited outside the app reload
+  automatically (or ask, if also edited in the app); saving over a file changed on disk asks
+  first; "• " in the title while files are unsaved; File > Save All Changed Files (⌥⌘S); Redo
+  also on ⇧⌘Z. Commits 41505e232, 699a11b70. Files: `src/gui/LoadedFileWatcher.h/.cc` *(new)*,
+  `src/gui/FileIOFeedback.h/.cc`, `src/gui/UnsavedChangesTracker.h/.cc`,
+  `src/qt-widgets/ViewportWindow.cc`, `src/gui/CMakeLists.txt`.
+- **Command palette** (Cmd+Shift+P, 2026-12-16): run any menu action, canvas tool, layer toggle
+  or Quick Open project by typing; "t 250", "a 701", "p 101". Commit 20ce595fd. Files:
+  `src/qt-widgets/CommandPalette.h/.cc` *(new)*, `src/qt-widgets/FeatureSearchDock.h/.cc`,
+  `src/qt-widgets/ViewportWindow.cc`, `src/qt-widgets/CMakeLists.txt`.
+- **Rotation navigation** (2026-12-16): `[` / `]` step to the selected plate's pole times, `{` /
+  `}` to topology hand-off ages (0.2 Ma on the older side); camera rotation moved to Cmd+[ /
+  Cmd+]; the rotation windows follow the selected plate; a Rate column (°/Myr) in the sequence
+  editor flags spikes. Commit 9ceda2986. Files: `src/gui/RotationNavigation.h/.cc`,
+  `src/gui/StageRotationRates.h/.cc`, `src/qt-widgets/RotationNavigationActions.h/.cc` *(new)*,
+  `src/qt-widgets/TotalReconstructionSequencesDialog.h/.cc`,
+  `src/qt-widgets/TotalReconstructionPolesDialog.h/.cc`,
+  `src/qt-widgets/EditTotalReconstructionSequenceWidget.h/.cc` and its `.ui`,
+  `src/qt-widgets/ViewportWindowUi.ui`, `src/qt-widgets/ViewportWindow.cc`.
 
 ## Identity, build and release
 

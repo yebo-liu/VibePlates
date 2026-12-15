@@ -6,6 +6,7 @@
  * $Date: 2010-05-06 17:02:23 +0200 (to, 06 mai 2010) $ 
  * 
  * Copyright (C) 2011 Geological Survey of Norway
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *

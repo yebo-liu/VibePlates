@@ -9,6 +9,7 @@
  * 
  * Copyright (C) 2010 The University of Sydney, Australia
  * Copyright (C) 2011 Geological Survey of Norway
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *

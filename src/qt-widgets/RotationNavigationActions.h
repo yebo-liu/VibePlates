@@ -5,7 +5,7 @@
  *   { and }  - the younger/older topology "hand-off age" (in the visible topology layers),
  *              landing just on the older side of the age.
  *
- * Copyright (C) 2026 VIBEPLATES_COPYRIGHT_HOLDER
+ * Copyright (C) 2026 Curtin University
  *
  * This file is part of GPlates.
  *
