@@ -1,0 +1,53 @@
+cff-version: 1.2.0
+message: >-
+  If you use VibePlates, please cite GPlates (Müller et al., 2018, listed under references);
+  to cite VibePlates itself, use this entry.
+type: software
+title: VibePlates
+abstract: >-
+  VibePlates is an AI-built, agent-ready fork of GPlates, the desktop application for the
+  interactive visualisation of plate tectonics. It was built largely with Claude Code and is
+  designed to be driven by AI agents as well as by people. It is unofficial and not endorsed by
+  the GPlates team.
+authors:
+  - family-names: Liu
+    given-names: Yebo
+    affiliation: Curtin University
+license: GPL-2.0-only
+repository-code: "https://github.com/yebo-liu/VibePlates"
+keywords:
+  - plate tectonics
+  - plate reconstruction
+  - GPlates
+  - AI agents
+references:
+  - type: article
+    title: "GPlates: Building a virtual Earth through deep time"
+    authors:
+      - family-names: Müller
+        given-names: R. Dietmar
+      - family-names: Cannon
+        given-names: John
+      - family-names: Qin
+        given-names: Xiaodong
+      - family-names: Watson
+        given-names: Robin J.
+      - family-names: Gurnis
+        given-names: Michael
+      - family-names: Williams
+        given-names: Simon
+      - family-names: Pfaffelmoser
+        given-names: Tobias
+      - family-names: Seton
+        given-names: Maria
+      - family-names: Russell
+        given-names: Samuel H. J.
+      - family-names: Zahirovic
+        given-names: Sabin
+    journal: "Geochemistry, Geophysics, Geosystems"
+    volume: 19
+    issue: 7
+    start: 2243
+    end: 2261
+    year: 2018
+    doi: 10.1029/2018GC007584

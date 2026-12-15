@@ -40,3 +40,13 @@ The GPlates source code also contains code derived from:
 
 The GPlates source tree additionally contains icons from the GNOME desktop environment, the
 Inkscape vector graphics editor and the Tango icon library.
+
+## VibePlates
+
+VibePlates, a fork of GPlates, contains changes written by:
+
+- Yebo Liu (Curtin University)
+
+The changes were built with Claude Code, Anthropic's AI coding agent, which wrote much of their
+code under Yebo Liu's direction. They are Copyright (C) 2026 Curtin University and are listed in
+[CHANGES-VibePlates.md](CHANGES-VibePlates.md).

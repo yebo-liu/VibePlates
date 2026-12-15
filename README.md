@@ -1,160 +1,149 @@
-<div align="center">
+# VibePlates
 
-  <p>
-    <img width="150"  src="https://github.com/GPlates/GPlates/assets/2688316/57d378d5-ef43-4185-b282-b7da8f612797" alt="GPlates Logo">
-  </p>
-  <p>
-    <strong>GPlates</strong> is a desktop application for the interactive visualisation of plate tectonics.
-  </p>
+**An AI-built, agent-ready fork of GPlates.**
 
-</div>
+VibePlates is a fork of [GPlates](https://www.gplates.org/), the desktop application for the
+interactive visualisation of plate tectonics. It was built largely with
+[Claude Code](https://claude.com/claude-code), Anthropic's AI coding agent, and it is designed to
+be driven by AI agents as well as by people: projects are plain JSON files that an agent can read
+and write, and an agent can ask a running VibePlates window what it has loaded, or tell it to save
+or load a project.
 
-<div align="center">
+> **VibePlates is unofficial.** It is not made, endorsed or supported by the GPlates team. For
+> GPlates itself go to [gplates.org](https://www.gplates.org/) and
+> [github.com/GPlates/GPlates](https://github.com/GPlates/GPlates). The original GPlates README
+> (documentation, branches, versioning) is kept, unchanged, in [README-GPlates.md](README-GPlates.md).
 
-  <p>
-    <img width="260" alt="PyGPlates Logo" src="https://github.com/GPlates/GPlates/assets/2688316/8f025d75-7d92-42ce-8818-b2e2aeda0142">
-  </p>
-  <p>
-    <strong>PyGPlates</strong> is a library for accessing GPlates functionality via the Python programming language.
-  </p>
+VibePlates is a research tool, written for building and checking full-plate reconstructions. It has
+been built and used on macOS (Apple Silicon, Homebrew) only. It follows GPlates development: the
+last merge of GPlates `main` was on 2026-12-09 (GPlates 2.6 pre-release, pyGPlates 1.1.0).
+VibePlates changes only the GPlates desktop application; for pyGPlates use the official packages.
 
-  [![PyGPlates Version](https://img.shields.io/pypi/v/pygplates?label=PyGPlates)](
-  https://gplates.github.io/GPlates/pygplates/stable/)
-  [![Python Versions](https://img.shields.io/pypi/pyversions/pygplates?label=Python)](
-  https://pypi.org/project/pygplates)
-  [![Conda Downloads](https://img.shields.io/conda/dn/conda-forge/pygplates?label=Conda%20downloads)](
-  https://anaconda.org/conda-forge/pygplates)
-  [![PyPI Downloads](https://img.shields.io/pypi/dm/pygplates?label=PyPI%20downloads)](
-  https://pypistats.org/packages/pygplates)
+## What VibePlates adds
 
-</div>
+The full list, with the files each change touches, is in [CHANGES-VibePlates.md](CHANGES-VibePlates.md).
 
+### Checking plate models
 
-#### Citations:
+- **Kinematic consistency colouring.** A draw style that colours a plate red when it moves away
+  from a convergent boundary it should be converging across (subduction zone, orogenic belt), and
+  blue when it moves towards a divergent boundary it should be opening across (mid-ocean ridge,
+  continental rift). Subduction zones use their `gpml:subductionPolarity` to find the overriding
+  plate. The colours can be changed in the Draw Style dialog.
+- **Absolute Frame Stats panel** (Window > Show Absolute Frame Stats). Live global diagnostics that
+  update with every reconstruction: net lithospheric rotation (°/Myr) and surface RMS plate
+  velocity (mm/yr). It can also draw each plate's Euler pole on the globe, and arrows showing which
+  way to move an oceanic plate to reduce its subduction-rule violations.
+- **True Polar Wander layer.** A layer (added by hand) that computes the inertia tensor of the
+  connected continent layers and draws the rotation pole, the continental centre of mass and the
+  TPW axis, on the globe and in map views.
+- **Feature Search panel** (Cmd+F). Find features by type, name, plate ID, feature ID or
+  description; clicking a result selects the feature and, if needed, moves to a time when it exists.
+
+### Projects that people and agents can edit
+
+- **Text projects (`.gplatesproj`).** A small JSON file that lists the data files to load, the layer
+  order, each layer's rendering and draw style, which rotation files make up each reconstruction
+  tree, and the anchor plate. Open one from File > Open Project, the command line, drag and drop,
+  or a double-click in Finder; File > Save Project As writes every setting, so a saved project also
+  documents the format. Classic `.gproj` projects still work.
+- **Quick Open Project** (File menu, Cmd+Shift+O). A searchable list of the projects in one folder
+  and its immediate subfolders; Return opens the project in this window, Cmd+Return in a new one.
+- The window title shows the project's name.
+
+### Agents driving a running VibePlates
+
+Every running VibePlates watches a per-process command file. An agent (or a script) finds the
+running instances, writes a JSON command such as `info`, `save_project_manifest` or
+`load_project_manifest`, and reads the JSON result - no GUI automation. On macOS the files live in
+`~/Library/Application Support/VibePlates/VibePlates/` (`instances/<pid>.json` and
+`agent-commands/<pid>/`). The protocol is described in
+[CLAUDE.md, *Agent command channel*](CLAUDE.md#agent-command-channel-drive-a-running-instance-from-the-cli)
+and in the header of [src/gui/AgentCommandServer.h](src/gui/AgentCommandServer.h). A typical
+workflow: the agent saves the user's project, edits the JSON, and loads it back.
+
+### Several windows side by side
+
+- Each running VibePlates is numbered: the window title starts with `[N]`. The keys 1-9 bring the
+  N-th instance to the front, and Cmd+` cycles through instances.
+- The Layers window is a panel docked on the right (Window > Show Layers). Layers, Feature Search
+  and Absolute Frame Stats share one tabbed column, and panels can be resized even in narrow
+  (tiled) windows; their width is remembered.
+
+### Smaller changes
+
+- `T` = Reconstruct to Time and Cmd+T = Split Feature (swapped from GPlates). Return or Escape in
+  the reconstruction time box returns to the globe or map, so the number keys work again.
+- The topology tools' `R` (Remove) shortcut works (Adjust Pole Estimate moved to `K`), and `W` or
+  Cmd+Return applies a topology edit.
+- When switching map projections, the map view always repaints, and a projection that PROJ
+  rejects is reported in the log and leaves the previous projection in place.
+- VibePlates keeps its own preferences, separate from an installed GPlates. On its first start it
+  copies an existing GPlates user's preferences (recent sessions, draw styles and so on); the GPlates
+  preferences are left untouched.
+- Its own app icon.
+
+## Building on macOS
+
+VibePlates is built with Homebrew and Qt 5 (GPlates' own build instructions in `BUILD-*.md` use
+conda; they still apply to the other platforms).
+
+```sh
+brew install cmake qt@5 qwt boost boost-python3 cgal gdal proj glew python@3.15
+git clone https://github.com/yebo-liu/VibePlates.git && cd VibePlates
+cmake -S . -B build -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_PREFIX_PATH=/opt/homebrew/opt/qt@5 -DQT_DIR=/opt/homebrew/opt/qt@5/lib/cmake/Qt5 \
+  -DPython3_EXECUTABLE=/opt/homebrew/bin/python3.15 \
+  -DQWT_INCLUDE_DIR=/opt/homebrew/opt/qwt/lib/qwt.framework/Headers \
+  -DQWT_LIBRARY=/opt/homebrew/opt/qwt/lib/qwt.framework
+make -C build -j8 gplates
+open build/bin/VibePlates.app
+```
+
+Notes:
+
+- The CMake target is still called `gplates`; the application it builds is
+  `build/bin/VibePlates.app` (executable `VibePlates.app/Contents/MacOS/VibePlates`).
+- `QT_DIR` pins Qt 5: GPlates' CMake prefers Qt 6 when it can find it, and Homebrew installs Qt 6
+  as a dependency of other formulae.
+- Python must be the version Homebrew's `boost-python3` is built for (its library is
+  `libboost_python3XY.dylib`). If `boost-python3` moves to a newer Python, reconfigure with the
+  matching interpreter
+  (`cmake -U '_Python3_*' -U 'Python3_*' -DPython3_EXECUTABLE=/opt/homebrew/bin/python3.XY build`),
+  otherwise VibePlates starts with "Python Initialization Failed".
+- Homebrew's `qwt` is built against Qt 6. VibePlates links it anyway; it is only used by the
+  kinematics graphs.
+
+## Credits
+
+VibePlates is GPlates with changes. GPlates is developed by
+[an international team](https://www.gplates.org/contact/) of scientists and software developers
+(see [AUTHORS.md](AUTHORS.md) and the [GPlates repository](https://github.com/GPlates/GPlates));
+nearly all of the code in this repository is theirs.
+
+VibePlates' changes were written by **Yebo Liu** (Curtin University), working with Claude Code.
+
+### Citing
+
+If you use VibePlates in published work, please cite GPlates:
 
 > Müller, R. D., Cannon, J., Qin, X., Watson, R. J., Gurnis, M., Williams, S., Pfaffelmoser, T., Seton, M., Russell, S. H. J. ,Zahirovic S. (2018). [GPlates: Building a virtual Earth through deep time.](https://doi.org/10.1029/2018GC007584) Geochemistry, Geophysics, Geosystems, 19, 2243-2261.
 
 > Mather, B. R., Müller, R. D., Zahirovic, S., Cannon, J., Chin, M., Ilano, L., Wright, N. M., Alfonso, C., Williams, S., Tetley, M., Merdith, A. (2023) [Deep time spatio-temporal data analysis using pyGPlates with PlateTectonicTools and GPlately.](https://doi.org/10.1002/gdj3.185) Geoscience Data Journal, 00, 1-8.
 
-## Introduction
+To cite VibePlates itself, use [CITATION.cff](CITATION.cff) (GitHub's "Cite this repository").
 
-__GPlates__ is a plate tectonics program with a [range of features](https://www.gplates.org/features/) for visualising and manipulating plate tectonic reconstructions and associated data through geological time.
+## Licence and copyright
 
-__PyGPlates__ is a Python package enabling fine-grained access to the core tectonic plate reconstruction functionality in GPlates.
+VibePlates, like GPlates, is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License, **version 2**, as published by the Free Software
+Foundation (see [COPYING](COPYING)). It comes with NO WARRANTY.
 
-> Both GPlates and pyGPlates are available in this repository.
+- The changes VibePlates makes to GPlates: Copyright (C) 2026 Curtin University.
+- GPlates: Copyright (C) 2003-2026 The University of Sydney, Australia; Copyright (C) 2004-2026
+  California Institute of Technology; Copyright (C) 2007-2026 The Geological Survey of Norway; and
+  the other holders named in [AUTHORS.md](AUTHORS.md) and in the source files.
 
-The [initial release of GPlates](https://web.archive.org/web/20031221211144/http://gplates.org/), version 0.5 Beta, debuted on October 30, 2003. Since its inception, GPlates has evolved into a robust software suite encompassing desktop application, Python libraries, web service and application, and mobile app, offering a comprehensive range of functionalities.
-
-GPlates is developed by [an international team](https://www.gplates.org/contact/) of scientists and software developers.
-
-For more information please visit the [GPlates website](https://www.gplates.org/).
-
-## Documentation
-
-The [documentation](https://www.gplates.org/docs/) includes:
-- the __GPlates user manual__ to learn about specific GPlates functionality (such as tools, menus and dialogs),
-- __GPlates tutorials__ to learn how to use GPlates in research-oriented workflows,
-- __pyGPlates library documentation__ covering installation, sample code and a detailed API reference for pyGPlates,
-- __pyGPlates tutorials__ in the form of Jupyter Notebooks that analyse and visualise real-world data using pyGPlates.
-
-The pyGPlates library documentation is published for each release series at [gplates.github.io/GPlates/pygplates](https://gplates.github.io/GPlates/pygplates/):
-[stable](https://gplates.github.io/GPlates/pygplates/stable/) for the latest release, [dev](https://gplates.github.io/GPlates/pygplates/dev/) for the development version, and `<major>.<minor>/` for each release series (eg, [1.0](https://gplates.github.io/GPlates/pygplates/1.0/)).
-To link to a particular version, use its series rather than `stable/`, which moves to each new release.
-
-There is also a [GPlates online forum](https://discourse.gplates.org/) for the users, developers and researchers to discuss topics related to GPlates and pyGPlates.
-
-## Installation
-
-### Binary packages
-
-__GPlates__ can be installed on Windows, macOS (Intel and Silicon) and Ubuntu via ready-to-use [binary packages](https://www.gplates.org/download/).
-These packages also include [GPlates-compatible geodata](https://www.gplates.org/download/#download-gplates-compatible-data).
-
-__PyGPlates__ can be installed using [conda](https://docs.conda.io/projects/conda/en/latest/user-guide/index.html) or [pip](https://pip.pypa.io/en/stable/).
-Please see the [installation instructions](https://gplates.github.io/GPlates/pygplates/stable/pygplates_getting_started.html) in the pyGPlates documentation.
-
-### Source code
-
-> __Note:__ The rest of this document is only for those wishing to compile GPlates or pyGPlates
-> from source. Most users will not need to, since GPlates is available as ready-to-use binary
-> packages and pyGPlates can be installed using conda or pip (see [above](#binary-packages)).
-
-The source code can be compiled on Windows, macOS and Linux.
-
-> Both GPlates and pyGPlates are compiled from this one repository (and from the same
-> [branch](#branches)) - which of the two is selected when configuring the build.
-
-Instructions for installing the [dependencies](#dependencies) and compiling GPlates/pyGPlates can be found in the source code, in the files:
-
-- `BUILD-Linux.md` (on Linux)
-- `BUILD-macOS.md` (on macOS)
-- `BUILD-Windows.md` (on Windows)
-
-Developers will find a map of the source code, and the design documents for its parts, in [docs/design/architecture/README.md](https://github.com/GPlates/GPlates/blob/main/docs/design/architecture/README.md).
-
-GPlates and pyGPlates are [free software](https://www.gnu.org/philosophy/free-sw.html) (also known as [open-source](https://opensource.org/docs/definition.php) software), licensed for distribution under the GNU [General Public License](https://www.gnu.org/licenses/old-licenses/gpl-2.0.html) (GPL) version 2 (see `COPYING`).
-
-#### Dependencies
-
-* [Boost](https://www.boost.org/) 1.69 or above (1.70 or above if cmake >= 3.30)
-* [CGAL](https://www.cgal.org/) 4.12 or above
-* [CMake](https://cmake.org/) 3.22 or above
-* [GDAL](https://gdal.org/) 2.0 or above
-* [GLEW](http://glew.sourceforge.net/)
-* [PROJ](https://proj.org/) 6 or above
-* [Python](https://www.python.org/) 3.9 or above
-* [Qt](https://www.qt.io/) 6.x recommended (5.15 also supported)
-* [Qwt](https://qwt.sourceforge.io/) 6.0.1 or above (preferably 6.1 or above)
-
-#### Branches
-
-There is one permanent __development__ branch, plus one permanent branch per __release series__:
-
-- `main` is the __development__ branch (and the _default_ branch). Both GPlates and pyGPlates
-  are developed here. Check it out to compile the latest __development snapshot__ of either
-  product.
-- `release/gplates-<major>.<minor>` and `release/pygplates-<major>.<minor>` (eg,
-  `release/gplates-2.6` and `release/pygplates-1.1`) are the __release series__ branches. Each is
-  created from the development branch when the first release in that series is prepared, and
-  every release in the series is then tagged on it - the release candidates, the release itself
-  and any later patch releases - so its tip is always the newest release in that series.
-
-To compile a __public release__, check out its tag (eg, `GPlates-2.5` or `PyGPlates-1.0.0`) - the
-releases are listed on the [Releases page](https://github.com/GPlates/GPlates/releases) - or, for
-the newest release in a series, check out the series branch.
-
-All other branches are short-lived, created from one of the permanent branches and deleted once
-merged back:
-
-- `feature/<name>` and `fix/<name>` branches, for developing a new feature or fixing a bug, are
-  created from (and merged back into) the __development__ branch,
-- __patch__ branches, for a fix to a version that has already been released, are created from
-  (and merged back into) a __release series__ branch.
-
-The `gh-pages` branch is not part of this model. It holds the generated pyGPlates documentation
-that [GitHub Pages](https://gplates.github.io/GPlates/pygplates/stable/) serves, and only CI
-writes to it.
-
-> __Note:__ This is no longer [gitflow](https://nvie.com/posts/a-successful-git-branching-model/).
-> It is the branching model that QGIS, GDAL, CGAL, LLVM and CPython use: development happens on
-> the default branch, and releases are tagged on permanent per-series branches. There is no
-> separate 'production' branch and no `hotfix` branch (a patch release is simply a further commit
-> on the release series branch). The reasoning, and what was considered instead, is in
-> [docs/design/versioning/README.md](https://github.com/GPlates/GPlates/blob/main/docs/design/versioning/README.md).
-
-#### Versioning
-
-Versions are derived from git rather than written by hand. `cmake/modules/VersionRelease.cmake`
-names the release each product is heading towards (eg, `2.6.0` for GPlates and `1.1.0` for
-pyGPlates), and the build appends a development number counted from the git history. So a
-development build of GPlates has a version like `2.6.0-47` and of pyGPlates `1.1.0.dev46`, while
-a build standing on a release tag has exactly the release version.
-
-> __Note:__ Counting needs the whole git history, so a shallow clone (`git clone --depth ...`) is
-> refused. And a source archive with no git repository at all needs the version supplied, as
-> described at the top of `cmake/modules/VersionFromGit.cmake`.
-
-How the version is derived, how to see what a checkout resolves to, how to find the commit that a
-version was built from, and how a fork can keep its own version numbers, are all described in
-[docs/design/versioning/README.md](https://github.com/GPlates/GPlates/blob/main/docs/design/versioning/README.md).
+Each GPlates file that VibePlates modified says so in its header ("Modified for VibePlates ...");
+files without a header comment are covered by [CHANGES-VibePlates.md](CHANGES-VibePlates.md).
+`scripts/vibeplates/check_change_notices.py` lists modified files that still lack the notice.
