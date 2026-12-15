@@ -1,8 +1,11 @@
-# GPlates Development Notes
+# VibePlates Development Notes (a fork of GPlates)
 
 ## Project Overview
-GPlates is an open-source plate tectonics reconstruction and visualization application.
-- Language: C++14, Qt (upstream defaults to Qt 6; gplates_cc is built with Homebrew Qt 5.15), OpenGL
+VibePlates is an AI-built, agent-ready fork of GPlates, the open-source plate tectonics
+reconstruction and visualisation application (local checkout folder: `gplates_cc`; GitHub
+`yebo-liu/GPlates`, to be renamed VibePlates; still private). Most of GPlates' own docs and code
+say "GPlates" and that is fine - only the app's identity is VibePlates (see "VibePlates identity").
+- Language: C++14, Qt (upstream defaults to Qt 6; this fork is built with Homebrew Qt 5.15), OpenGL
 - Build system: CMake 3.16+
 - Key dependencies: Qt 5.15 or 6, Boost, CGAL, GDAL, PROJ, GLEW, Qwt, ZLIB, Python (required)
 
@@ -129,7 +132,7 @@ resolve. Phase 1 ships two metrics; phases 2 and 3 will add the rest.
   includes plates without a plate ID (as plate 0) and counts stationary plates in its area.
 - Files: `src/app-logic/AbsoluteFrameStats.h/.cc`, `src/qt-widgets/AbsoluteFrameStatsDock.h/.cc`.
 - Cache: per-`(reconstruction_time, anchor_plate_id)` in the dock; re-entrancy guard.
-- UI: hidden by default. View → "Show Absolute Frame Stats". Docks right.
+- UI: hidden by default. Window → "Show Absolute Frame Stats". A tab of the right-hand column.
 - Phase 2 will add trench-orthogonal absolute migration (TM⊥) over `gpml:SubductionZone`
   sub-segments and median spreading rate over `gpml:MidOceanRidge` sub-segments.
 
@@ -139,7 +142,7 @@ GPlates projects by editing JSON — unlike `.gproj`/`.gprojxml` which are opaqu
 object-graph dumps. Files: `src/presentation/ProjectManifest.h/.cc`; routing in
 `src/gui/FileIOFeedback.cc` (open/save project + drag-drop) and `src/gplates_main.cc`
 (command line: `gplates myproject.gplatesproj`), and macOS Finder double-click
-(`src/gui/GPlatesQApplication.cc` QFileOpenEvent; UTI `org.gplates.gplatesproj` conforming to
+(`src/gui/GPlatesQApplication.cc` QFileOpenEvent; UTI `io.github.yebo-liu.vibeplates.gplatesproj` conforming to
 `public.json`, registered in `cmake/distribution/MacOSXBundleInfo.plist.in`). All "is this a
 project file?" checks go through `FileIOFeedback::is_project_filename()`. UI: File → Open
 Project / Save Project As (filter "GPlates text project (agent-editable)"; the default
@@ -209,21 +212,42 @@ keys/values listed with valid alternatives) shown in one dialog. Round-trip: Sav
 `.gplatesproj` emits every supported key for every layer — the schema is self-documenting.
 
 #### Agent command channel (drive a *running* instance from the CLI)
-`src/gui/AgentCommandServer.h/.cc` (started in the ViewportWindow ctor). Every instance
-watches a per-PID command file, so an agent can ask a running GPlates to report state or
-save/load a manifest **without GUI automation**:
+`src/gui/AgentCommandServer.h/.cc` (view commands in `src/gui/AgentViewCommands.cc`). Each
+instance can watch a per-PID command file, so an agent can ask a running VibePlates to report
+state, move the view, reload, screenshot or save/load a manifest **without GUI automation**.
 
-1. **Discover instances**: read `~/Library/Application Support/GPlates/GPlates/instances/<pid>.json`
-   (InstanceRegistry: `pid`, `started_at`, `project_path`). Skip dead PIDs (`kill -0`).
-   Rank by `started_at` ascending = the `[N]` prefix in window titles.
+**Opt-in**: the server runs only if Window > Allow AI Agents to Control This Window is checked
+(QSettings `agent/command_channel_enabled`, default off - public builds must not be remotely
+controllable by default; it applies to that window at once). Off = no `agent-commands/<pid>/` dir
+and `"agent_channel": false` in the registry entry. Turning it on wipes the dir, so commands
+written while off never run.
+
+1. **Discover instances**: read `~/Library/Application Support/VibePlates/VibePlates/instances/<pid>.json`
+   (InstanceRegistry: `pid`, `started_at`, `project_path`, `agent_channel`, `link_time`,
+   `link_view`; written with QSaveFile because other instances delete entries they cannot parse).
+   Skip dead PIDs (`kill -0`). Rank by `started_at` ascending = the `[N]` prefix in window titles.
+   (Builds before the VibePlates rename used `.../GPlates/GPlates/` and had no `agent_channel`
+   field - the channel was always on.)
 2. **Send a command** (atomic write: temp file in the same dir, then `mv`) to
-   `~/Library/Application Support/GPlates/GPlates/agent-commands/<pid>/command.json`:
-   `{"id": "<unique>", "command": "info" | "save_project_manifest" | "load_project_manifest",
-     "path": "/abs/file.gplatesproj", "make_current": true}` (`path` for save/load only, must be
-   absolute; `make_current` is optional, save only - see below).
+   `~/Library/Application Support/VibePlates/VibePlates/agent-commands/<pid>/command.json`:
+   `{"id": "<unique>", "command": "...", ...args}`. All paths must be absolute. Commands:
+   - `info` → `files`, `layer_count`, `reconstruction_trees` (`[{rotation_files, default}]`),
+     `reconstruction_time`, `anchor_plate_id`, `project_path`, plus the `get_view` fields.
+   - `save_project_manifest {path, make_current?}`, `load_project_manifest {path}` (see below).
+   - `set_time {time}` (0-10000 Ma); `set_anchor {plate_id}`.
+   - `focus {feature_id} | {plate_id} | {lat, lon}`, optional `zoom` (100-100000 %) → `centre`,
+     plus `matched` for a plate or `valid_time`/`name` for a feature. Focus and plate search use
+     the rendered geometries, so only visible, enabled layers count.
+   - `get_view` → `reconstruction_time`, `anchor_plate_id`, `view` (globe|map), `projection`,
+     `camera {lat, lon}` (null if the map centre is off the map), `zoom`, `viewport`,
+     `focused_feature_id`.
+   - `reload {path} | {all: true}`, optional `force` → `reloaded`, `warnings` (files that load
+     already marked unsaved are skipped unless `force`).
+   - `screenshot {path .png, width?, height?}` → `path`, `width`, `height` (renders the active
+     view with `GlobeAndMapWidget::render_to_qimage` on opaque black, as on screen).
+   - `link {time?, view?}` → `link_time`, `link_view` (see Linked windows).
 3. **Poll** `.../agent-commands/<pid>/result.json` until its `id` matches: `{"ok", "error",
-   "warnings", ...}`; `info` returns `files`, `layer_count`, `reconstruction_trees`
-   (`[{rotation_files, default}]`), `reconstruction_time`, `anchor_plate_id`, `project_path`.
+   "warnings", ...}`.
 
 Save is dialog-free and side-effect-free (a snapshot: the window keeps its current project
 name) unless `"make_current": true`, which makes it act like Save Project As - the window title
@@ -299,6 +323,67 @@ Fixes (keep them - re-adding hard minimum widths brings the problem back):
   highlighted on hover; the globe/Task Panel splitter handle is 7 px too.
 To check layout minimums, measure in a narrow window (~780 px), not a wide one.
 
+### VibePlates identity (app name, settings, bundle, copyright)
+The app's name, tagline and links live in `src/gui/AppIdentity.h/.cc`; don't hard-code "GPlates"
+as the app's own name (GPlates formats such as GPML keep their names).
+- Settings: organisation and app "VibePlates", domain `yebo-liu.github.io` → preferences in
+  `~/Library/Preferences/io.github.yebo-liu.VibePlates.plist`, data (instances, agent commands,
+  linked-windows, log) in `~/Library/Application Support/VibePlates/VibePlates/`. On first start
+  with empty preferences, `migrate_settings_from_gplates()` copies every `org.gplates.GPlates` key
+  once (never deletes them). VibePlates and an official GPlates no longer share preferences.
+- macOS bundle: target `gplates` builds `build/bin/VibePlates.app/Contents/MacOS/VibePlates`
+  (install rules use `GPLATES_MACOS_BUNDLE_NAME`). The bundle id `io.github.yebo-liu.VibePlates`
+  must equal the preferences domain exactly - a case-only difference makes the two write the same
+  plist and overwrite each other's keys.
+- Copyright: new files say `Copyright (C) 2026 Curtin University` (Curtin's IP Policy: staff
+  work in the course of duties / with University resources is Curtin's; Yebo Liu is credited as
+  author in README, AUTHORS.md, CITATION.cff). Modified GPlates files carry "Modified for
+  VibePlates by Yebo Liu (Curtin University), 2026." (GPL v2 cl. 2(a)); run
+  `scripts/vibeplates/check_change_notices.py --fix` after each upstream merge or feature, and add
+  features to `CHANGES-VibePlates.md` (also the notice for files without a comment header).
+- `README.md` is VibePlates' README; GPlates' own README is `README-GPlates.md`.
+
+### Linked windows (Window > Link Time / Link View Across Windows)
+`src/gui/LinkedWindows.h/.cc`, independent of the agent opt-in, per window and not saved. Linked
+instances write `<AppData>/linked-windows/{time,view}.json` atomically (`pid`, `seq`, value) and
+watch that folder only while a link is on. Applied changes are guarded and echo-checked so they
+are never re-published; publishing is throttled (time 100 ms, view 50 ms, always ending with the
+latest value). Turning a link on adopts the shared state if another running instance has the same
+link on, otherwise publishes its own. Registry fields are set with
+`InstanceRegistry::set_self_entry_field()` and survive `write_self_entry()`. Map-view linking is
+implemented but was only tested globe-to-globe.
+
+### Files changed on disk reload automatically (LoadedFileWatcher)
+`src/gui/LoadedFileWatcher.h/.cc`, owned by `FileIOFeedback`; it hooks `FileIOFeedback::save_file`
+(`confirm_write` + `WriteGuard`) and `reload_file` (`about_to_reload`). A change = size or mtime
+differ from what VibePlates last read or wrote. Each loaded file and its directory are watched
+(editors save by write-temp-then-rename, which drops a file watch); the file is re-added after each
+signal; 400 ms debounce, then a check that the file has stopped changing; deferred while a modal
+dialog is open. Auto-reload (status bar "Reloaded X - changed on disk") unless the feature
+collection was *edited in VibePlates* since load/reload/save - tracked with a
+`WeakReferenceCallback`, because many files load already marked unsaved (old GPML is upgraded,
+rotation poles normalised). Otherwise a top `QToolBar` notice ("LoadedFileWatcherNoticeBar") offers
+Reload from disk / Keep mine; deleted files are reported and stay loaded. Saving over a file that
+changed on disk asks Overwrite / Reload Instead / Cancel. Project save never writes feature files.
+The title gets a leading "• " while any file is unsaved (`UnsavedChangesTracker::
+unsaved_feature_collections_changed`) - note files that load already unsaved show it at once.
+File > Save All Changed Files is ⌥⌘S; Redo also has ⇧⌘Z.
+
+### Command palette (View > Command Palette, Cmd+Shift+P)
+`src/qt-widgets/CommandPalette.h/.cc`, installed by `CommandPalette::install(*this)` in the
+ViewportWindow ctor (action at the top of `menu_View`; created on first use). A `QFrame` child of
+the main window drawn over it (no OS window, so AeroSpace ignores it), max 640 x 420 px; filters
+application mouse presses only while shown; closes on focus loss or a click outside. Commands are
+gathered at each pop-up: every visible menu-bar action (top-level menus get `aboutToShow` emitted so
+check states are current), canvas tools (letter shortcuts looked up from the dock's shortcut
+actions), layers (toggle visibility), Quick Open projects (`paths/quick_open_project_folder`).
+Number commands (`get_number_commands()`): "t 250" / "250 ma" time, "a 701" anchor, "p 101" →
+`FeatureSearchDock::search_for()`. Recent IDs are in QSettings `gplates_cc/command_palette/
+recent_commands`. The search box has `WA_InputMethodEnabled` off (the user's Pinyin input method
+would otherwise hold letters in composition). Checked commands use a ✓ text column (the macOS
+style draws item checkboxes only on the selected row). Keys are claimed in `ShortcutOverride`.
+After running, focus goes to the globe/map first and the command runs on the next event-loop turn.
+
 ### Build note: Homebrew Qt 6 headers
 Homebrew links Qt 6 (`qtbase`, a dependency of qwt/vtk/...) into `/opt/homebrew/include`, which is
 an include path for GDAL etc., so `<QtCore/QtCore>` could resolve to Qt 6 and fail
@@ -309,7 +394,7 @@ Qt 5 keg's `include/` first (`GPLATES_QT5_PREFIX`). Other Homebrew-upgrade break
 (`libboost_python3XY`), GPlates must be reconfigured for the same Python
 (`cmake -U '_Python3_*' -U 'Python3_*' -DPython3_EXECUTABLE=/opt/homebrew/bin/python3.XY .`),
 otherwise it starts with "Python Initialization Failed". Check with
-`otool -L build/bin/gplates.app/Contents/MacOS/gplates | grep -i python` (both must be the same 3.XY).
+`otool -L build/bin/VibePlates.app/Contents/MacOS/VibePlates | grep -i python` (both must be the same 3.XY).
 
 Configuring a fresh build tree (Homebrew, Qt 5). Upstream's `find_package(QT NAMES Qt6 Qt5)` picks
 Qt 6 if it can, so pin Qt 5 with `QT_DIR`; upstream's FindQwt.cmake no longer searches Qt 5 kegs,
