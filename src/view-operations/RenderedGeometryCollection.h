@@ -7,6 +7,7 @@
  * $Date$
  * 
  * Copyright (C) 2008, 2010 The University of Sydney, Australia
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *
@@ -141,6 +142,12 @@ namespace GPlatesViewOperations
 		{
 			// All reconstructed geometries, etc get rendered into this layer...
 			RECONSTRUCTION_LAYER,
+
+			// Always-visible overlays drawn by side panels (e.g. the Pole Fit panel's model APWP),
+			// independent of the canvas tool. Each owner adds its own child layer with
+			// create_child_rendered_layer_and_transfer_ownership() and toggles that child.
+			// Activated in ViewState (like RECONSTRUCTION_LAYER).
+			OVERLAY_LAYER,
 
 			// Canvas tool workflow layers...
 			VIEW_CANVAS_TOOL_WORKFLOW_LAYER,

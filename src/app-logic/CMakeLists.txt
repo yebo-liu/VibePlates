@@ -108,6 +108,8 @@ set(srcs
     KinematicViolationDetector.h
     ModelIssues.cc
     ModelIssues.h
+    PoleFit.cc
+    PoleFit.h
     PlateOptimisationGradient.cc
     PlateOptimisationGradient.h
     PlateBoundaryStats.cc

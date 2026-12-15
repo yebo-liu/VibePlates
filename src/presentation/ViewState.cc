@@ -7,6 +7,7 @@
  * 
  * Copyright (C) 2009, 2010, 2011 The University of Sydney, Australia
  * Copyright (C) 2010 Geological Survey of Norway
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *
@@ -414,6 +415,10 @@ GPlatesPresentation::ViewState::setup_rendered_geometry_collection()
 	// Reconstruction rendered layer is always active.
 	d_rendered_geometry_collection->set_main_layer_active(
 		GPlatesViewOperations::RenderedGeometryCollection::RECONSTRUCTION_LAYER);
+
+	// So is the side panels' overlay layer (its child layers are switched on/off by their owners).
+	d_rendered_geometry_collection->set_main_layer_active(
+		GPlatesViewOperations::RenderedGeometryCollection::OVERLAY_LAYER);
 }
 
 

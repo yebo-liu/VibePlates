@@ -33,6 +33,7 @@
  *     reload        {"path"} | {"all": true}, optional "force" (discard unsaved edits)
  *     screenshot    {"path": "/abs/file.png", "width"?, "height"?}  (pixels of the image)
  *     link          {"time"?: bool, "view"?: bool}   (Window > Link Time/View Across Windows)
+ *     ...plus commands registered by panels with register_command() (e.g. "pole_fit").
  *
  * A load makes the instance known by the loaded manifest (its name is shown in the
  * window title and reported as "project_path"). A save is a side-effect-free snapshot
@@ -71,6 +72,7 @@
 #ifndef GPLATES_GUI_AGENTCOMMANDSERVER_H
 #define GPLATES_GUI_AGENTCOMMANDSERVER_H
 
+#include <functional>
 #include <QJsonObject>
 #include <QObject>
 #include <QString>
@@ -107,6 +109,22 @@ namespace GPlatesGui
 
 		virtual
 		~AgentCommandServer();
+
+
+		/**
+		 * A command handled outside this class: fills @a result (at least "ok", and "error" when
+		 * not ok) from the @a command arguments.
+		 */
+		typedef std::function<void (const QJsonObject &command, QJsonObject &result)> command_handler_type;
+
+		/**
+		 * Adds a command (e.g. a panel's "pole_fit"). Process-wide; register once, at startup.
+		 */
+		static
+		void
+		register_command(
+				const QString &command_name,
+				command_handler_type handler);
 
 
 		/**
