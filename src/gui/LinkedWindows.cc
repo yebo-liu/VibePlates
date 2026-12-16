@@ -30,11 +30,12 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QMenu>
 #include <QSaveFile>
-#include <QSignalBlocker>
 #include <QStandardPaths>
 
 #include "LinkedWindows.h"
@@ -104,8 +105,8 @@ GPlatesGui::LinkedWindows::LinkedWindows(
 		QObject *parent_) :
 	QObject(parent_),
 	d_viewport_window(viewport_window),
-	d_link_time_action(new QAction(tr("Link &Time Across Windows"), this)),
-	d_link_view_action(new QAction(tr("Link &View Across Windows"), this)),
+	d_link_time_menu(new QMenu(tr("Link &Time"), &viewport_window)),
+	d_link_view_menu(new QMenu(tr("Link &View"), &viewport_window)),
 	d_time_linked(false),
 	d_view_linked(false),
 	d_watcher(NULL),
@@ -120,18 +121,17 @@ GPlatesGui::LinkedWindows::LinkedWindows(
 		d_shared_dir = base_dir + QDir::separator() + SHARED_SUBDIR;
 	}
 
-	d_link_time_action->setObjectName("action_Link_Time_Across_Windows");
-	d_link_time_action->setCheckable(true);
-	d_link_time_action->setStatusTip(tr(
-			"Changing the reconstruction time in one window changes it in every window (on or off for all windows)"));
-	d_link_view_action->setObjectName("action_Link_View_Across_Windows");
-	d_link_view_action->setCheckable(true);
-	d_link_view_action->setStatusTip(tr(
-			"Moving or zooming the view in one window does the same in every window (on or off for all windows)"));
-	d_link_time_action->setEnabled(!d_shared_dir.isEmpty());
-	d_link_view_action->setEnabled(!d_shared_dir.isEmpty());
-	QObject::connect(d_link_time_action, &QAction::toggled, this, &LinkedWindows::set_time_linked);
-	QObject::connect(d_link_view_action, &QAction::toggled, this, &LinkedWindows::set_view_linked);
+	d_link_time_menu->setObjectName("menu_Link_Time");
+	d_link_view_menu->setObjectName("menu_Link_View");
+	d_link_time_menu->menuAction()->setStatusTip(tr(
+			"Keep the reconstruction time the same in all windows, or in the windows you tick"));
+	d_link_view_menu->menuAction()->setStatusTip(tr(
+			"Keep the view (centre and zoom) the same in all windows, or in the windows you tick"));
+	d_link_time_menu->setEnabled(!d_shared_dir.isEmpty());
+	d_link_view_menu->setEnabled(!d_shared_dir.isEmpty());
+	QObject::connect(d_link_time_menu, &QMenu::aboutToShow, this, [this]() { populate_menu(TIME); });
+	QObject::connect(d_link_view_menu, &QMenu::aboutToShow, this, [this]() { populate_menu(VIEW); });
+	refresh_menus();
 
 	d_publish_time_timer.setSingleShot(true);
 	d_publish_time_timer.setInterval(PUBLISH_TIME_INTERVAL_MS);
@@ -196,52 +196,309 @@ GPlatesGui::LinkedWindows::LinkedWindows(
 				});
 
 		// Join the links that are on (once the main window is fully constructed).
-		QTimer::singleShot(0, this, [this]() { read_initial_links(); });
+		QTimer::singleShot(0, this, [this]() { read_links(true/*initial*/); });
 	}
 }
 
 
-void
-GPlatesGui::LinkedWindows::set_time_linked(
-		bool linked)
+QString
+GPlatesGui::LinkedWindows::mode_name(
+		Mode mode)
 {
-	apply_time_link(linked);
+	switch (mode)
+	{
+	case ALL:
+		return "all";
+	case SELECTED:
+		return "selected";
+	case OFF:
+	default:
+		break;
+	}
+	return "off";
+}
+
+
+boost::optional<GPlatesGui::LinkedWindows::Mode>
+GPlatesGui::LinkedWindows::mode_from_name(
+		const QString &name)
+{
+	for (const Mode mode : { OFF, ALL, SELECTED })
+	{
+		if (name == mode_name(mode))
+		{
+			return mode;
+		}
+	}
+	return boost::none;
+}
+
+
+bool
+GPlatesGui::LinkedWindows::is_member(
+		const Setting &setting,
+		qint64 pid)
+{
+	switch (setting.mode)
+	{
+	case ALL:
+		return true;
+	case SELECTED:
+		return setting.members.count(pid) != 0;
+	case OFF:
+	default:
+		break;
+	}
+	return false;
+}
+
+
+QJsonValue
+GPlatesGui::LinkedWindows::setting_to_json(
+		const Setting &setting)
+{
+	QJsonObject json;
+	json["mode"] = mode_name(setting.mode);
+	QJsonArray members;
+	if (setting.mode == SELECTED)
+	{
+		for (const qint64 pid : setting.members)
+		{
+			members.append(static_cast<double>(pid));
+		}
+	}
+	json["members"] = members;
+	return json;
+}
+
+
+GPlatesGui::LinkedWindows::Setting
+GPlatesGui::LinkedWindows::setting_from_json(
+		const QJsonValue &json)
+{
+	Setting setting;
+
+	// Before windows could be chosen, a link was a plain on/off for all windows.
+	if (json.isBool())
+	{
+		setting.mode = json.toBool() ? ALL : OFF;
+		return setting;
+	}
+
+	const QJsonObject object = json.toObject();
+	const boost::optional<Mode> mode = mode_from_name(object.value("mode").toString());
+	if (!mode)
+	{
+		return setting; // Off.
+	}
+	setting.mode = mode.get();
+	if (setting.mode == SELECTED)
+	{
+		for (const QJsonValue member : object.value("members").toArray())
+		{
+			const qint64 pid = static_cast<qint64>(member.toDouble(-1));
+			if (pid > 0)
+			{
+				setting.members.insert(pid);
+			}
+		}
+		if (setting.members.empty())
+		{
+			setting.mode = OFF;
+		}
+	}
+	return setting;
+}
+
+
+void
+GPlatesGui::LinkedWindows::set_setting(
+		Channel channel,
+		Setting setting)
+{
+	if (setting.mode == SELECTED)
+	{
+		// Keep only windows that are running.
+		std::set<qint64> running;
+		for (const GPlatesGui::InstanceRegistry::InstanceInfo &instance :
+			GPlatesGui::InstanceRegistry::list_running_instances())
+		{
+			running.insert(instance.pid);
+		}
+		running.insert(QCoreApplication::applicationPid());
+		std::set<qint64> members;
+		for (const qint64 pid : setting.members)
+		{
+			if (running.count(pid))
+			{
+				members.insert(pid);
+			}
+		}
+		setting.members = members;
+		if (setting.members.empty())
+		{
+			setting.mode = OFF;
+		}
+	}
+	else
+	{
+		setting.members.clear();
+	}
+
+	(channel == TIME ? d_time_setting : d_view_setting) = setting;
+
+	// Applied here before it is written, so a window that joins because of the file finds this
+	// window's time/view already shared (when this window is linked).
+	apply_settings();
 	write_links();
 }
 
 
 void
-GPlatesGui::LinkedWindows::set_view_linked(
-		bool linked)
+GPlatesGui::LinkedWindows::toggle_window(
+		Channel channel,
+		qint64 pid)
 {
-	apply_view_link(linked);
-	write_links();
+	Setting setting = get_setting(channel);
+	if (setting.mode != SELECTED)
+	{
+		// Start from the windows that are linked now (all running windows, or none).
+		setting.members.clear();
+		if (setting.mode == ALL)
+		{
+			for (const GPlatesGui::InstanceRegistry::InstanceInfo &instance :
+				GPlatesGui::InstanceRegistry::list_running_instances())
+			{
+				setting.members.insert(instance.pid);
+			}
+		}
+		setting.mode = SELECTED;
+	}
+
+	if (setting.members.count(pid))
+	{
+		setting.members.erase(pid);
+	}
+	else
+	{
+		setting.members.insert(pid);
+	}
+
+	set_setting(channel, setting);
+}
+
+
+void
+GPlatesGui::LinkedWindows::apply_settings()
+{
+	const qint64 self = QCoreApplication::applicationPid();
+	apply_time_link(is_member(d_time_setting, self));
+	apply_view_link(is_member(d_view_setting, self));
 }
 
 
 void
 GPlatesGui::LinkedWindows::write_links()
 {
-	// Written after the link was applied here, so a window that joins because of this file finds
-	// this window's time/view already shared.
 	QJsonObject state;
-	state["time"] = d_time_linked;
-	state["view"] = d_view_linked;
+	state["time"] = setting_to_json(d_time_setting);
+	state["view"] = setting_to_json(d_view_setting);
 	write_state(LINKS_CHANNEL, state);
 }
 
 
 void
-GPlatesGui::LinkedWindows::read_initial_links()
+GPlatesGui::LinkedWindows::read_links(
+		bool initial)
 {
 	const boost::optional<QJsonObject> links = read_state(LINKS_CHANNEL);
 	if (!links)
 	{
 		return;
 	}
+	if (!initial && stamp_of(links.get()) == d_last_read_links_stamp)
+	{
+		return; // Already applied.
+	}
 	d_last_read_links_stamp = stamp_of(links.get());
-	apply_time_link(links->value("time").toBool(false));
-	apply_view_link(links->value("view").toBool(false));
+	if (!initial && is_from_this_process(links.get()))
+	{
+		return; // Written (and applied) here.
+	}
+
+	d_time_setting = setting_from_json(links->value("time"));
+	d_view_setting = setting_from_json(links->value("view"));
+	apply_settings();
+}
+
+
+void
+GPlatesGui::LinkedWindows::refresh_menus()
+{
+	populate_menu(TIME);
+	populate_menu(VIEW);
+}
+
+
+void
+GPlatesGui::LinkedWindows::populate_menu(
+		Channel channel)
+{
+	QMenu *menu = (channel == TIME) ? d_link_time_menu : d_link_view_menu;
+	const Setting &setting = get_setting(channel);
+
+	// Rebuilt each time it is shown: the running windows change.
+	menu->clear();
+
+	QAction *off_action = menu->addAction(tr("Off"));
+	off_action->setCheckable(true);
+	off_action->setChecked(setting.mode == OFF);
+	QObject::connect(off_action, &QAction::triggered, this,
+			[this, channel]() { set_setting(channel, Setting()); });
+
+	QAction *all_action = menu->addAction(tr("All Windows"));
+	all_action->setCheckable(true);
+	all_action->setChecked(setting.mode == ALL);
+	all_action->setStatusTip(tr("Link every window, including windows opened later"));
+	QObject::connect(all_action, &QAction::triggered, this,
+			[this, channel]()
+			{
+				Setting all;
+				all.mode = ALL;
+				set_setting(channel, all);
+			});
+
+	menu->addSeparator();
+	QAction *label_action = menu->addAction(tr("Only the Ticked Windows:"));
+	label_action->setEnabled(false);
+
+	const qint64 self = QCoreApplication::applicationPid();
+	const std::vector<GPlatesGui::InstanceRegistry::InstanceInfo> instances =
+			GPlatesGui::InstanceRegistry::list_running_instances();
+	for (std::size_t i = 0; i < instances.size(); ++i)
+	{
+		const GPlatesGui::InstanceRegistry::InstanceInfo &instance = instances[i];
+
+		QString name = instance.project_path
+				? QFileInfo(instance.project_path.get()).completeBaseName()
+				: tr("no project");
+		if (name.endsWith(".gproj"))
+		{
+			name.chop(6); // Legacy ".gproj.json".
+		}
+		QString text = QString("[%1/%2]  %3").arg(i + 1).arg(instances.size()).arg(name);
+		if (instance.pid == self)
+		{
+			text += tr("  (this window)");
+		}
+
+		QAction *window_action = menu->addAction(text);
+		window_action->setCheckable(true);
+		window_action->setChecked(is_member(setting, instance.pid));
+		const qint64 pid = instance.pid;
+		QObject::connect(window_action, &QAction::triggered, this,
+				[this, channel, pid]() { toggle_window(channel, pid); });
+	}
 }
 
 
@@ -252,10 +509,6 @@ GPlatesGui::LinkedWindows::apply_time_link(
 	if (linked && d_shared_dir.isEmpty())
 	{
 		linked = false; // Nowhere to share the time.
-	}
-	{
-		const QSignalBlocker blocker(d_link_time_action);
-		d_link_time_action->setChecked(linked);
 	}
 	if (linked == d_time_linked)
 	{
@@ -289,10 +542,6 @@ GPlatesGui::LinkedWindows::apply_view_link(
 	if (linked && d_shared_dir.isEmpty())
 	{
 		linked = false; // Nowhere to share the view.
-	}
-	{
-		const QSignalBlocker blocker(d_link_view_action);
-		d_link_view_action->setChecked(linked);
 	}
 	if (linked == d_view_linked)
 	{
@@ -458,17 +707,8 @@ GPlatesGui::LinkedWindows::publish_view()
 void
 GPlatesGui::LinkedWindows::read_shared_state()
 {
-	// A link turned on or off in another window.
-	const boost::optional<QJsonObject> links = read_state(LINKS_CHANNEL);
-	if (links && stamp_of(links.get()) != d_last_read_links_stamp)
-	{
-		d_last_read_links_stamp = stamp_of(links.get());
-		if (!is_from_this_process(links.get()))
-		{
-			apply_time_link(links->value("time").toBool(false));
-			apply_view_link(links->value("view").toBool(false));
-		}
-	}
+	// Links changed in another window.
+	read_links(false/*initial*/);
 
 	if (d_time_linked)
 	{

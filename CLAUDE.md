@@ -271,8 +271,11 @@ written while off never run.
      view with `GlobeAndMapWidget::render_to_qimage` on opaque black, as on screen).
    - `set_projection {projection}` (orthographic = globe | rectangular | mercator | mollweide |
      robinson; the projection box's call) → the `get_view` fields.
-   - `link {time?, view?}` → `link_time`, `link_view`; turns the links on/off in every window (see
-     Linked windows).
+   - `link {time?, view?, windows?, pids?}`: `time`/`view` = `true`/`"all"`, `false`/`"off"`, or
+     `"selected"` with `windows` (ranks, the N of `[N/M]`) and/or `pids`; changes the setting for
+     every window → `link_time`/`link_view` (this window linked?), `link_time_mode`/
+     `link_view_mode`, `link_time_windows`/`link_view_windows` (ranks of linked windows; also in
+     `info`). See Linked windows.
    - `get_issues {begin?, end?, step?, provider?, grid_spacing?, show_overlay?}` → `providers[]`
      (`name`, `issues[]` with id/category/severity/title/detail/time/lat/lon/feature_id/plate_id/
      magnitude), `topology_summaries[]` (src/gui/AgentIssueCommands.h/.cc).
@@ -381,21 +384,27 @@ as the app's own name (GPlates formats such as GPML keep their names).
   features to `CHANGES-VibePlates.md` (also the notice for files without a comment header).
 - `README.md` is VibePlates' README; GPlates' own README is `README-GPlates.md`.
 
-### Linked windows (Window > Link Time / Link View Across Windows)
-`src/gui/LinkedWindows.h/.cc`, independent of the agent opt-in. **A link is on or off for all
-windows** (2026-12-16; it used to be per window, and ticking it in one window did nothing until the
-other window ticked it too): the menu action and the agent `link` command apply it here
-(`apply_time_link()`/`apply_view_link()`), then write `<AppData>/linked-windows/links.json`
-(`pid`, `seq`, `time`, `view`), which every instance watches all the time and applies; it is also
-read at startup, so windows started later join (the setting is remembered). Linked instances
+### Linked windows (Window > Link Time / Link View submenus)
+`src/gui/LinkedWindows.h/.cc`, independent of the agent opt-in. Time and view each have one
+**setting shared by all windows**: Off, All Windows (every window, also ones started later), or
+only the ticked windows (`SELECTED` + member PIDs). Each submenu lists Off, All Windows, then every
+running window (`[N/M]  project name  (this window)`, checked if linked); ticking a window while in
+All starts from all running windows. The submenus are rebuilt on show and when the Window menu
+opens (so the command palette sees the windows). The window where the setting changes applies it
+(`set_setting()` → `apply_settings()`; members not running dropped, no members = Off), then writes
+`<AppData>/linked-windows/links.json` (`pid`, `seq`, `time`/`view`: `{mode, members}`; a plain
+bool from the build before is read as all/off), which every instance watches all the time and
+applies; it is also read at startup (All includes new windows, Selected does not). History: per
+window until 2026-12-16 (ticking one window did nothing alone), then all-or-nothing, then this. Linked instances
 write `{time,view}.json` in the same folder atomically (`pid`, `seq`, value). Applied changes are
 guarded and echo-checked so they are never re-published; publishing is throttled (time 100 ms,
 view 50 ms): the first change is sent at once, later ones at most once per interval, and the last
 one always. Turning a link on adopts the shared state if another running instance has the same
 link on, otherwise publishes its own (links.json is written after that, so joining windows find
-the leader's time/view). Registry fields are set with `InstanceRegistry::set_self_entry_field()`
-and survive `write_self_entry()`. Tested globe/map in all directions, incl. a MyModel time scrub
-(the follower ends on the last time ~0.5 s after the leader). A map view whose centre is off the
+the leader's time/view). Registry fields `link_time`/`link_view` say whether that window is
+linked; set with `InstanceRegistry::set_self_entry_field()`, they survive `write_self_entry()`.
+Tested globe/map in all directions, incl. a MyModel time scrub (the follower ends on the last time
+~0.5 s after the leader), and selected/all/off with 5 windows incl. clicking the menus. A map view whose centre is off the
 map shares nothing (no centre). With PROJ 9.9 Robinson's inverse misses by ~2 m at some whole
 latitudes, so `MapProjection`'s round-trip threshold is 1e-4 (was 1e-6), else those points (eg,
 the centre after focusing on 20N) counted as off the map.

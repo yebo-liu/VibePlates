@@ -24,6 +24,8 @@
  */
 
 #include <map>
+#include <set>
+#include <utility>
 #include <vector>
 #include <boost/optional.hpp>
 
@@ -106,6 +108,44 @@ namespace
 			array.push_back(string);
 		}
 		return array;
+	}
+
+
+	/**
+	 * Adds this window's links: "link_time"/"link_view" (whether this window is linked),
+	 * "link_time_mode"/"link_view_mode" (off|all|selected) and "link_time_windows"/
+	 * "link_view_windows" (ranks, as in the [N/M] title prefix, of the linked running windows).
+	 */
+	void
+	add_link_fields(
+			QJsonObject &result,
+			const GPlatesGui::LinkedWindows *linked_windows)
+	{
+		const std::vector<GPlatesGui::InstanceRegistry::InstanceInfo> instances =
+				GPlatesGui::InstanceRegistry::list_running_instances();
+		for (const GPlatesGui::LinkedWindows::Channel channel :
+			{ GPlatesGui::LinkedWindows::TIME, GPlatesGui::LinkedWindows::VIEW })
+		{
+			const QString key = (channel == GPlatesGui::LinkedWindows::TIME) ? "link_time" : "link_view";
+			if (!linked_windows)
+			{
+				result[key] = false;
+				continue;
+			}
+			const GPlatesGui::LinkedWindows::Setting &setting = linked_windows->get_setting(channel);
+			QJsonArray ranks;
+			for (std::size_t i = 0; i < instances.size(); ++i)
+			{
+				if (setting.mode == GPlatesGui::LinkedWindows::ALL ||
+					(setting.mode == GPlatesGui::LinkedWindows::SELECTED && setting.members.count(instances[i].pid)))
+				{
+					ranks.append(static_cast<int>(i + 1));
+				}
+			}
+			result[key] = linked_windows->is_linked(channel);
+			result[key + "_mode"] = GPlatesGui::LinkedWindows::mode_name(setting.mode);
+			result[key + "_windows"] = ranks;
+		}
 	}
 }
 
@@ -375,8 +415,7 @@ GPlatesGui::AgentCommandServer::execute_command(
 		// The view (time, anchor, camera, zoom, projection) and this window's links.
 		GPlatesGui::AgentViewCommands::add_view_fields(result, d_view_state.get_other_view_state());
 		result["agent_channel"] = true;
-		result["link_time"] = d_linked_windows && d_linked_windows->is_time_linked();
-		result["link_view"] = d_linked_windows && d_linked_windows->is_view_linked();
+		add_link_fields(result, d_linked_windows);
 
 		return;
 	}
@@ -389,26 +428,75 @@ GPlatesGui::AgentCommandServer::execute_command(
 			result["error"] = "Window linking is not available.";
 			return;
 		}
-		for (const char *key : { "time", "view" })
+
+		// "time" / "view": true or "all" (every window), false or "off", "selected" (the windows
+		// given by "windows": ranks as in the [N/M] title prefix, and/or "pids").
+		const std::vector<GPlatesGui::InstanceRegistry::InstanceInfo> instances =
+				GPlatesGui::InstanceRegistry::list_running_instances();
+		std::set<qint64> selected;
+		for (const QJsonValue rank_json : command.value("windows").toArray())
 		{
-			if (command.contains(key) && !command.value(key).isBool())
+			const int rank = rank_json.toInt(0);
+			if (rank < 1 || rank > static_cast<int>(instances.size()))
 			{
 				result["ok"] = false;
-				result["error"] = QString("\"%1\" must be true or false.").arg(key);
+				result["error"] = QString("\"windows\" are ranks 1 to %1 (the N in [N/M] window titles).")
+						.arg(instances.size());
 				return;
 			}
+			selected.insert(instances[rank - 1].pid);
 		}
-		if (command.contains("time"))
+		for (const QJsonValue pid_json : command.value("pids").toArray())
 		{
-			d_linked_windows->set_time_linked(command.value("time").toBool());
+			selected.insert(static_cast<qint64>(pid_json.toDouble(-1)));
 		}
-		if (command.contains("view"))
+
+		std::vector<std::pair<GPlatesGui::LinkedWindows::Channel, GPlatesGui::LinkedWindows::Setting> > changes;
+		for (const GPlatesGui::LinkedWindows::Channel channel :
+			{ GPlatesGui::LinkedWindows::TIME, GPlatesGui::LinkedWindows::VIEW })
 		{
-			d_linked_windows->set_view_linked(command.value("view").toBool());
+			const QString key = (channel == GPlatesGui::LinkedWindows::TIME) ? "time" : "view";
+			if (!command.contains(key))
+			{
+				continue;
+			}
+			const QJsonValue value = command.value(key);
+			boost::optional<GPlatesGui::LinkedWindows::Mode> mode;
+			if (value.isBool())
+			{
+				mode = value.toBool() ? GPlatesGui::LinkedWindows::ALL : GPlatesGui::LinkedWindows::OFF;
+			}
+			else
+			{
+				mode = GPlatesGui::LinkedWindows::mode_from_name(value.toString());
+			}
+			if (!mode)
+			{
+				result["ok"] = false;
+				result["error"] = QString("\"%1\" must be true, false, \"all\", \"off\" or \"selected\".").arg(key);
+				return;
+			}
+			GPlatesGui::LinkedWindows::Setting setting;
+			setting.mode = mode.get();
+			if (setting.mode == GPlatesGui::LinkedWindows::SELECTED)
+			{
+				if (selected.empty())
+				{
+					result["ok"] = false;
+					result["error"] = QString("\"%1\": \"selected\" needs \"windows\" (ranks) or \"pids\".").arg(key);
+					return;
+				}
+				setting.members = selected;
+			}
+			changes.push_back(std::make_pair(channel, setting));
 		}
+		for (const auto &change : changes)
+		{
+			d_linked_windows->set_setting(change.first, change.second);
+		}
+
 		result["ok"] = true;
-		result["link_time"] = d_linked_windows->is_time_linked();
-		result["link_view"] = d_linked_windows->is_view_linked();
+		add_link_fields(result, d_linked_windows);
 		return;
 	}
 
