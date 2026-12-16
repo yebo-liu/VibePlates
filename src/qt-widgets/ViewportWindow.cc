@@ -90,6 +90,7 @@
 #include "TaskPanel.h"
 #include "FeaturePanelDock.h"
 #include "BottomPanelAutoShow.h"
+#include "TimelineStrip.h"
 #include "VisualLayersDialog.h"
 
 #include "api/DeferredApiCall.h"
@@ -557,6 +558,7 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 	set_up_side_panels();
 
 	CommandPalette::install(*this);  // View > Command Palette (Cmd+Shift+P).
+	TimelineStrip::install_view_menu_action(*this);  // View > Show Timeline.
 
 	// Topology health: registers its issue provider (Problems panel) and adds
 	// View > Show Gaps and Overlaps.
