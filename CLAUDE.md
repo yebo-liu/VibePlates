@@ -3,7 +3,7 @@
 ## Project Overview
 VibePlates is an AI-built, agent-ready fork of GPlates, the open-source plate tectonics
 reconstruction and visualisation application (local checkout folder: `gplates_cc`; GitHub
-`yebo-liu/GPlates`, to be renamed VibePlates; still private). Most of GPlates' own docs and code
+`yebo-liu/VibePlates`, renamed from `yebo-liu/GPlates` on 2026-12-16; still private). Most of GPlates' own docs and code
 say "GPlates" and that is fine - only the app's identity is VibePlates (see "VibePlates identity").
 - Language: C++14, Qt (upstream defaults to Qt 6; this fork is built with Homebrew Qt 5.15), OpenGL
 - Build system: CMake 3.16+
