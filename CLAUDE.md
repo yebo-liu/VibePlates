@@ -523,6 +523,19 @@ velocities and, for subduction zones, overriding/subducting plates and trench ad
 read from the section's own feature (as the renderer's teeth); `KinematicViolationDetector` reads the
 stat's boundary feature, which can differ for topological lines. Matches pygplates.
 
+### Timeline strip (geological timescale under the time bar)
+`src/qt-widgets/TimelineStrip.h/.cc`, data `src/gui/GeologicalTimescale.h/.cc` (ICS chart v2026/06,
+generated from chart.ttl v2026-06.10, github.com/i-c-stratigraphy/chart, CC BY 4.0; the Ludlow end
+was corrected to 422.7; to update, regenerate the rows and check each level tiles 0-4567 Ma). Added
+under the time bar in the ReconstructionViewWidget constructor; View > Show Timeline is inserted
+after Show Stars by `TimelineStrip::install_view_menu_action()` (after setupUi). Range = the
+AnimationController start/end, old end on the left; shows eras/periods/epochs by width. Click/drag
+sets the time through `set_view_time()`, coalesced by a 15 ms timer (newest wins). Ticks: the
+selected plate's pole times and the topology hand-off ages from `RotationNavigation`
+(`get_pole_times()` / `get_hand_off_ages()`), refreshed 150 ms after focus/file/layer changes;
+clicking near a tick jumps to it exactly (hand-off + 0.2). Settings
+`gplates_cc/timeline/{visible,show_pole_times,show_hand_off_ages}`.
+
 ### Build note: Homebrew Qt 6 headers
 Homebrew links Qt 6 (`qtbase`, a dependency of qwt/vtk/...) into `/opt/homebrew/include`, which is
 an include path for GDAL etc., so `<QtCore/QtCore>` could resolve to Qt 6 and fail

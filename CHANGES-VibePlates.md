@@ -84,6 +84,15 @@ both sides and, for subduction zones, the overriding plate and trench advance/re
   `src/qt-widgets/BoundaryKinematicsWidget.h/.cc` *(new)*,
   `src/qt-widgets/ReconstructionViewWidget.cc`, `src/qt-widgets/TaskPanel.cc`, the CMakeLists.
 
+### Timeline strip
+A geological timescale under the time bar (ICS v2026/06 colours; eras, periods or epochs by
+width) for the time slider's range; click or drag to set the time. Ticks mark the selected plate's
+pole times and topology hand-off ages; click one to jump there. View > Show Timeline.
+
+- Commit: 9aaece985 (2026-12-16).
+- Files: `src/gui/GeologicalTimescale.h/.cc` *(new)*, `src/qt-widgets/TimelineStrip.h/.cc` *(new)*,
+  `src/qt-widgets/ReconstructionViewWidget.cc`, `src/qt-widgets/ViewportWindow.cc`, the CMakeLists.
+
 ### Absolute Frame Stats panel
 Live global diagnostics updated on every reconstruction: net lithospheric rotation and surface RMS
 plate velocity; optional Euler-pole markers on the globe and per-plate optimisation arrows for
