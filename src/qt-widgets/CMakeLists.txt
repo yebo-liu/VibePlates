@@ -581,6 +581,8 @@ set(srcs
     TimeDependentRasterPage.cc
     TimeDependentRasterPage.h
     TimeDependentRasterPageUi.ui
+    TimelineStrip.cc
+    TimelineStrip.h
     TopologyGeometryResolverLayerOptionsWidget.cc
     TopologyGeometryResolverLayerOptionsWidget.h
     TopologyGeometryResolverLayerOptionsWidgetUi.ui

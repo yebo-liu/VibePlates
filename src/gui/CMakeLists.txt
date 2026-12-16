@@ -140,6 +140,8 @@ set(srcs
     FullScreenMode.cc
     FullScreenMode.h
     GenericColourScheme.h
+    GeologicalTimescale.cc
+    GeologicalTimescale.h
     GeometryFocusHighlight.cc
     GeometryFocusHighlight.h
     Globe.cc

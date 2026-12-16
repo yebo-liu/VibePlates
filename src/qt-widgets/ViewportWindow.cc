@@ -85,6 +85,7 @@
 #include "FeatureSearchDock.h"
 #include "SearchResultsDockWidget.h"
 #include "TaskPanel.h"
+#include "TimelineStrip.h"
 #include "VisualLayersDialog.h"
 
 #include "api/DeferredApiCall.h"
@@ -528,6 +529,7 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 	set_up_side_panels();
 
 	CommandPalette::install(*this);  // View > Command Palette (Cmd+Shift+P).
+	TimelineStrip::install_view_menu_action(*this);  // View > Show Timeline.
 
 	// Cmd+` cycles through GPlates *instances* (separate OS processes). On press,
 	// we look up our own rank in the InstanceRegistry and activate the next one,

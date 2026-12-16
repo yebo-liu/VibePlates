@@ -45,6 +45,7 @@
 #include "AnimateControlWidget.h"
 #include "ZoomControlWidget.h"
 #include "TimeControlWidget.h"
+#include "TimelineStrip.h"
 #include "ProjectionControlWidget.h"
 #include "MapCanvas.h"
 #include "MapView.h"
@@ -310,6 +311,8 @@ GPlatesQtWidgets::ReconstructionViewWidget::ReconstructionViewWidget(
 	bars_plus_canvas_layout->setSpacing(2);
 	bars_plus_canvas_layout->setContentsMargins(0, 0, 0, 0);
 	bars_plus_canvas_layout->addWidget(awesomebar_one.release());
+	// VibePlates: the geological timeline under the time bar (View > Show Timeline).
+	bars_plus_canvas_layout->addWidget(new TimelineStrip(view_state, canvas_widget));
 
 	// Globe/Map + slider
 	QHBoxLayout *canvas_widget_layout = new QHBoxLayout();
