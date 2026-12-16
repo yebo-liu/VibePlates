@@ -19,26 +19,74 @@ been built and used on macOS (Apple Silicon, Homebrew) only. It follows GPlates 
 last merge of GPlates `main` was on 2026-12-09 (GPlates 2.6 pre-release, pyGPlates 1.1.0).
 VibePlates changes only the GPlates desktop application; for pyGPlates use the official packages.
 
-## What VibePlates adds
+## What VibePlates adds to GPlates
 
-The full list, with the files each change touches, is in [CHANGES-VibePlates.md](CHANGES-VibePlates.md).
+Everything GPlates does still works the same way, apart from a few changed shortcuts (listed under
+*Keyboard*). The full list, with the commits and files of each change, is in
+[CHANGES-VibePlates.md](CHANGES-VibePlates.md).
+
+At a glance:
+
+| | GPlates | VibePlates |
+|---|---|---|
+| Finding problems in a model | by eye, and messages in the log | Problems panel: failed topologies, gaps and overlaps, rotation-file problems, kinematic rule violations, paleomagnetic misfits |
+| Kinematics | graphs for one point (Kinematics tool) | also kinematic consistency colouring, boundary kinematics on click, plate and velocity under the mouse |
+| Global frame diagnostics | net rotation export | Live panel: net rotation, RMS velocity, trench migration, spreading rate, with time-sweep charts |
+| Paleomagnetic poles | drawn as VGPs | Pole Fit panel: misfit of every pole to the model, APWPs, paleolatitude probe |
+| Projects | `.gproj` (XML object dump) | also `.gplatesproj`: short JSON that people and AI agents can read and edit; Quick Open |
+| AI agents | - | An agent can inspect and drive a running window (opt-in) |
+| Several windows | independent | Numbered `[N/M]`, switch with 1-9, time and view linked across chosen windows |
+| Panels and dialogs | mostly separate windows | Tabs of one right-hand column (works with tiling window managers) |
+| Files edited outside the app | reloaded by hand | Reloaded automatically; unsaved files marked in the title |
 
 ### Checking plate models
 
+- **Problems panel** (Window > Show Problems, Cmd+Shift+M). A list of what is wrong with the
+  loaded model at the current time: topologies that did not resolve (and why), gaps and overlaps
+  between plate polygons, rotation-file problems (crossover mismatches, stage rates above
+  2.5 °/Myr, long-path poles, plates drawn unrotated, bad sequences), continental crust on a plate
+  it does not move with, kinematic rule violations, and paleomagnetic poles the model misses.
+  Click a problem (or press F8 / Shift+F8 for the next / previous) to go to its time, place and
+  feature. Scan...
+  checks a whole time range. View > Show Gaps and Overlaps draws gaps (red) and overlaps (orange)
+  on the globe.
 - **Kinematic consistency colouring.** A draw style that colours a plate red when it moves away
   from a convergent boundary it should be converging across (subduction zone, orogenic belt), and
   blue when it moves towards a divergent boundary it should be opening across (mid-ocean ridge,
   continental rift). Subduction zones use their `gpml:subductionPolarity` to find the overriding
-  plate. The colours can be changed in the Draw Style dialog.
-- **Absolute Frame Stats panel** (Window > Show Absolute Frame Stats). Live global diagnostics that
-  update with every reconstruction: net lithospheric rotation (°/Myr) and surface RMS plate
-  velocity (mm/yr). It can also draw each plate's Euler pole on the globe, and arrows showing which
-  way to move an oceanic plate to reduce its subduction-rule violations.
+  plate. Optional extra rules: ridge obliquity, transform faults not parallel to the relative
+  motion, plate speed, and absolute-flow subduction, each with its own switch, limit and colour.
+- **Boundary kinematics and hover readout.** The view bar shows the plate under the mouse, its
+  velocity and the value of any visible raster. Clicking a plate boundary shows its convergence
+  rate and obliquity, the plates on both sides and, for a subduction zone, the overriding plate
+  and whether the trench advances or retreats.
+- **Absolute Frame Stats panel** (Window > Show Absolute Frame Stats). Live global diagnostics
+  that update with every reconstruction: net lithospheric rotation, surface RMS plate velocity,
+  trench-orthogonal migration, median spreading rate, and subduction and ridge lengths. A time
+  sweep charts them all over a time range (Export CSV). It can also draw each plate's Euler pole,
+  and arrows showing which way to move an oceanic plate to reduce its subduction-rule violations.
+- **Pole Fit panel** (Window > Show Pole Fit). The misfit of every loaded paleomagnetic pole to
+  the model in the current reference frame, in degrees and in multiples of A95, colour-coded and
+  sortable; a plate's model apparent polar wander path with its poles and A95 circles; and a
+  paleolatitude probe.
 - **True Polar Wander layer.** A layer (added by hand) that computes the inertia tensor of the
   connected continent layers and draws the rotation pole, the continental centre of mass and the
-  TPW axis, on the globe and in map views.
+  TPW axis.
 - **Feature Search panel** (Cmd+F). Find features by type, name, plate ID, feature ID or
-  description; clicking a result selects the feature and, if needed, moves to a time when it exists.
+  description; clicking a result selects the feature and, if needed, moves to a time when it
+  exists.
+
+### Moving through time and rotations
+
+- **Timeline** under the time bar (View > Show Timeline): the geological timescale in ICS colours;
+  click or drag to set the time. Ticks mark the selected plate's pole times and its topology
+  hand-off ages.
+- **Rotation navigation.** `[` and `]` step to the selected plate's pole times, `{` and `}` to its
+  topology hand-off ages. The rotation windows follow the selected plate, and a Rate column
+  (°/Myr) in the rotation sequence editor flags spikes. The sequence editor no longer blocks the
+  rest of the window, so you can change the time while editing.
+- **Command palette** (Cmd+Shift+P). Run any menu command, tool, layer toggle or project by typing
+  part of its name. `t 250` goes to 250 Ma, `a 701` sets the anchor plate, `p 101` finds plate 101.
 
 ### Projects that people and agents can edit
 
@@ -47,37 +95,58 @@ The full list, with the files each change touches, is in [CHANGES-VibePlates.md]
   tree, and the anchor plate. Open one from File > Open Project, the command line, drag and drop,
   or a double-click in Finder; File > Save Project As writes every setting, so a saved project also
   documents the format. Classic `.gproj` projects still work.
-- **Quick Open Project** (File menu, Cmd+Shift+O). A searchable list of the projects in one folder
-  and its immediate subfolders; Return opens the project in this window, Cmd+Return in a new one.
+- **Quick Open Project** (Cmd+Shift+O). A searchable list of the projects in one folder and its
+  immediate subfolders; Return opens the project in this window, Cmd+Return in a new one.
+- **Files changed on disk.** A loaded file that another program changes is reloaded automatically
+  (VibePlates asks first if you have also edited it). The window title shows "•" while files are
+  unsaved, and File > Save All Changed Files (Option+Cmd+S) saves them all.
 - The window title shows the project's name.
 
-### Agents driving a running VibePlates
+### AI agents driving a running VibePlates
 
-Every running VibePlates watches a per-process command file. An agent (or a script) finds the
-running instances, writes a JSON command such as `info`, `save_project_manifest` or
-`load_project_manifest`, and reads the JSON result - no GUI automation. On macOS the files live in
-`~/Library/Application Support/VibePlates/VibePlates/` (`instances/<pid>.json` and
-`agent-commands/<pid>/`). The protocol is described in
+Window > Allow AI Agents to Control This Window (off by default) lets an agent or a script talk to
+that window through files, without GUI automation. The agent finds the running windows, writes a
+JSON command and reads the JSON result. Commands report what is loaded (`info`), save or load a
+`.gplatesproj` project, set the time, anchor plate, projection and view (`set_time`, `set_anchor`,
+`set_projection`, `focus`, `get_view`), reload files, take a screenshot, link windows, list the
+problems the Problems panel finds and hand the user a review list, and report the pole fit. On
+macOS the files live in `~/Library/Application Support/VibePlates/VibePlates/`. The protocol is
+described in
 [CLAUDE.md, *Agent command channel*](CLAUDE.md#agent-command-channel-drive-a-running-instance-from-the-cli)
 and in the header of [src/gui/AgentCommandServer.h](src/gui/AgentCommandServer.h). A typical
 workflow: the agent saves the user's project, edits the JSON, and loads it back.
 
 ### Several windows side by side
 
-- Each running VibePlates is numbered: the window title starts with `[N]`. The keys 1-9 bring the
-  N-th instance to the front, and Cmd+` cycles through instances.
-- The Layers window is a panel docked on the right (Window > Show Layers). Layers, Feature Search
-  and Absolute Frame Stats share one tabbed column, and panels can be resized even in narrow
-  (tiled) windows; their width is remembered.
+- **Numbered windows.** Each window's title starts with `[N/M]` (window N of M running). The keys
+  1-9 bring window N to the front, and Cmd+` cycles through them.
+- **Linked windows.** Window > Link Time and Window > Link View keep the reconstruction time, or
+  the view (centre and zoom), the same across windows: Off, All Windows, or only the windows you
+  tick. Each window keeps its own projection and layers, so you can compare two models, or a globe
+  and a map, at the same time and place.
+- **One panel column instead of floating windows.** Layers, the Task Panel (as the Feature tab),
+  Feature Search, Absolute Frame Stats, Problems and Pole Fit are tabs of one right-hand column,
+  and so are the Style, Rotations, Poles, Properties, Files, Log and Animate dialogs. A tiling
+  window manager no longer gets extra windows. Panels can be resized even in narrow windows, and
+  their width is remembered. The bottom Clicked / Topology Sections panel opens only when needed.
+
+### Keyboard
+
+- `T` = Reconstruct to Time and Cmd+T = Split Feature (swapped from GPlates).
+- `1`-`9` switch between windows instead of choosing a tool workflow tab (tools keep their letter
+  shortcuts). Return or Escape in the reconstruction time box returns to the globe or map, so the
+  number keys work again.
+- `[` / `]` and `{` / `}` step through rotations (see above); rotating the camera moved to
+  Cmd+[ / Cmd+].
+- The topology tools' `R` (Remove) works (Adjust Pole Estimate moved to `K`), and `W` or
+  Cmd+Return applies a topology edit. Redo is also Shift+Cmd+Z.
 
 ### Smaller changes
 
-- `T` = Reconstruct to Time and Cmd+T = Split Feature (swapped from GPlates). Return or Escape in
-  the reconstruction time box returns to the globe or map, so the number keys work again.
-- The topology tools' `R` (Remove) shortcut works (Adjust Pole Estimate moved to `K`), and `W` or
-  Cmd+Return applies a topology edit.
 - When switching map projections, the map view always repaints, and a projection that PROJ
-  rejects is reported in the log and leaves the previous projection in place.
+  rejects is reported in the log and leaves the previous projection in place. With PROJ 9.9, points
+  at some latitudes of the Robinson map no longer count as off the map (PROJ's inverse is a few
+  metres out there).
 - VibePlates keeps its own preferences, separate from an installed GPlates. On its first start it
   copies an existing GPlates user's preferences (recent sessions, draw styles and so on); the GPlates
   preferences are left untouched.
@@ -89,13 +158,13 @@ VibePlates is built with Homebrew and Qt 5 (GPlates' own build instructions in `
 conda; they still apply to the other platforms).
 
 ```sh
-brew install cmake qt@5 qwt boost boost-python3 cgal gdal proj glew python@3.15
+brew install cmake qt@5 boost boost-python3 cgal gdal proj glew python@3.15
+QWT=/path/to/qwt-6.3.0-qt5/lib/qwt.framework   # Qwt built for Qt 5 - see the notes below
 git clone https://github.com/yebo-liu/VibePlates.git && cd VibePlates
 cmake -S . -B build -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_PREFIX_PATH=/opt/homebrew/opt/qt@5 -DQT_DIR=/opt/homebrew/opt/qt@5/lib/cmake/Qt5 \
   -DPython3_EXECUTABLE=/opt/homebrew/bin/python3.15 \
-  -DQWT_INCLUDE_DIR=/opt/homebrew/opt/qwt/lib/qwt.framework/Headers \
-  -DQWT_LIBRARY=/opt/homebrew/opt/qwt/lib/qwt.framework
+  -DQWT_INCLUDE_DIR=$QWT/Headers -DQWT_LIBRARY=$QWT
 make -C build -j8 gplates
 open build/bin/VibePlates.app
 ```
@@ -111,8 +180,12 @@ Notes:
   matching interpreter
   (`cmake -U '_Python3_*' -U 'Python3_*' -DPython3_EXECUTABLE=/opt/homebrew/bin/python3.XY build`),
   otherwise VibePlates starts with "Python Initialization Failed".
-- Homebrew's `qwt` is built against Qt 6. VibePlates links it anyway; it is only used by the
-  kinematics graphs.
+- Qwt must be built for Qt 5. Homebrew's `qwt` is built against Qt 6, and linking it loads both
+  Qt 5 and Qt 6 into VibePlates ("Class ... is implemented in both" at startup, and crashes).
+  Build Qwt 6.3.0 from source with Qt 5's `qmake` (`/opt/homebrew/opt/qt@5/bin/qmake`), with
+  `QWT_INSTALL_PREFIX` set and the Designer plugin turned off in `qwtconfig.pri`, then
+  `make && make install`, and make the framework's install name absolute with
+  `install_name_tool -id`. Check with `otool -L build/bin/VibePlates.app/Contents/MacOS/VibePlates`.
 
 ## Credits
 

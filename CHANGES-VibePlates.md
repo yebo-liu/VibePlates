@@ -175,11 +175,11 @@ Each running instance watches `<AppDataLocation>/agent-commands/<pid>/command.js
 ## Several windows
 
 ### Linked windows
-Window > Link Time Across Windows / Link View Across Windows keep the reconstruction time and the
-camera in step across running instances. Window > Link Time / Link View: Off, All Windows (also
-windows opened later), or only the windows you tick; the setting is shared by all windows and
-remembered; the first change is sent at once. Commit 9ed5c5b4d (2026-12-16), group-wide links
-6da2d2c06, chosen windows 2026-12-16. Files: `src/gui/LinkedWindows.h/.cc` *(new)*,
+Window > Link Time and Window > Link View keep the reconstruction time, or the view (centre and
+zoom; globe orientation between globes), the same across running instances: Off, All Windows (also
+windows opened later), or only the windows you tick. The setting is shared by all windows and
+remembered; the first change is sent at once. Commits 9ed5c5b4d (2026-12-16, per-window links),
+6da2d2c06 (links apply to all windows), 887714447 (Off / All Windows / ticked windows). Files: `src/gui/LinkedWindows.h/.cc` *(new)*,
 `src/gui/InstanceRegistry.h/.cc`, `src/qt-widgets/ViewportWindow.cc`. Agent command
 `set_projection` (`src/gui/AgentViewCommands.cc`). Map round-trip threshold for PROJ 9.9's Robinson
 inverse (`src/gui/MapProjection.cc`).
