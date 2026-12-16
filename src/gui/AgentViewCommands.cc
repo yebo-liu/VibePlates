@@ -516,6 +516,39 @@ namespace
 
 
 	void
+	execute_set_projection(
+			const QJsonObject &command,
+			QJsonObject &result,
+			GPlatesQtWidgets::ViewportWindow &viewport_window)
+	{
+		const GPlatesGui::MapProjection::Type types[] = {
+			GPlatesGui::MapProjection::ORTHOGRAPHIC,
+			GPlatesGui::MapProjection::RECTANGULAR,
+			GPlatesGui::MapProjection::MERCATOR,
+			GPlatesGui::MapProjection::MOLLWEIDE,
+			GPlatesGui::MapProjection::ROBINSON
+		};
+
+		const QString name = command.value("projection").toString().trimmed().toLower();
+		QStringList names;
+		for (const GPlatesGui::MapProjection::Type type : types)
+		{
+			names << projection_name(type);
+			if (name == projection_name(type))
+			{
+				// The same call the projection box in the view bar makes (orthographic = globe).
+				viewport_window.get_view_state().get_viewport_projection().set_projection_type(type);
+				result["ok"] = true;
+				GPlatesGui::AgentViewCommands::add_view_fields(result, viewport_window);
+				return;
+			}
+		}
+
+		fail(result, QString("set_projection needs \"projection\": one of %1.").arg(names.join(", ")));
+	}
+
+
+	void
 	execute_focus(
 			const QJsonObject &command,
 			QJsonObject &result,
@@ -972,7 +1005,8 @@ namespace
 QStringList
 GPlatesGui::AgentViewCommands::command_names()
 {
-	return QStringList() << "set_time" << "set_anchor" << "focus" << "get_view" << "reload" << "screenshot";
+	return QStringList() << "set_time" << "set_anchor" << "focus" << "set_projection" << "get_view" << "reload"
+			<< "screenshot";
 }
 
 
@@ -994,6 +1028,10 @@ GPlatesGui::AgentViewCommands::execute(
 	else if (command_name == "focus")
 	{
 		execute_focus(command, result, viewport_window);
+	}
+	else if (command_name == "set_projection")
+	{
+		execute_set_projection(command, result, viewport_window);
 	}
 	else if (command_name == "get_view")
 	{

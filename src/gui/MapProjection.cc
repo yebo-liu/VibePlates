@@ -9,6 +9,7 @@
  * 
  * Copyright (C) 2008, 2009 The Geological Survey of Norway
  * Copyright (C) 2010 The University of Sydney, Australia
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *
@@ -49,7 +50,12 @@ namespace
 	
 	// The distance threshold in map projected space (after scaling) for comparing original (x, y)
 	// with inverted and forward transformed (x, y).
-	const double CHECK_FORWARD_TRANFORM_MAP_SPACE_DELTA_THRESHOLD = 1e-6;
+	//
+	// VibePlates: was 1e-6. PROJ 9.9's Robinson inverse is off by up to ~2 m (2e-5 after scaling) at
+	// some whole latitudes (eg, 20, 40, 55 degrees), so points there counted as off the map (eg, the
+	// camera position after centring on such a latitude, which also stopped the view link). 1e-4
+	// (about 10 m) still rejects points off the map, whose round trip misses by far more.
+	const double CHECK_FORWARD_TRANFORM_MAP_SPACE_DELTA_THRESHOLD = 1e-4;
 
 	struct MapProjectionParameters 
 	{

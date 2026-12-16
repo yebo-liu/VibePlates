@@ -176,13 +176,16 @@ Each running instance watches `<AppDataLocation>/agent-commands/<pid>/command.js
 
 ### Linked windows
 Window > Link Time Across Windows / Link View Across Windows keep the reconstruction time and the
-camera in step across running instances. Commit 9ed5c5b4d (2026-12-16). Files:
-`src/gui/LinkedWindows.h/.cc` *(new)*, `src/gui/InstanceRegistry.h/.cc`,
-`src/qt-widgets/ViewportWindow.cc`.
+camera in step across running instances. A link is on or off for all windows at once and is
+remembered for windows started later; the first change is sent at once. Commit 9ed5c5b4d
+(2026-12-16), group-wide links 2026-12-16. Files: `src/gui/LinkedWindows.h/.cc` *(new)*,
+`src/gui/InstanceRegistry.h/.cc`, `src/qt-widgets/ViewportWindow.cc`. Agent command
+`set_projection` (`src/gui/AgentViewCommands.cc`). Map round-trip threshold for PROJ 9.9's Robinson
+inverse (`src/gui/MapProjection.cc`).
 
 ### Instance registry, numbered windows, switching between instances
 Each instance registers itself (`<AppDataLocation>/instances/<pid>.json`); window titles start
-with `[N]`; keys 1-9 (and Option+1-9) raise the N-th instance (replacing GPlates' 1-9 canvas-tool
+with `[N/M]` (window N of M running; `[N]` before 2026-12-16); keys 1-9 (and Option+1-9) raise the N-th instance (replacing GPlates' 1-9 canvas-tool
 workflow tabs); Cmd+` cycles instances; the window title lists the loaded files when no project is
 open.
 

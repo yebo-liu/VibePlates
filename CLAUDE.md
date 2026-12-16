@@ -184,7 +184,7 @@ first (saving it to recent sessions).
 Window title / project identity: a session loaded from a manifest, or saved to one with Save
 Project As, is *known by* that manifest - `SessionManagement::set_project_manifest_filename()`,
 which emits the same `changed_project_filename` signal a `.gproj` does, so the window title
-shows the project's name (`[N] GPlates (version) - Name`, without the extension) and the
+shows the project's name (`[N/M] VibePlates (version) - Name`, without the extension) and the
 instance registry / agent `info` report it as `project_path`
 (`SessionManagement::get_current_project_filename()` covers both kinds). It ends when the
 session is cleared or another project/session is loaded. It is still not a scribe project:
@@ -248,7 +248,8 @@ written while off never run.
 1. **Discover instances**: read `~/Library/Application Support/VibePlates/VibePlates/instances/<pid>.json`
    (InstanceRegistry: `pid`, `started_at`, `project_path`, `agent_channel`, `link_time`,
    `link_view`; written with QSaveFile because other instances delete entries they cannot parse).
-   Skip dead PIDs (`kill -0`). Rank by `started_at` ascending = the `[N]` prefix in window titles.
+   Skip dead PIDs (`kill -0`). Rank by `started_at` ascending = the N of the `[N/M]` prefix in
+   window titles (M = number of running instances).
    (Builds before the VibePlates rename used `.../GPlates/GPlates/` and had no `agent_channel`
    field - the channel was always on.)
 2. **Send a command** (atomic write: temp file in the same dir, then `mv`) to
@@ -268,7 +269,10 @@ written while off never run.
      already marked unsaved are skipped unless `force`).
    - `screenshot {path .png, width?, height?}` → `path`, `width`, `height` (renders the active
      view with `GlobeAndMapWidget::render_to_qimage` on opaque black, as on screen).
-   - `link {time?, view?}` → `link_time`, `link_view` (see Linked windows).
+   - `set_projection {projection}` (orthographic = globe | rectangular | mercator | mollweide |
+     robinson; the projection box's call) → the `get_view` fields.
+   - `link {time?, view?}` → `link_time`, `link_view`; turns the links on/off in every window (see
+     Linked windows).
    - `get_issues {begin?, end?, step?, provider?, grid_spacing?, show_overlay?}` → `providers[]`
      (`name`, `issues[]` with id/category/severity/title/detail/time/lat/lon/feature_id/plate_id/
      magnitude), `topology_summaries[]` (src/gui/AgentIssueCommands.h/.cc).
@@ -306,8 +310,9 @@ project open in this window is shown in bold. `.gprojxml` is now also accepted b
 
 ### Switching between instances (number keys)
 `ViewportWindow::install_instance_switch_shortcuts()`: the plain keys 1-9 (and Option+1-9) raise the
-N-th running GPlates instance - N is the `[N]` prefix in window titles (InstanceRegistry,
-ordered by start time). This replaces upstream's 1-9 = select canvas tool workflow tab
+N-th running VibePlates instance - the N of the `[N/M]` prefix in window titles (InstanceRegistry,
+ordered by start time; M = how many are running, recounted on registry changes and when a window
+becomes active, since a crashed instance leaves its entry behind). This replaces upstream's 1-9 = select canvas tool workflow tab
 (`set_up_canvas_workflow_shortcuts()` is no longer called; tools keep their letter shortcuts).
 Text fields and spin boxes still get typed digits (they claim plain keys via ShortcutOverride).
 `0` is still Reset Zoom. Because a focused spin box keeps the digits, pressing
@@ -377,14 +382,23 @@ as the app's own name (GPlates formats such as GPML keep their names).
 - `README.md` is VibePlates' README; GPlates' own README is `README-GPlates.md`.
 
 ### Linked windows (Window > Link Time / Link View Across Windows)
-`src/gui/LinkedWindows.h/.cc`, independent of the agent opt-in, per window and not saved. Linked
-instances write `<AppData>/linked-windows/{time,view}.json` atomically (`pid`, `seq`, value) and
-watch that folder only while a link is on. Applied changes are guarded and echo-checked so they
-are never re-published; publishing is throttled (time 100 ms, view 50 ms, always ending with the
-latest value). Turning a link on adopts the shared state if another running instance has the same
-link on, otherwise publishes its own. Registry fields are set with
-`InstanceRegistry::set_self_entry_field()` and survive `write_self_entry()`. Map-view linking is
-implemented but was only tested globe-to-globe.
+`src/gui/LinkedWindows.h/.cc`, independent of the agent opt-in. **A link is on or off for all
+windows** (2026-12-16; it used to be per window, and ticking it in one window did nothing until the
+other window ticked it too): the menu action and the agent `link` command apply it here
+(`apply_time_link()`/`apply_view_link()`), then write `<AppData>/linked-windows/links.json`
+(`pid`, `seq`, `time`, `view`), which every instance watches all the time and applies; it is also
+read at startup, so windows started later join (the setting is remembered). Linked instances
+write `{time,view}.json` in the same folder atomically (`pid`, `seq`, value). Applied changes are
+guarded and echo-checked so they are never re-published; publishing is throttled (time 100 ms,
+view 50 ms): the first change is sent at once, later ones at most once per interval, and the last
+one always. Turning a link on adopts the shared state if another running instance has the same
+link on, otherwise publishes its own (links.json is written after that, so joining windows find
+the leader's time/view). Registry fields are set with `InstanceRegistry::set_self_entry_field()`
+and survive `write_self_entry()`. Tested globe/map in all directions, incl. a MyModel time scrub
+(the follower ends on the last time ~0.5 s after the leader). A map view whose centre is off the
+map shares nothing (no centre). With PROJ 9.9 Robinson's inverse misses by ~2 m at some whole
+latitudes, so `MapProjection`'s round-trip threshold is 1e-4 (was 1e-6), else those points (eg,
+the centre after focusing on 20N) counted as off the map.
 
 ### Files changed on disk reload automatically (LoadedFileWatcher)
 `src/gui/LoadedFileWatcher.h/.cc`, owned by `FileIOFeedback`; it hooks `FileIOFeedback::save_file`

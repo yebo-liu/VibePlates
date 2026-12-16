@@ -43,6 +43,7 @@
 #include <QDropEvent>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QHeaderView>
 #include <QInputDialog>
 #include <QKeySequence>
@@ -501,6 +502,19 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 					&ViewportWindow::refresh_instance_rank);
 		}
 	}
+	// An instance that crashed leaves its registry entry behind (no folder change to notice), so
+	// also recount whenever this window becomes active.
+	QObject::connect(
+			static_cast<QGuiApplication *>(QCoreApplication::instance()),
+			&QGuiApplication::applicationStateChanged,
+			this,
+			[this](Qt::ApplicationState state)
+			{
+				if (state == Qt::ApplicationActive)
+				{
+					refresh_instance_rank();
+				}
+			});
 	// Remove the registry entry on clean shutdown.
 	QObject::connect(
 			QCoreApplication::instance(),
@@ -2142,13 +2156,18 @@ GPlatesQtWidgets::ViewportWindow::set_window_title(
 		}
 	}
 
-	// Prepend "[N] " where N is this process's 1-based rank in the sorted
-	// list of running GPlates instances. Skipped if the registry has not
-	// yet been written (e.g. extremely early during construction).
-	const boost::optional<int> rank = GPlatesGui::InstanceRegistry::current_process_rank();
-	if (rank)
+	// Prepend "[N/M] " where N is this process's 1-based rank in the sorted list of running
+	// instances (the number key that switches to it) and M is how many are running. Skipped if
+	// the registry has not yet been written (e.g. extremely early during construction).
+	const std::vector<GPlatesGui::InstanceRegistry::InstanceInfo> instances =
+			GPlatesGui::InstanceRegistry::list_running_instances();
+	for (std::size_t i = 0; i < instances.size(); ++i)
 	{
-		window_title.prepend(QString("[%1] ").arg(rank.get()));
+		if (instances[i].pid == QCoreApplication::applicationPid())
+		{
+			window_title.prepend(QString("[%1/%2] ").arg(i + 1).arg(instances.size()));
+			break;
+		}
 	}
 
 	// A leading bullet while any loaded file has changes made in VibePlates that are not saved

@@ -110,10 +110,16 @@ namespace GPlatesGui
 
 	public Q_SLOTS:
 
+		/**
+		 * Turns the time link on or off in every running window (not just this one): the
+		 * setting is written to the shared folder, which all windows watch, and is remembered
+		 * for windows started later.
+		 */
 		void
 		set_time_linked(
 				bool linked);
 
+		//! Turns the view link on or off in every running window (see @a set_time_linked).
 		void
 		set_view_linked(
 				bool linked);
@@ -127,10 +133,10 @@ namespace GPlatesGui
 		handle_local_view_changed();
 
 		void
-		publish_time();
+		handle_publish_time_timeout();
 
 		void
-		publish_view();
+		handle_publish_view_timeout();
 
 		void
 		read_shared_state();
@@ -154,8 +160,29 @@ namespace GPlatesGui
 				const ViewSnapshot &a,
 				const ViewSnapshot &b);
 
+		//! Turns the time link on/off in this window only (eg, when another window changed it).
 		void
-		update_watcher();
+		apply_time_link(
+				bool linked);
+
+		//! Turns the view link on/off in this window only.
+		void
+		apply_view_link(
+				bool linked);
+
+		//! Writes this window's link settings to the shared file (for all other windows).
+		void
+		write_links();
+
+		//! Applies the shared link settings (if any) to this window - at startup.
+		void
+		read_initial_links();
+
+		void
+		publish_time();
+
+		void
+		publish_view();
 
 		void
 		apply_time(
@@ -190,6 +217,7 @@ namespace GPlatesGui
 
 		//! Empty if the shared folder could not be determined.
 		QString d_shared_dir;
+		//! Watches the shared folder (always, so link settings changed in another window arrive).
 		QFileSystemWatcher *d_watcher;
 
 		//! True while applying a change received from another window (so it is not re-published).
@@ -202,12 +230,17 @@ namespace GPlatesGui
 		//! The last (pid, seq) read from each shared file, so each change is applied once.
 		QString d_last_read_time_stamp;
 		QString d_last_read_view_stamp;
+		QString d_last_read_links_stamp;
 
 		//! Per-process counter put in every published state.
 		qint64 d_seq;
 
+		//! Publishing is throttled: the first change is sent at once, later ones at most once per
+		//! interval (while the timer runs), and the last one is always sent when it expires.
 		QTimer d_publish_time_timer;
 		QTimer d_publish_view_timer;
+		bool d_time_publish_pending;
+		bool d_view_publish_pending;
 		QTimer d_read_timer;
 	};
 }

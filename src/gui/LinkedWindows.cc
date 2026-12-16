@@ -67,10 +67,12 @@ namespace
 	const char *SHARED_SUBDIR = "linked-windows";
 	const char *TIME_CHANNEL = "time";
 	const char *VIEW_CHANNEL = "view";
+	//! The link settings themselves (shared by all windows, remembered for windows started later).
+	const char *LINKS_CHANNEL = "links";
 	const char *LINK_TIME_REGISTRY_KEY = "link_time";
 	const char *LINK_VIEW_REGISTRY_KEY = "link_view";
 
-	//! Publish local changes at most this often (the last change is always published).
+	//! Publish local changes at most this often (the first change at once, the last one always).
 	const int PUBLISH_TIME_INTERVAL_MS = 100;
 	const int PUBLISH_VIEW_INTERVAL_MS = 50;
 
@@ -108,7 +110,9 @@ GPlatesGui::LinkedWindows::LinkedWindows(
 	d_view_linked(false),
 	d_watcher(NULL),
 	d_applying_remote_change(false),
-	d_seq(0)
+	d_seq(0),
+	d_time_publish_pending(false),
+	d_view_publish_pending(false)
 {
 	const QString base_dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
 	if (!base_dir.isEmpty())
@@ -119,11 +123,11 @@ GPlatesGui::LinkedWindows::LinkedWindows(
 	d_link_time_action->setObjectName("action_Link_Time_Across_Windows");
 	d_link_time_action->setCheckable(true);
 	d_link_time_action->setStatusTip(tr(
-			"Changing the reconstruction time here changes it in every GPlates window that also links time"));
+			"Changing the reconstruction time in one window changes it in every window (on or off for all windows)"));
 	d_link_view_action->setObjectName("action_Link_View_Across_Windows");
 	d_link_view_action->setCheckable(true);
 	d_link_view_action->setStatusTip(tr(
-			"Moving or zooming the view here does the same in every GPlates window that also links the view"));
+			"Moving or zooming the view in one window does the same in every window (on or off for all windows)"));
 	d_link_time_action->setEnabled(!d_shared_dir.isEmpty());
 	d_link_view_action->setEnabled(!d_shared_dir.isEmpty());
 	QObject::connect(d_link_time_action, &QAction::toggled, this, &LinkedWindows::set_time_linked);
@@ -131,10 +135,10 @@ GPlatesGui::LinkedWindows::LinkedWindows(
 
 	d_publish_time_timer.setSingleShot(true);
 	d_publish_time_timer.setInterval(PUBLISH_TIME_INTERVAL_MS);
-	QObject::connect(&d_publish_time_timer, &QTimer::timeout, this, &LinkedWindows::publish_time);
+	QObject::connect(&d_publish_time_timer, &QTimer::timeout, this, &LinkedWindows::handle_publish_time_timeout);
 	d_publish_view_timer.setSingleShot(true);
 	d_publish_view_timer.setInterval(PUBLISH_VIEW_INTERVAL_MS);
-	QObject::connect(&d_publish_view_timer, &QTimer::timeout, this, &LinkedWindows::publish_view);
+	QObject::connect(&d_publish_view_timer, &QTimer::timeout, this, &LinkedWindows::handle_publish_view_timeout);
 	d_read_timer.setSingleShot(true);
 	d_read_timer.setInterval(READ_DELAY_MS);
 	QObject::connect(&d_read_timer, &QTimer::timeout, this, &LinkedWindows::read_shared_state);
@@ -171,11 +175,78 @@ GPlatesGui::LinkedWindows::LinkedWindows(
 	// next registry update (eg, when the agent channel records its state).
 	GPlatesGui::InstanceRegistry::set_self_entry_field(LINK_TIME_REGISTRY_KEY, false, false/*write*/);
 	GPlatesGui::InstanceRegistry::set_self_entry_field(LINK_VIEW_REGISTRY_KEY, false, false/*write*/);
+
+	// Watch the shared folder all the time: a link turned on or off in any window applies to
+	// every window.
+	if (!d_shared_dir.isEmpty())
+	{
+		QDir().mkpath(d_shared_dir);
+		d_watcher = new QFileSystemWatcher(this);
+		d_watcher->addPath(d_shared_dir);
+		QObject::connect(
+				d_watcher,
+				&QFileSystemWatcher::directoryChanged,
+				this,
+				[this]()
+				{
+					if (!d_read_timer.isActive())
+					{
+						d_read_timer.start();
+					}
+				});
+
+		// Join the links that are on (once the main window is fully constructed).
+		QTimer::singleShot(0, this, [this]() { read_initial_links(); });
+	}
 }
 
 
 void
 GPlatesGui::LinkedWindows::set_time_linked(
+		bool linked)
+{
+	apply_time_link(linked);
+	write_links();
+}
+
+
+void
+GPlatesGui::LinkedWindows::set_view_linked(
+		bool linked)
+{
+	apply_view_link(linked);
+	write_links();
+}
+
+
+void
+GPlatesGui::LinkedWindows::write_links()
+{
+	// Written after the link was applied here, so a window that joins because of this file finds
+	// this window's time/view already shared.
+	QJsonObject state;
+	state["time"] = d_time_linked;
+	state["view"] = d_view_linked;
+	write_state(LINKS_CHANNEL, state);
+}
+
+
+void
+GPlatesGui::LinkedWindows::read_initial_links()
+{
+	const boost::optional<QJsonObject> links = read_state(LINKS_CHANNEL);
+	if (!links)
+	{
+		return;
+	}
+	d_last_read_links_stamp = stamp_of(links.get());
+	apply_time_link(links->value("time").toBool(false));
+	apply_view_link(links->value("view").toBool(false));
+}
+
+
+void
+GPlatesGui::LinkedWindows::apply_time_link(
 		bool linked)
 {
 	if (linked && d_shared_dir.isEmpty())
@@ -193,7 +264,6 @@ GPlatesGui::LinkedWindows::set_time_linked(
 
 	d_time_linked = linked;
 	GPlatesGui::InstanceRegistry::set_self_entry_field(LINK_TIME_REGISTRY_KEY, linked);
-	update_watcher();
 
 	if (linked)
 	{
@@ -206,13 +276,14 @@ GPlatesGui::LinkedWindows::set_time_linked(
 	else
 	{
 		d_publish_time_timer.stop();
+		d_time_publish_pending = false;
 		d_last_received_time = boost::none;
 	}
 }
 
 
 void
-GPlatesGui::LinkedWindows::set_view_linked(
+GPlatesGui::LinkedWindows::apply_view_link(
 		bool linked)
 {
 	if (linked && d_shared_dir.isEmpty())
@@ -230,7 +301,6 @@ GPlatesGui::LinkedWindows::set_view_linked(
 
 	d_view_linked = linked;
 	GPlatesGui::InstanceRegistry::set_self_entry_field(LINK_VIEW_REGISTRY_KEY, linked);
-	update_watcher();
 
 	if (linked)
 	{
@@ -242,38 +312,8 @@ GPlatesGui::LinkedWindows::set_view_linked(
 	else
 	{
 		d_publish_view_timer.stop();
+		d_view_publish_pending = false;
 		d_last_received_view = boost::none;
-	}
-}
-
-
-void
-GPlatesGui::LinkedWindows::update_watcher()
-{
-	const bool need_watcher = d_time_linked || d_view_linked;
-
-	if (need_watcher && !d_watcher)
-	{
-		QDir().mkpath(d_shared_dir);
-		d_watcher = new QFileSystemWatcher(this);
-		d_watcher->addPath(d_shared_dir);
-		QObject::connect(
-				d_watcher,
-				&QFileSystemWatcher::directoryChanged,
-				this,
-				[this]()
-				{
-					if (!d_read_timer.isActive())
-					{
-						d_read_timer.start();
-					}
-				});
-	}
-	else if (!need_watcher && d_watcher)
-	{
-		delete d_watcher;
-		d_watcher = NULL;
-		d_read_timer.stop();
 	}
 }
 
@@ -296,8 +336,23 @@ GPlatesGui::LinkedWindows::handle_local_time_changed()
 		d_last_received_time = boost::none;
 	}
 
-	if (!d_publish_time_timer.isActive())
+	if (d_publish_time_timer.isActive())
 	{
+		d_time_publish_pending = true; // Sent when the interval ends.
+		return;
+	}
+	publish_time();
+	d_publish_time_timer.start();
+}
+
+
+void
+GPlatesGui::LinkedWindows::handle_publish_time_timeout()
+{
+	if (d_time_publish_pending)
+	{
+		d_time_publish_pending = false;
+		publish_time();
 		d_publish_time_timer.start();
 	}
 }
@@ -320,8 +375,23 @@ GPlatesGui::LinkedWindows::handle_local_view_changed()
 		d_last_received_view = boost::none;
 	}
 
-	if (!d_publish_view_timer.isActive())
+	if (d_publish_view_timer.isActive())
 	{
+		d_view_publish_pending = true; // Sent when the interval ends.
+		return;
+	}
+	publish_view();
+	d_publish_view_timer.start();
+}
+
+
+void
+GPlatesGui::LinkedWindows::handle_publish_view_timeout()
+{
+	if (d_view_publish_pending)
+	{
+		d_view_publish_pending = false;
+		publish_view();
 		d_publish_view_timer.start();
 	}
 }
@@ -388,6 +458,18 @@ GPlatesGui::LinkedWindows::publish_view()
 void
 GPlatesGui::LinkedWindows::read_shared_state()
 {
+	// A link turned on or off in another window.
+	const boost::optional<QJsonObject> links = read_state(LINKS_CHANNEL);
+	if (links && stamp_of(links.get()) != d_last_read_links_stamp)
+	{
+		d_last_read_links_stamp = stamp_of(links.get());
+		if (!is_from_this_process(links.get()))
+		{
+			apply_time_link(links->value("time").toBool(false));
+			apply_view_link(links->value("view").toBool(false));
+		}
+	}
+
 	if (d_time_linked)
 	{
 		const boost::optional<QJsonObject> state = read_state(TIME_CHANNEL);
