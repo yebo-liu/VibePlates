@@ -5,7 +5,7 @@ VibePlates is an AI-built, agent-ready fork of GPlates, the open-source plate te
 reconstruction and visualisation application (local checkout folder: `gplates_cc`; GitHub
 `yebo-liu/VibePlates`, renamed from `yebo-liu/GPlates` on 2026-12-16; still private). Most of GPlates' own docs and code
 say "GPlates" and that is fine - only the app's identity is VibePlates (see "VibePlates identity").
-- Language: C++14, Qt (upstream defaults to Qt 6; this fork is built with Homebrew Qt 5.15), OpenGL
+- Language: C++14, Qt (built with Homebrew Qt 6 since 2026-12-17; Qt 5.15 still builds), OpenGL
 - Build system: CMake 3.16+
 - Key dependencies: Qt 5.15 or 6, Boost, CGAL, GDAL, PROJ, GLEW, Qwt, ZLIB, Python (required)
 
@@ -559,33 +559,37 @@ selected plate's pole times and the topology hand-off ages from `RotationNavigat
 clicking near a tick jumps to it exactly (hand-off + 0.2). Settings
 `gplates_cc/timeline/{visible,show_pole_times,show_hand_off_ages}`.
 
-### Build note: Homebrew Qt 6 headers
-Homebrew links Qt 6 (`qtbase`, a dependency of qwt/vtk/...) into `/opt/homebrew/include`, which is
-an include path for GDAL etc., so `<QtCore/QtCore>` could resolve to Qt 6 and fail
-("division by zero in preprocessor expression" at `QT_CONFIG(...)`). `src/CMakeLists.txt` puts the
-Qt 5 keg's `include/` first (`GPLATES_QT5_PREFIX`). Other Homebrew-upgrade breakages seen
-(2026-12-05): GDAL 3.13 made `GDALDriver::GetMetadata()` return `CSLConstList`
-(GdalRasterWriter.cc now uses that type); and when `boost-python3` moves to a newer Python
-(`libboost_python3XY`), GPlates must be reconfigured for the same Python
+### Build: Qt 6 (Homebrew)
+Since 2026-12-17 the fork is built with Homebrew's Qt 6 (`qtbase`, `qtsvg`; 6.12) and Homebrew's
+`qwt` (which is built for Qt 6). Upstream moved to Qt 6 too; Qt 5.15 still builds (below). Write
+code that compiles with both: `QRegularExpression`, not `QRegExp`; key combinations with `|`
+(`QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_P)`, `Qt::ALT | Qt::Key(Qt::Key_0 + n)`) - `+`
+between `Qt::CTRL` / `Qt::SHIFT` and a key does not compile with Qt 6.
+```
+cmake -S . -B build -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DQT_DIR=/opt/homebrew/lib/cmake/Qt6 \
+  -DPython3_EXECUTABLE=/opt/homebrew/bin/python3.XY \
+  -DQWT_INCLUDE_DIR=/opt/homebrew/opt/qwt/lib/qwt.framework/Headers \
+  -DQWT_LIBRARY=/opt/homebrew/opt/qwt/lib/qwt.framework
+cmake --build build --target gplates -j10
+```
+Check `otool -L build/bin/VibePlates.app/Contents/MacOS/VibePlates | grep -i -E "qt|qwt|python"`:
+only `qtbase`/`qtsvg` frameworks (no `qt@5`), and Python the same 3.XY as `libboost_python3XY`.
+When `boost-python3` moves to a newer Python, reconfigure for the same Python
 (`cmake -U '_Python3_*' -U 'Python3_*' -DPython3_EXECUTABLE=/opt/homebrew/bin/python3.XY .`),
-otherwise it starts with "Python Initialization Failed". Check with
-`otool -L build/bin/VibePlates.app/Contents/MacOS/VibePlates | grep -i python` (both must be the same 3.XY).
+otherwise VibePlates starts with "Python Initialization Failed". GDAL 3.13 made
+`GDALDriver::GetMetadata()` return `CSLConstList` (GdalRasterWriter.cc uses that type).
 
-**Qwt must be built for Qt 5.** Homebrew's `qwt` now links Qt 6 (`qtbase`), so linking it loads
-Qt 5 *and* Qt 6 into the process (startup log: "Class ... is implemented in both .../qtbase/... and
-.../qt@5/..." - duplicate Objective-C classes, "mysterious crashes"; one crash in Qt's macOS style was
-seen 2026-12-16), and the Kinematic Graphs dialog (the only Qwt user) mixes the two ABIs. Use a Qwt
-built against qt@5 instead - one is at `~/vibeplates-worktrees/deps/qwt-6.3.0-qt5` (Qwt 6.3.0 source,
-same sha256 as Homebrew's; `qmake` from qt@5, designer plugin off, install name made absolute with
-`install_name_tool -id`). Check: `otool -L <binary> | grep -i qwt` and no "implemented in both" lines
-in the startup output.
-
-Configuring a fresh build tree (Homebrew, Qt 5). Upstream's `find_package(QT NAMES Qt6 Qt5)` picks
-Qt 6 if it can, so pin Qt 5 with `QT_DIR`; upstream's FindQwt.cmake no longer searches Qt 5 kegs,
-so give Qwt explicitly:
+**Building with Qt 5.15 instead** (the fork's build until 2026-12-16): pin Qt 5 with `QT_DIR`
+(`find_package(QT NAMES Qt6 Qt5)` picks Qt 6 if it can). Homebrew links Qt 6 headers into
+`/opt/homebrew/include`, an include path for GDAL etc., so `src/CMakeLists.txt` puts the Qt 5 keg's
+`include/` first (`GPLATES_QT5_PREFIX`). Qwt must then be built for Qt 5: Homebrew's `qwt` links
+Qt 6, and linking it loads Qt 5 *and* Qt 6 into the process ("Class ... is implemented in both" at
+startup, crashes). A Qt 5 Qwt is at `~/vibeplates-worktrees/deps/qwt-6.3.0-qt5` (Qwt 6.3.0 source,
+`qmake` from qt@5, designer plugin off, install name made absolute with `install_name_tool -id`).
 ```
 QWT=~/vibeplates-worktrees/deps/qwt-6.3.0-qt5/lib/qwt.framework
-cmake -S . -B build -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release \
+cmake -S . -B build-qt5 -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_PREFIX_PATH=/opt/homebrew/opt/qt@5 -DQT_DIR=/opt/homebrew/opt/qt@5/lib/cmake/Qt5 \
   -DPython3_EXECUTABLE=/opt/homebrew/bin/python3.XY \
   -DQWT_INCLUDE_DIR=$QWT/Headers -DQWT_LIBRARY=$QWT

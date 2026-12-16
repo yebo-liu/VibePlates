@@ -39,6 +39,7 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QJsonValue>
+#include <QRegularExpression>
 #include <QSet>
 #include <QVariant>
 
@@ -662,11 +663,11 @@ namespace GPlatesPresentation
 		get_draw_style_base_name(
 				const QString &draw_style_name)
 		{
-			static const QRegExp DRAW_STYLE_NAME_VARIANT_REGEXP("^(.*)_\\d+$");
-			QRegExp regexp(DRAW_STYLE_NAME_VARIANT_REGEXP);
-			if (regexp.indexIn(draw_style_name) >= 0)
+			static const QRegularExpression DRAW_STYLE_NAME_VARIANT_REGEXP("^(.*)_\\d+$");
+			const QRegularExpressionMatch match = DRAW_STYLE_NAME_VARIANT_REGEXP.match(draw_style_name);
+			if (match.hasMatch())
 			{
-				return regexp.cap(1);
+				return match.captured(1);
 			}
 			return draw_style_name;
 		}

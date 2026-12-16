@@ -590,7 +590,7 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 	// than ensuring our own main window is focused). The NSWindowCollectionBehavior
 	// IgnoresCycle on the Layers dock (when floating) keeps macOS's native ⌘` from cycling to it.
 	QShortcut *cycle_to_next_instance_shortcut = new QShortcut(
-			QKeySequence(Qt::CTRL + Qt::Key_QuoteLeft),
+			QKeySequence(Qt::CTRL | Qt::Key_QuoteLeft),
 			this);
 	cycle_to_next_instance_shortcut->setContext(Qt::ApplicationShortcut);
 	QObject::connect(
@@ -638,7 +638,7 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 	// the shortcut works even when focus is in the globe canvas or a side
 	// dock.
 	QShortcut *feature_search_shortcut = new QShortcut(
-			QKeySequence(Qt::CTRL + Qt::Key_F),
+			QKeySequence(Qt::CTRL | Qt::Key_F),
 			this);
 	feature_search_shortcut->setContext(Qt::ApplicationShortcut);
 	QObject::connect(
@@ -791,7 +791,7 @@ GPlatesQtWidgets::ViewportWindow::connect_file_menu_actions()
 	// new GPlates instance.
 	QAction *quick_open_project_action = new QAction(tr("&Quick Open Project..."), this);
 	quick_open_project_action->setObjectName("action_Quick_Open_Project");
-	quick_open_project_action->setShortcut(QKeySequence(Qt::CTRL + Qt::SHIFT + Qt::Key_O));
+	quick_open_project_action->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_O));
 	quick_open_project_action->setStatusTip(
 			tr("Pick a project from your projects folder and open it in this or a new window."));
 	menu_File->insertAction(action_Save_Project, quick_open_project_action);
@@ -802,7 +802,7 @@ GPlatesQtWidgets::ViewportWindow::connect_file_menu_actions()
 	// does (saves every named file with unsaved changes). Placed after Open Feature Collection.
 	QAction *save_all_changed_files_action = new QAction(tr("Save &All Changed Files"), this);
 	save_all_changed_files_action->setObjectName("action_Save_All_Changed_Files");
-	save_all_changed_files_action->setShortcut(QKeySequence(Qt::CTRL + Qt::ALT + Qt::Key_S));
+	save_all_changed_files_action->setShortcut(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_S));
 	save_all_changed_files_action->setShortcutContext(Qt::ApplicationShortcut);
 	save_all_changed_files_action->setStatusTip(tr("Save every loaded file that has unsaved changes."));
 	const QList<QAction *> file_menu_actions = menu_File->actions();
@@ -2222,7 +2222,7 @@ GPlatesQtWidgets::ViewportWindow::install_instance_switch_shortcuts()
 		// typed digits: they claim plain keys via QEvent::ShortcutOverride.
 		action->setShortcuts(QList<QKeySequence>()
 				<< QKeySequence(Qt::Key_0 + n)
-				<< QKeySequence(Qt::ALT + (Qt::Key_0 + n)));
+				<< QKeySequence(Qt::ALT | Qt::Key(Qt::Key_0 + n)));
 		action->setShortcutContext(Qt::ApplicationShortcut);
 		QObject::connect(
 				action,

@@ -474,7 +474,7 @@ GPlatesQtWidgets::ProblemsDock::ProblemsDock(
 	d_show_action = new QAction(tr("Show &Problems"), this);
 	d_show_action->setObjectName("action_Show_Problems");
 	d_show_action->setCheckable(true);
-	d_show_action->setShortcut(QKeySequence(Qt::CTRL + Qt::SHIFT + Qt::Key_M));
+	d_show_action->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_M));
 	QObject::connect(d_show_action, &QAction::triggered, this, &ProblemsDock::handle_show_action_triggered);
 
 	d_next_action = new QAction(tr("Next Problem"), this);
@@ -484,7 +484,7 @@ GPlatesQtWidgets::ProblemsDock::ProblemsDock(
 
 	d_previous_action = new QAction(tr("Previous Problem"), this);
 	d_previous_action->setObjectName("action_Previous_Problem");
-	d_previous_action->setShortcut(QKeySequence(Qt::SHIFT + Qt::Key_F8));
+	d_previous_action->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F8));
 	QObject::connect(d_previous_action, &QAction::triggered, this, &ProblemsDock::go_to_previous_issue);
 
 	set_up_ui();

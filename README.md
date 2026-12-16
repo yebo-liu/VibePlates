@@ -154,18 +154,18 @@ workflow: the agent saves the user's project, edits the JSON, and loads it back.
 
 ## Building on macOS
 
-VibePlates is built with Homebrew and Qt 5 (GPlates' own build instructions in `BUILD-*.md` use
+VibePlates is built with Homebrew and Qt 6 (GPlates' own build instructions in `BUILD-*.md` use
 conda; they still apply to the other platforms).
 
 ```sh
-brew install cmake qt@5 boost boost-python3 cgal gdal proj glew python@3.15
-QWT=/path/to/qwt-6.3.0-qt5/lib/qwt.framework   # Qwt built for Qt 5 - see the notes below
+brew install cmake qtbase qtsvg qwt boost boost-python3 cgal gdal proj glew python@3.15
 git clone https://github.com/yebo-liu/VibePlates.git && cd VibePlates
 cmake -S . -B build -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_PREFIX_PATH=/opt/homebrew/opt/qt@5 -DQT_DIR=/opt/homebrew/opt/qt@5/lib/cmake/Qt5 \
+  -DQT_DIR=/opt/homebrew/lib/cmake/Qt6 \
   -DPython3_EXECUTABLE=/opt/homebrew/bin/python3.15 \
-  -DQWT_INCLUDE_DIR=$QWT/Headers -DQWT_LIBRARY=$QWT
-make -C build -j8 gplates
+  -DQWT_INCLUDE_DIR=/opt/homebrew/opt/qwt/lib/qwt.framework/Headers \
+  -DQWT_LIBRARY=/opt/homebrew/opt/qwt/lib/qwt.framework
+cmake --build build --target gplates -j8
 open build/bin/VibePlates.app
 ```
 
@@ -173,19 +173,13 @@ Notes:
 
 - The CMake target is still called `gplates`; the application it builds is
   `build/bin/VibePlates.app` (executable `VibePlates.app/Contents/MacOS/VibePlates`).
-- `QT_DIR` pins Qt 5: GPlates' CMake prefers Qt 6 when it can find it, and Homebrew installs Qt 6
-  as a dependency of other formulae.
 - Python must be the version Homebrew's `boost-python3` is built for (its library is
   `libboost_python3XY.dylib`). If `boost-python3` moves to a newer Python, reconfigure with the
   matching interpreter
   (`cmake -U '_Python3_*' -U 'Python3_*' -DPython3_EXECUTABLE=/opt/homebrew/bin/python3.XY build`),
   otherwise VibePlates starts with "Python Initialization Failed".
-- Qwt must be built for Qt 5. Homebrew's `qwt` is built against Qt 6, and linking it loads both
-  Qt 5 and Qt 6 into VibePlates ("Class ... is implemented in both" at startup, and crashes).
-  Build Qwt 6.3.0 from source with Qt 5's `qmake` (`/opt/homebrew/opt/qt@5/bin/qmake`), with
-  `QWT_INSTALL_PREFIX` set and the Designer plugin turned off in `qwtconfig.pri`, then
-  `make && make install`, and make the framework's install name absolute with
-  `install_name_tool -id`. Check with `otool -L build/bin/VibePlates.app/Contents/MacOS/VibePlates`.
+- Qt 5.15 also works, but then Qwt has to be built for Qt 5 too (Homebrew's `qwt` uses Qt 6); see
+  *Build* in [CLAUDE.md](CLAUDE.md).
 
 ## Credits
 

@@ -255,8 +255,8 @@ GPlatesQtWidgets::TopologyToolsWidget::setup_widgets()
 	{
 		QList<QKeySequence> apply_shortcuts;
 		apply_shortcuts << QKeySequence(Qt::Key_W);
-		apply_shortcuts << QKeySequence(Qt::CTRL + Qt::Key_Return);
-		apply_shortcuts << QKeySequence(Qt::CTRL + Qt::Key_Enter);
+		apply_shortcuts << QKeySequence(Qt::CTRL | Qt::Key_Return);
+		apply_shortcuts << QKeySequence(Qt::CTRL | Qt::Key_Enter);
 		apply_shortcut_action->setShortcuts(apply_shortcuts);
 	}
 	apply_shortcut_action->setShortcutContext(Qt::ApplicationShortcut);

@@ -275,6 +275,11 @@ of one right-hand column; panels resize in narrow (tiled) windows and their size
   and `make_icon.py` *(new)*.
 - **macOS bundle identifier**: a valid, stable identifier. Commit 284cc2894 (2026-11-24),
   superseded by the rename above. File: `src/CMakeLists.txt`.
+- **Qt 6** (2026-12-17): built with Homebrew's Qt 6 and Qwt; the fork's code no longer uses
+  Qt 5-only APIs (`QRegExp`, `+` in key combinations); Qt 5.15 still builds. Files:
+  `src/presentation/ProjectManifest.cc`, `src/qt-widgets/CommandPalette.cc`,
+  `src/qt-widgets/ProblemsDock.cc`, `src/qt-widgets/TopologyToolsWidget.cc`,
+  `src/qt-widgets/ViewportWindow.cc`.
 - **Building with current Homebrew**: Qt 5 headers searched before Homebrew's Qt 6. Commit
   a8d577716 (2026-12-09). File: `src/CMakeLists.txt`.
 - **`.gitignore`**: `.DS_Store` and the icon build directory. Commit e864c921d (2026-05-05).

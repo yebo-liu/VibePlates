@@ -312,7 +312,7 @@ GPlatesQtWidgets::CommandPalette::install(
 	QAction *action = new QAction(tr("&Command Palette..."), &viewport_window);
 	action->setObjectName(PALETTE_ACTION_OBJECT_NAME);
 	// Cmd+Shift+P on macOS (Qt::CTRL is the Command key there).
-	action->setShortcut(QKeySequence(Qt::CTRL + Qt::SHIFT + Qt::Key_P));
+	action->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_P));
 	action->setStatusTip(tr("Find a command, canvas tool, layer or project by name and run it"));
 
 	// First item of the View menu (as in VS Code).
