@@ -384,6 +384,12 @@ as the app's own name (GPlates formats such as GPML keep their names).
   `scripts/vibeplates/check_change_notices.py --fix` after each upstream merge or feature, and add
   features to `CHANGES-VibePlates.md` (also the notice for files without a comment header).
 - `README.md` is VibePlates' README; GPlates' own README is `README-GPlates.md`.
+- App icon (2026-12-17, "cracked globe", colours "Terra" - `SCHEME` in make_icon.py):
+  `cmake/distribution/app_icon/make_icon.py` draws it from a made-up plate layout (warped,
+  weighted spherical Voronoi; `PLATE_SEED` picks it - deliberately not any real model's
+  plates) and writes the .icns, .ico, the in-app 160 px PNG, `icon_1024.png` and `glyph.svg`
+  (one-colour mark; the user's SketchyBar font gets it via
+  `~/.config/sketchybar/plugins/add_vibeplates_glyph.py`, which restarts SketchyBar).
 
 ### Linked windows (Window > Link Time / Link View submenus)
 `src/gui/LinkedWindows.h/.cc`, independent of the agent opt-in. Time and view each have one

@@ -273,10 +273,13 @@ of one right-hand column; panels resize in narrow (tiled) windows and their size
   moved unchanged to `README-GPlates.md`), `AUTHORS.md` (VibePlates section), `CITATION.cff`
   *(new)*, `scripts/vibeplates/check_change_notices.py` *(new)*, change notices in the headers of
   modified files, Curtin University copyright lines in the fork's new files.
-- **App icon**: a globe with a subduction zone. Commits b657642fa (2026-04-06), 017a06c7d
-  (2026-12-05). Files: `cmake/distribution/gplates_desktop_icon.icns`, `gplates_desktop_icon.ico`,
-  `src/qt-resources/GPlates-icon-160x160-opaque.png`, `cmake/distribution/app_icon/icon_1024.png`
-  and `make_icon.py` *(new)*.
+- **App icon**: since 2026-12-17 a "cracked globe" (colours "Terra") - a globe split into
+  made-up plates by dark gaps (sand and blue plates, one white; two boundaries red like
+  subduction zones), on a macOS rounded square. The plates are a fixed random layout, not
+  Earth's. Before that, a globe with one subduction zone and a "cc" badge (commits b657642fa,
+  2026-04-06; 017a06c7d, 2026-12-05). Files: `cmake/distribution/gplates_desktop_icon.icns`,
+  `gplates_desktop_icon.ico`, `src/qt-resources/GPlates-icon-160x160-opaque.png`,
+  `cmake/distribution/app_icon/icon_1024.png`, `glyph.svg` (one-colour mark) and `make_icon.py`.
 - **macOS bundle identifier**: a valid, stable identifier. Commit 284cc2894 (2026-11-24),
   superseded by the rename above. File: `src/CMakeLists.txt`.
 - **Qt 6** (2026-12-17): built with Homebrew's Qt 6 and Qwt; the fork's code no longer uses
