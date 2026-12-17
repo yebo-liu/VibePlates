@@ -405,7 +405,7 @@ GPlatesGui::AgentCommandServer::execute_command(
 		}
 		result["reconstruction_trees"] = trees_json;
 
-		// The project file ('.gproj', or '.gplatesproj' manifest) the session is known by, if any.
+		// The project file ('.gproj', or '.vproj' manifest) the session is known by, if any.
 		const boost::optional<QString> project_filename =
 				d_view_state.get_session_management().get_current_project_filename();
 		result["project_path"] = project_filename

@@ -139,18 +139,22 @@ feature and moves to a time when it exists; optional "active now" filter.
 
 ## Projects
 
-### Text projects (`.gplatesproj`, JSON)
+### Text projects (`.vproj`, JSON)
 An agent-editable project format: files to load, layer order, per-layer rendering and draw styles,
 reconstruction trees (`rotation_files`), anchor plate. Opened from File > Open Project, the
 command line, drag and drop and Finder (exported file type); saved by Save Project As. The window
-title shows the project's name. XML projects (`.gprojxml`) are also accepted.
+title shows the project's name. XML projects (`.gprojxml`) are also accepted. Named
+`.gplatesproj` (format value `"gplates-project"`) until 2026-12-17, when it became `.vproj`
+(`"vibeplates-project"`); the old names are no longer opened.
 
-- Commits: fc67b2b5c (2026-07-21); d14d62e66, 0ed55d334 (2026-11-15); 450b5f42a (2026-11-24).
+- Commits: fc67b2b5c (2026-07-21); d14d62e66, 0ed55d334 (2026-11-15); 450b5f42a (2026-11-24);
+  the `.vproj` rename (2026-12-17).
 - Files: `src/presentation/ProjectManifest.h/.cc` *(new)*, `src/gui/FileIOFeedback.h/.cc`,
   `src/gplates_main.cc`, `src/gui/GPlatesQApplication.h/.cc` (Finder open events),
   `src/presentation/ProjectSession.cc`, `src/presentation/SessionManagement.h/.cc`,
-  `src/qt-widgets/ViewportWindow.cc`, `cmake/distribution/MacOSXBundleInfo.plist.in` (document
-  and exported type for `.gplatesproj`), `src/presentation/CMakeLists.txt`.
+  `src/qt-widgets/ViewportWindow.cc`, `src/qt-widgets/QuickOpenProjectDialog.h/.cc`,
+  `src/gui/LinkedWindows.cc`, `src/gui/AgentCommandServer.cc`, `cmake/distribution/MacOSXBundleInfo.plist.in` (document
+  and exported type for `.vproj`), `src/presentation/CMakeLists.txt`.
 
 ### Quick Open Project (Cmd+Shift+O)
 A searchable list of the project files in one chosen folder and its immediate subfolders; open
@@ -258,8 +262,8 @@ of one right-hand column; panels resize in narrow (tiled) windows and their size
 
 - **Renamed VibePlates** (2026-12-16): window title, About box, application and settings names
   (preferences no longer shared with GPlates; GPlates' preferences copied once on first start),
-  macOS bundle `VibePlates.app` with identifier `io.github.yebo-liu.VibePlates`, `.gplatesproj`
-  type identifier `io.github.yebo-liu.vibeplates.gplatesproj`. Files: `src/gui/AppIdentity.h/.cc`
+  macOS bundle `VibePlates.app` with identifier `io.github.yebo-liu.VibePlates`, text-project
+  type identifier `io.github.yebo-liu.vibeplates.gplatesproj` (`.vproj` since 2026-12-17). Files: `src/gui/AppIdentity.h/.cc`
   *(new)*, `src/gui/GPlatesQApplication.cc`, `src/qt-widgets/ViewportWindow.cc`,
   `src/qt-widgets/AboutDialog.cc`, `src/qt-widgets/AboutDialogUi.ui`, `src/CMakeLists.txt`,
   `cmake/distribution/MacOSXBundleInfo.plist.in`, `cmake/modules/Install.cmake`,

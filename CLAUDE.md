@@ -160,17 +160,19 @@ resolve. Phase 1 ships two metrics; phases 2 and 3 will add the rest.
   computing while hidden unless its overlays are on.
 
 ### JSON Project Manifests (agent-editable projects)
-A semantic plain-text project format (`.gplatesproj`, JSON content) designed so agents/humans can manage
+A semantic plain-text project format (`.vproj`, JSON content) designed so agents/humans can manage
 GPlates projects by editing JSON — unlike `.gproj`/`.gprojxml` which are opaque Scribe
 object-graph dumps. Files: `src/presentation/ProjectManifest.h/.cc`; routing in
 `src/gui/FileIOFeedback.cc` (open/save project + drag-drop) and `src/gplates_main.cc`
-(command line: `gplates myproject.gplatesproj`), and macOS Finder double-click
-(`src/gui/GPlatesQApplication.cc` QFileOpenEvent; UTI `io.github.yebo-liu.vibeplates.gplatesproj` conforming to
+(command line: `gplates myproject.vproj`), and macOS Finder double-click
+(`src/gui/GPlatesQApplication.cc` QFileOpenEvent; UTI `io.github.yebo-liu.vibeplates.vproj` conforming to
 `public.json`, registered in `cmake/distribution/MacOSXBundleInfo.plist.in`). All "is this a
 project file?" checks go through `FileIOFeedback::is_project_filename()`. UI: File → Open
-Project / Save Project As (filter "GPlates text project (agent-editable)"; the default
-"Project files" filter lists both `.gproj` and `.gplatesproj`). Legacy `.gproj.json` / any
-`.json` whose content has `"format": "gplates-project"` still opens (content-sniffed).
+Project / Save Project As (filter "VibePlates project (agent-editable)"; the default
+"Project files" filter lists both `.gproj` and `.vproj`). Renamed 2026-12-17 from `.gplatesproj`
+(and the older `.gproj.json`), format value `"gplates-project"` → `"vibeplates-project"`; the
+old names and value are no longer accepted (the user's files were all converted; nobody else has
+them). Open Project still content-sniffs a file with another extension.
 
 Scope (deliberate): (1) files to load, (2) layer order, (3) per-layer rendering,
 (4) anchor plate.
@@ -191,10 +193,9 @@ session is cleared or another project/session is loaded. It is still not a scrib
 `is_current_session_a_project()` is none, there is no unsaved-session-state tracking, and
 Save Project (Cmd+S) still acts as Save As.
 
-Schema (top-level keys: `format`="gplates-project" **required**, `version`=1, `description`,
-`anchor_plate_id`, `files`, `layers`). The `format` key is how GPlates distinguishes a manifest from other
-`.json` files — drag-drop and CLI content-sniff it (GeoJSON without it still loads as a
-feature collection; Open Project on a non-manifest JSON fails safely without touching the session):
+Schema (top-level keys: `format`="vibeplates-project" **required**, `version`=1, `description`,
+`anchor_plate_id`, `files`, `layers`). The `format` key guards against loading other JSON as a
+project (Open Project on a non-manifest file fails safely without touching the session):
 - `anchor_plate_id`: plate ID (non-negative whole number). Applied on load, written on save.
   Absent → 0, same as a `.gproj` without one (the session clear resets the anchor to its
   startup default; the manifest does NOT inherit the previous session's anchor). Invalid →
@@ -224,7 +225,7 @@ feature collection; Open Project on a non-manifest JSON fails safely without tou
 - `style` (colouring): `"Category"`, `"Category/StyleName"`, or
   `{"category": ..., "name": ..., "config": {...}}`. Category/style/config-item names come
   from the DrawStyleManager — the reliable way to learn them is to set styles in the GUI and
-  Save Project As `.gplatesproj`, then read the output. Unknown styles/config → warning, style
+  Save Project As `.vproj`, then read the output. Unknown styles/config → warning, style
   left at default. A requested config with no matching style clones the category template
   (same mechanism as project restore); styles are applied via the `DrawStyleDialog::reset()`
   hack (required — the dialog otherwise clobbers styles set directly on visual layer params).
@@ -232,7 +233,7 @@ feature collection; Open Project on a non-manifest JSON fails safely without tou
 Load semantics: fatal errors (unreadable/parse/format mismatch) abort before touching the
 session; everything else is a warning (missing files skipped, unmatched entries, unknown
 keys/values listed with valid alternatives) shown in one dialog. Round-trip: Save Project As
-`.gplatesproj` emits every supported key for every layer — the schema is self-documenting.
+`.vproj` emits every supported key for every layer — the schema is self-documenting.
 
 #### Agent command channel (drive a *running* instance from the CLI)
 `src/gui/AgentCommandServer.h/.cc` (view commands in `src/gui/AgentViewCommands.cc`). Each
@@ -300,7 +301,7 @@ Typical agent workflow: "save your project" → `save_project_manifest` → edit
 ### Quick Open Project (File menu, Cmd+Shift+O)
 `src/qt-widgets/QuickOpenProjectDialog.h/.cc`, wired in `ViewportWindow::connect_file_menu_actions()`
 (action added in code, inserted after Open Project). A searchable list of the project files
-(`.gplatesproj`, `.gproj`, `.gprojxml`, legacy `.gproj.json`) in one user-chosen folder **and its
+(`.vproj`, `.gproj`, `.gprojxml`) in one user-chosen folder **and its
 immediate subfolders** (not deeper - model folders are huge). Folder: user preference
 `paths/quick_open_project_folder` (QSettings, so shared by all instances); asked for on first use,
 "Change Folder..." to switch. Rescanned on every pop-up. Filter = every typed word must appear in

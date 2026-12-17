@@ -33,7 +33,7 @@ At a glance:
 | Kinematics | graphs for one point (Kinematics tool) | also kinematic consistency colouring, boundary kinematics on click, plate and velocity under the mouse |
 | Global frame diagnostics | net rotation export | Live panel: net rotation, RMS velocity, trench migration, spreading rate, with time-sweep charts |
 | Paleomagnetic poles | drawn as VGPs | Pole Fit panel: misfit of every pole to the model, APWPs, paleolatitude probe |
-| Projects | `.gproj` (XML object dump) | also `.gplatesproj`: short JSON that people and AI agents can read and edit; Quick Open |
+| Projects | `.gproj` (XML object dump) | also `.vproj`: short JSON that people and AI agents can read and edit; Quick Open |
 | AI agents | - | An agent can inspect and drive a running window (opt-in) |
 | Several windows | independent | Numbered `[N/M]`, switch with 1-9, time and view linked across chosen windows |
 | Panels and dialogs | mostly separate windows | Tabs of one right-hand column (works with tiling window managers) |
@@ -90,7 +90,7 @@ At a glance:
 
 ### Projects that people and agents can edit
 
-- **Text projects (`.gplatesproj`).** A small JSON file that lists the data files to load, the layer
+- **Text projects (`.vproj`).** A small JSON file that lists the data files to load, the layer
   order, each layer's rendering and draw style, which rotation files make up each reconstruction
   tree, and the anchor plate. Open one from File > Open Project, the command line, drag and drop,
   or a double-click in Finder; File > Save Project As writes every setting, so a saved project also
@@ -107,7 +107,7 @@ At a glance:
 Window > Allow AI Agents to Control This Window (off by default) lets an agent or a script talk to
 that window through files, without GUI automation. The agent finds the running windows, writes a
 JSON command and reads the JSON result. Commands report what is loaded (`info`), save or load a
-`.gplatesproj` project, set the time, anchor plate, projection and view (`set_time`, `set_anchor`,
+`.vproj` project, set the time, anchor plate, projection and view (`set_time`, `set_anchor`,
 `set_projection`, `focus`, `get_view`), reload files, take a screenshot, link windows, list the
 problems the Problems panel finds and hand the user a review list, and report the pole fit. On
 macOS the files live in `~/Library/Application Support/VibePlates/VibePlates/`. The protocol is

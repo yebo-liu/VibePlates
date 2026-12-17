@@ -53,7 +53,7 @@ namespace GPlatesQtWidgets
 	 * folder the user chooses (remembered in the user preferences, shared by all instances),
 	 * opened either in this window or in a new GPlates instance.
 	 *
-	 * Lists '.gplatesproj', '.gproj', '.gprojxml' and legacy '.gproj.json' files in the folder
+	 * Lists '.vproj', '.gproj' and '.gprojxml' files in the folder
 	 * and its immediate subfolders. The folder is rescanned each time the dialog pops up.
 	 *
 	 * Keys: type to filter (all words must match the name or subfolder), Up/Down (or Ctrl+N/Ctrl+P - the
@@ -90,7 +90,7 @@ namespace GPlatesQtWidgets
 
 		/**
 		 * The name a project is shown by: its filename without the project extension
-		 * ('MyModel.gplatesproj' and 'MyModel.gproj.json' are both "MyModel").
+		 * ('MyModel.vproj' is "MyModel").
 		 */
 		static
 		QString

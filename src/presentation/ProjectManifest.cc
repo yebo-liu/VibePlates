@@ -81,7 +81,7 @@ namespace GPlatesPresentation
 {
 	namespace
 	{
-		const QString MANIFEST_FORMAT_ID = "gplates-project";
+		const QString MANIFEST_FORMAT_ID = "vibeplates-project";
 		const int MANIFEST_FORMAT_VERSION = 1;
 
 
@@ -1435,7 +1435,7 @@ namespace GPlatesPresentation
 const QString &
 GPlatesPresentation::ProjectManifest::filename_extension()
 {
-	static const QString EXTENSION("gplatesproj");
+	static const QString EXTENSION("vproj");
 	return EXTENSION;
 }
 
@@ -1444,10 +1444,7 @@ bool
 GPlatesPresentation::ProjectManifest::is_manifest_filename(
 		const QString &filename)
 {
-	// '.gplatesproj' is the manifest extension; '.json' covers legacy '.gproj.json' manifests
-	// (and manifests saved under other '.json' names).
-	return filename.endsWith("." + filename_extension(), Qt::CaseInsensitive) ||
-			filename.endsWith(".json", Qt::CaseInsensitive);
+	return filename.endsWith("." + filename_extension(), Qt::CaseInsensitive);
 }
 
 
@@ -1522,7 +1519,7 @@ GPlatesPresentation::ProjectManifest::load(
 	if (format != MANIFEST_FORMAT_ID)
 	{
 		result.error = QString(
-				"'%1' is not a GPlates project manifest: its top-level object must contain "
+				"'%1' is not a VibePlates project: its top-level object must contain "
 				"\"format\": \"%2\".")
 				.arg(manifest_filename, MANIFEST_FORMAT_ID);
 		return result;

@@ -65,23 +65,23 @@
         <dict>
             <key>CFBundleTypeExtensions</key>
             <array>
-                <string>gplatesproj</string>
+                <string>vproj</string>
             </array>
             <key>CFBundleTypeIconFile</key>
             <string>${MACOSX_BUNDLE_ICON_FILE}</string>
             <key>CFBundleTypeName</key>
-            <string>VibePlates text project</string>
+            <string>VibePlates project</string>
             <key>CFBundleTypeRole</key>
             <string>Editor</string>
             <key>LSHandlerRank</key>
             <string>Owner</string>
             <key>LSItemContentTypes</key>
             <array>
-                <string>io.github.yebo-liu.vibeplates.gplatesproj</string>
+                <string>io.github.yebo-liu.vibeplates.vproj</string>
             </array>
             <key>NSExportableTypes</key>
             <array>
-                <string>io.github.yebo-liu.vibeplates.gplatesproj</string>
+                <string>io.github.yebo-liu.vibeplates.vproj</string>
             </array>
         </dict>
     </array>
@@ -116,14 +116,14 @@
 				<string>public.json</string>
 			</array>
 			<key>UTTypeIdentifier</key>
-			<string>io.github.yebo-liu.vibeplates.gplatesproj</string>
+			<string>io.github.yebo-liu.vibeplates.vproj</string>
 			<key>UTTypeDescription</key>
-			<string>VibePlates text project</string>
+			<string>VibePlates project</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
 				<array>
-					<string>gplatesproj</string>
+					<string>vproj</string>
 				</array>
 				<key>public.mime-type</key>
 				<string>application/vnd.vibeplates.project+json</string>

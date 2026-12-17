@@ -226,7 +226,7 @@ namespace
 		GPlatesQtWidgets::OpenFileDialog::filter_list_type filters;
 
 		// Add the project files filter: binary "gproj" (first, so it stays the default save
-		// extension) and text "gplatesproj" (so text projects are visible in the Open dialog's
+		// extension) and text "vproj" (so text projects are visible in the Open dialog's
 		// default filter).
 		FileDialogFilter project_filter(
 				QObject::tr("Project files"),
@@ -241,12 +241,12 @@ namespace
 						QObject::tr("XML project files (human-readable)"),
 						GPlatesGui::FileIOFeedback::PROJECT_XML_FILENAME_EXTENSION));
 
-		// Add the text project filter with extension "gplatesproj" (JSON content).
+		// Add the text project filter with extension "vproj" (JSON content).
 		// A semantic plain-text project description (files, layer order, rendering options)
 		// designed to be written and edited by hand or by software agents.
 		filters.push_back(
 				FileDialogFilter(
-						QObject::tr("GPlates text project (agent-editable)"),
+						QObject::tr("VibePlates project (agent-editable)"),
 						GPlatesGui::FileIOFeedback::PROJECT_JSON_FILENAME_EXTENSION));
 
 		// Also add an 'all files' filter.
@@ -665,11 +665,7 @@ GPlatesGui::FileIOFeedback::is_project_filename(
 {
 	return filename.endsWith("." + PROJECT_FILENAME_EXTENSION, Qt::CaseInsensitive) ||
 			filename.endsWith("." + PROJECT_XML_FILENAME_EXTENSION, Qt::CaseInsensitive) ||
-			filename.endsWith("." + PROJECT_JSON_FILENAME_EXTENSION, Qt::CaseInsensitive) ||
-			// A plain '.json' file is only a project if its content says it's a manifest -
-			// otherwise it remains a feature collection candidate (eg, GeoJSON data).
-			(filename.endsWith(".json", Qt::CaseInsensitive) &&
-					GPlatesPresentation::ProjectManifest::file_is_manifest(filename));
+			filename.endsWith("." + PROJECT_JSON_FILENAME_EXTENSION, Qt::CaseInsensitive);
 }
 
 

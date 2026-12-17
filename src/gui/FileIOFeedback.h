@@ -125,8 +125,7 @@ namespace GPlatesGui
 
 		/**
 		 * Returns true if @a filename should be opened as a project (rather than as a feature
-		 * collection): a '.gproj', '.gprojxml' or '.gplatesproj' file, or a '.json' file whose
-		 * content is a project manifest (legacy '.gproj.json' manifests).
+		 * collection): a '.gproj', '.gprojxml' or '.vproj' file.
 		 *
 		 * Used by drag-drop, the command line and macOS Finder open events.
 		 */

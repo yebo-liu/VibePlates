@@ -434,7 +434,7 @@ namespace GPlatesPresentation
 
 
 		/**
-		 * Associates the current session with the JSON project manifest ('.gplatesproj') it was
+		 * Associates the current session with the JSON project manifest ('.vproj') it was
 		 * just loaded from, or saved to (see ProjectManifest), so that the session is known by
 		 * the manifest's name. Emits @a changed_project_filename if the filename changed.
 		 *

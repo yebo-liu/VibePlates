@@ -74,7 +74,7 @@ namespace GPlatesPresentation
 
 
 		/**
-		 * Filename extension (without leading '.') offered in the project save dialog: "gplatesproj".
+		 * Filename extension (without leading '.') offered in the project save dialog: "vproj".
 		 *
 		 * A function (not a global) so it can safely be used in the static initialisers of
 		 * other translation units (eg, FileIOFeedback's extension constant).
@@ -84,8 +84,7 @@ namespace GPlatesPresentation
 
 
 		/**
-		 * Returns true if @a filename looks like a manifest by name: '.gplatesproj', or any
-		 * '.json' suffix (legacy '.gproj.json' manifests).
+		 * Returns true if @a filename looks like a manifest by name ('.vproj').
 		 */
 		bool
 		is_manifest_filename(
@@ -94,7 +93,7 @@ namespace GPlatesPresentation
 
 		/**
 		 * Returns true if the file's *content* is a project manifest: parseable JSON whose
-		 * top-level object contains "format": "gplates-project".
+		 * top-level object contains "format": "vibeplates-project".
 		 *
 		 * This distinguishes manifests from other '.json' files (eg, GeoJSON feature data,
 		 * which must continue to load as a feature collection). Files larger than a few MB

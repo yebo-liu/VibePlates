@@ -71,7 +71,7 @@ namespace GPlatesGui
 		 * Call once the main window has been fully constructed and displayed.
 		 *
 		 * Until then, macOS "open document" events (Finder double-click on a project file,
-		 * or 'open file.gplatesproj') are queued rather than handled, because they can arrive
+		 * or 'open file.vproj') are queued rather than handled, because they can arrive
 		 * while the application and main window are still being constructed. Any queued
 		 * project is opened by this call.
 		 */

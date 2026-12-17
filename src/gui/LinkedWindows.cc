@@ -482,10 +482,6 @@ GPlatesGui::LinkedWindows::populate_menu(
 		QString name = instance.project_path
 				? QFileInfo(instance.project_path.get()).completeBaseName()
 				: tr("no project");
-		if (name.endsWith(".gproj"))
-		{
-			name.chop(6); // Legacy ".gproj.json".
-		}
 		QString text = QString("[%1/%2]  %3").arg(i + 1).arg(instances.size()).arg(name);
 		if (instance.pid == self)
 		{

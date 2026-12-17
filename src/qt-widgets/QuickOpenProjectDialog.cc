@@ -60,19 +60,18 @@ namespace
 	const int FILENAME_ROLE = Qt::UserRole;
 
 	/**
-	 * Project filename suffixes, longest first so that '.gproj.json' wins over '.json'
-	 * (and is not mistaken for '.gproj').
+	 * Project filename suffixes, longest first (so '.gprojxml' is checked before '.gproj').
 	 */
 	const QStringList &
 	project_suffixes()
 	{
 		static const QStringList suffixes{
-				".gplatesproj", ".gproj.json", ".gprojxml", ".gproj"};
+				".vproj", ".gprojxml", ".gproj"};
 		return suffixes;
 	}
 
 	/**
-	 * Returns the project suffix (eg, ".gproj.json") of @a filename, or an empty string if it
+	 * Returns the project suffix (eg, ".vproj") of @a filename, or an empty string if it
 	 * is not a project file.
 	 */
 	QString
