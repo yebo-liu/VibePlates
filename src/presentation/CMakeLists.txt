@@ -18,6 +18,8 @@ set(srcs
     InternalSession.h
     LayerOutputRenderer.cc
     LayerOutputRenderer.h
+    PlateVelocityField.cc
+    PlateVelocityField.h
     ProjectManifest.cc
     ProjectManifest.h
     ProjectSession.cc

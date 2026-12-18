@@ -52,7 +52,9 @@
 #include <QMimeData>
 #include <QProcess>
 #include <QProgressBar>
+#include <QJsonObject>
 #include <QShortcut>
+#include <QSignalBlocker>
 #include <QString>
 #include <QStringList>
 #include <QtGlobal>
@@ -145,6 +147,7 @@
 #include "model/Model.h"
 #include "model/types.h"
 
+#include "presentation/PlateVelocityField.h"
 #include "presentation/SessionManagement.h"
 #include "presentation/ViewState.h"
 
@@ -580,6 +583,8 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 	// Topology health: registers its issue provider (Problems panel) and adds
 	// View > Show Gaps and Overlaps.
 	TopologyHealthOverlay::install(*this);
+
+	install_plate_velocities_action();  // View > Show Plate Velocity Field.
 
 	// Crust ownership and kinematic rule checks for the Problems panel.
 	GPlatesGui::register_model_check_issue_providers(get_view_state());
@@ -2200,6 +2205,88 @@ GPlatesQtWidgets::ViewportWindow::pop_up_quick_open_project_dialog()
 	}
 
 	d_quick_open_project_dialog_ptr->pop_up();
+}
+
+
+void
+GPlatesQtWidgets::ViewportWindow::install_plate_velocities_action()
+{
+	QAction *action = new QAction(tr("Show Plate &Velocity Field"), this);
+	action->setObjectName("action_Show_Plate_Velocities");
+	action->setCheckable(true);
+	action->setToolTip(tr("Velocity arrows of the topological plates over the whole globe "
+			"(points about %1%2 apart, made in memory - no files)")
+			.arg(GPlatesPresentation::PlateVelocityField::SPACING_DEGREES).arg(QChar(0x00B0)));
+	if (QMenu *view_menu = findChild<QMenu *>("menu_View"))
+	{
+		view_menu->addAction(action);
+	}
+	else
+	{
+		addAction(action);
+	}
+
+	// The check mark follows the session (a project load or Clear Session removes the field).
+	const auto refresh = [this, action]()
+	{
+		const QSignalBlocker blocker(action);
+		action->setChecked(GPlatesPresentation::PlateVelocityField::is_shown(d_application_state));
+	};
+	QObject::connect(
+			&d_application_state.get_feature_collection_file_state(),
+			&GPlatesAppLogic::FeatureCollectionFileState::file_state_changed,
+			action, refresh);
+
+	QObject::connect(action, &QAction::toggled, this, [this, refresh](bool checked)
+	{
+		if (checked)
+		{
+			QString error;
+			if (!GPlatesPresentation::PlateVelocityField::show(d_application_state, get_view_state(), &error))
+			{
+				QMessageBox::warning(this, tr("Show Plate Velocity Field"), error);
+			}
+		}
+		else
+		{
+			GPlatesPresentation::PlateVelocityField::hide(d_application_state);
+		}
+		refresh();
+	});
+
+	// Agent command: {"command": "plate_velocities", "show": true|false} (no "show" = just report).
+	GPlatesGui::AgentCommandServer::register_command(
+			"plate_velocities",
+			[this](const QJsonObject &command, QJsonObject &result)
+			{
+				if (command.contains("show"))
+				{
+					if (!command.value("show").isBool())
+					{
+						result["ok"] = false;
+						result["error"] = "\"show\" must be true or false.";
+						return;
+					}
+					if (command.value("show").toBool())
+					{
+						QString error;
+						if (!GPlatesPresentation::PlateVelocityField::show(
+								d_application_state, get_view_state(), &error))
+						{
+							result["ok"] = false;
+							result["error"] = error;
+							return;
+						}
+					}
+					else
+					{
+						GPlatesPresentation::PlateVelocityField::hide(d_application_state);
+					}
+				}
+				result["ok"] = true;
+				result["plate_velocities"] =
+						GPlatesPresentation::PlateVelocityField::is_shown(d_application_state);
+			});
 }
 
 

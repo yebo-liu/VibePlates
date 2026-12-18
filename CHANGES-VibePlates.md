@@ -93,6 +93,15 @@ pole times and topology hand-off ages; click one to jump there. View > Show Time
 - Files: `src/gui/GeologicalTimescale.h/.cc` *(new)*, `src/qt-widgets/TimelineStrip.h/.cc` *(new)*,
   `src/qt-widgets/ReconstructionViewWidget.cc`, `src/qt-widgets/ViewportWindow.cc`, the CMakeLists.
 
+### Plate velocities in one step (View > Show Plate Velocity Field)
+Velocity arrows of the topological plates over the whole globe, without generating velocity domain
+files and loading them back: evenly spaced points (~2° apart) are made in memory and get one
+velocity layer, "Plate Velocities", connected to every topology layer. Unticking removes it. Saved in
+`.vproj` projects as `"plate_velocities": true`; agent command `plate_velocities`.
+
+- Files: `src/presentation/PlateVelocityField.h/.cc` *(new)*, `src/presentation/CMakeLists.txt`,
+  `src/presentation/ProjectManifest.cc`, `src/qt-widgets/ViewportWindow.h/.cc`.
+
 ### Absolute Frame Stats panel
 Live global diagnostics updated on every reconstruction: net lithospheric rotation and surface RMS
 plate velocity; optional Euler-pole markers on the globe and per-plate optimisation arrows for

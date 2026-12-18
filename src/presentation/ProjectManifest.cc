@@ -46,6 +46,7 @@
 #include "ProjectManifest.h"
 
 #include "Application.h"
+#include "PlateVelocityField.h"
 #include "RasterVisualLayerParams.h"
 #include "ReconstructVisualLayerParams.h"
 #include "SessionManagement.h"
@@ -1537,14 +1538,14 @@ GPlatesPresentation::ProjectManifest::load(
 
 	// Warn about unknown top-level keys.
 	const QSet<QString> allowed_root_keys{
-			"format", "version", "description", "anchor_plate_id", "files", "layers"};
+			"format", "version", "description", "anchor_plate_id", "plate_velocities", "files", "layers"};
 	for (const QString &key : root.keys())
 	{
 		if (!allowed_root_keys.contains(key))
 		{
 			result.warnings.push_back(
 					QString("Unrecognised top-level key '%1' (recognised: anchor_plate_id, description, "
-							"files, format, layers, version).").arg(key));
+							"files, format, layers, plate_velocities, version).").arg(key));
 		}
 	}
 
@@ -1671,6 +1672,23 @@ GPlatesPresentation::ProjectManifest::load(
 		// can remove auto-created layers, so it runs before the layers are matched below.
 		apply_reconstruction_tree_entries(
 				root, manifest_path_to_absolute, manifest_dir, application_state, result.warnings);
+
+		// View > Show Plate Velocity Field (its layer is then decorated by name like the others).
+		if (root.contains("plate_velocities"))
+		{
+			if (!root.value("plate_velocities").isBool())
+			{
+				result.warnings.push_back("'plate_velocities' should be true or false - ignored.");
+			}
+			else if (root.value("plate_velocities").toBool())
+			{
+				QString velocity_error;
+				if (!PlateVelocityField::show(application_state, view_state, &velocity_error))
+				{
+					result.warnings.push_back("Plate velocities not shown: " + velocity_error);
+				}
+			}
+		}
 
 		//
 		// Match manifest layer entries to the (auto-created) layers and decorate them.
@@ -1903,6 +1921,12 @@ GPlatesPresentation::ProjectManifest::save(
 			application_state.get_feature_collection_file_state().get_loaded_files();
 	for (const GPlatesAppLogic::FeatureCollectionFileState::file_reference &file_ref : loaded_files)
 	{
+		// The plate velocity points are made in memory (recorded as "plate_velocities" below).
+		if (PlateVelocityField::is_velocity_points_file(file_ref))
+		{
+			continue;
+		}
+
 		const QString absolute_path = QDir::cleanPath(
 				file_ref.get_file().get_file_info().get_qfileinfo().absoluteFilePath());
 		if (absolute_path.isEmpty())
@@ -1930,6 +1954,12 @@ GPlatesPresentation::ProjectManifest::save(
 
 	for (const SessionLayerInfo &info : session_layers)
 	{
+		// The hidden layer of the plate velocity points comes back with "plate_velocities".
+		if (PlateVelocityField::is_velocity_points_layer(info.visual_layer->get_reconstruct_graph_layer()))
+		{
+			continue;
+		}
+
 		QJsonObject layer_json;
 
 		layer_json["type"] = layer_type_to_string(info.type);
@@ -2008,6 +2038,7 @@ GPlatesPresentation::ProjectManifest::save(
 	root["format"] = MANIFEST_FORMAT_ID;
 	root["version"] = MANIFEST_FORMAT_VERSION;
 	root["anchor_plate_id"] = static_cast<qint64>(application_state.get_current_anchored_plate_id());
+	root["plate_velocities"] = PlateVelocityField::is_shown(application_state);
 	root["files"] = files_json;
 	root["layers"] = layers_json;
 

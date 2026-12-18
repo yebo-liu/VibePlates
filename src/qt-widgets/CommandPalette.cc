@@ -142,7 +142,8 @@ namespace
 	/**
 	 * How well a (lower case) filter word matches a command's (lower case) name and menu path:
 	 * 0 = the name starts with it, 1 = a word of the name does, 2 = somewhere in the name,
-	 * 3 = a word of the path starts with it, 4 = somewhere in the path, -1 = no match.
+	 * 3 = a word of the path starts with it, 4 = somewhere in the path, 5 = the word without its
+	 * last letter is in the name or path (so "velocity" finds "Velocities"), -1 = no match.
 	 */
 	int
 	get_word_score(
@@ -169,6 +170,14 @@ namespace
 		if (path.contains(word))
 		{
 			return 4;
+		}
+		if (word.size() >= 5)
+		{
+			const QString stem = word.left(word.size() - 1);
+			if (name.contains(stem) || path.contains(stem))
+			{
+				return 5;
+			}
 		}
 		return -1;
 	}

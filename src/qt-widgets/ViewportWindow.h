@@ -353,6 +353,12 @@ namespace GPlatesQtWidgets
 		install_instance_switch_shortcuts();
 
 		/**
+		 * View > Show Plate Velocity Field (and the agent command "plate_velocities").
+		 */
+		void
+		install_plate_velocities_action();
+
+		/**
 		 * Pops up File > Quick Open Project (Cmd+Shift+O).
 		 */
 		void

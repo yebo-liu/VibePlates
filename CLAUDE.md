@@ -194,7 +194,7 @@ session is cleared or another project/session is loaded. It is still not a scrib
 Save Project (Cmd+S) still acts as Save As.
 
 Schema (top-level keys: `format`="vibeplates-project" **required**, `version`=1, `description`,
-`anchor_plate_id`, `files`, `layers`). The `format` key guards against loading other JSON as a
+`anchor_plate_id`, `plate_velocities` (bool, View > Show Plate Velocity Field), `files`, `layers`). The `format` key guards against loading other JSON as a
 project (Open Project on a non-manifest file fails safely without touching the session):
 - `anchor_plate_id`: plate ID (non-negative whole number). Applied on load, written on save.
   Absent → 0, same as a `.gproj` without one (the session clear resets the anchor to its
@@ -283,6 +283,7 @@ written while off never run.
    - `load_review_list {path, show?}` (src/gui/ProblemsAgentCommands.h/.cc; see Problems panel).
    - `pole_fit {show, plate_id, either_pole, apwp, paleo_positions, max_age, step, select, probe,
      screenshot, window_screenshot}` (registered by the Pole Fit panel).
+   - `plate_velocities {show?}` → `plate_velocities` (bool; see Plate velocities).
    Panels add commands with `AgentCommandServer::register_command()`. Agent screenshots contain no
    globe text (labels).
 3. **Poll** `.../agent-commands/<pid>/result.json` until its `id` matches: `{"ok", "error",
@@ -432,6 +433,22 @@ The title gets a leading "• " when `LoadedFileWatcher::has_edited_files()` (si
 `edited_files_changed`): files edited in VibePlates since load/reload/save, or new unnamed files with
 unsaved changes - not files flagged unsaved by loading. The red status-bar icon is unchanged.
 File > Save All Changed Files is ⌥⌘S; Redo also has ⇧⌘Z.
+
+### Plate velocities (View > Show Plate Velocity Field)
+`src/presentation/PlateVelocityField.h/.cc`; action and agent command `plate_velocities` added by
+`ViewportWindow::install_plate_velocities_action()`. One step instead of generating velocity
+domain files and loading them (the CitcomS generator writes 12, one velocity layer each): ~10,300
+evenly spaced points (Fibonacci lattice, ~2° apart) in one `gpml:MeshNode` multipoint feature, in a
+feature collection that is registered unnamed and never saved (`create_file(file, false)`, tagged
+`vibeplates:plate_velocity_points`, unsaved flag cleared so no prompts or "•"). Normal
+auto-creation then makes a Reconstruct layer for the points (renamed "Plate Velocities (points)",
+hidden) and a Velocity layer "Plate Velocities" connected to every topology layer; arrows are
+thinned on screen by the layer's arrow spacing. Unticking unloads the collection (its layers go
+with it); the check mark follows `file_state_changed`. `.vproj`: top-level `"plate_velocities"`
+(bool, always written); the collection and the points layer are left out of `files`/`layers`, the
+velocity layer is saved by name (arrow settings) and decorated by name on load (the field is
+created right after the files load, before layer matching). Not in `.gproj` sessions. The command palette also matches a word without its last letter
+(score 5), so "velocity" finds "Velocities".
 
 ### Command palette (View > Command Palette, Cmd+Shift+P)
 `src/qt-widgets/CommandPalette.h/.cc`, installed by `CommandPalette::install(*this)` in the

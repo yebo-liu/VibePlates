@@ -56,6 +56,8 @@ At a glance:
   continental rift). Subduction zones use their `gpml:subductionPolarity` to find the overriding
   plate. Optional extra rules: ridge obliquity, transform faults not parallel to the relative
   motion, plate speed, and absolute-flow subduction, each with its own switch, limit and colour.
+- **Plate velocities in one step** (View > Show Plate Velocity Field). Velocity arrows of all the
+  topological plates over the whole globe - no velocity domain files to generate and load.
 - **Boundary kinematics and hover readout.** The view bar shows the plate under the mouse, its
   velocity and the value of any visible raster. Clicking a plate boundary shows its convergence
   rate and obliquity, the plates on both sides and, for a subduction zone, the overriding plate
