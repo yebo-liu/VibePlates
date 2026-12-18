@@ -397,12 +397,16 @@ as the app's own name (GPlates formats such as GPML keep their names).
 **setting shared by all windows**: Off, All Windows (every window, also ones started later), or
 only the ticked windows (`SELECTED` + member PIDs). Each submenu lists Off, All Windows, then every
 running window (`[N/M]  project name  (this window)`, checked if linked); ticking a window while in
-All starts from all running windows. The submenus are rebuilt on show and when the Window menu
-opens (so the command palette sees the windows). The window where the setting changes applies it
+All starts from all running windows; choosing All Windows while it is on turns the link off. The
+submenus are rebuilt on show and when the Window menu opens (so the command palette sees the
+windows); the palette leaves out "Off" and the "Only the Ticked Windows:" heading (action property
+`vibeplates_palette_hidden`, honoured by `CommandPalette::add_menu_commands()`). The window where the setting changes applies it
 (`set_setting()` → `apply_settings()`; members not running dropped, no members = Off), then writes
 `<AppData>/linked-windows/links.json` (`pid`, `seq`, `time`/`view`: `{mode, members}`; a plain
 bool from the build before is read as all/off), which every instance watches all the time and
-applies; it is also read at startup (All includes new windows, Selected does not). History: per
+applies; it is also read at startup (All includes new windows, Selected does not) - but only if
+another VibePlates is running: the first window started clears a leftover setting to Off, so
+links start off (2026-12-18). History: per
 window until 2026-12-16 (ticking one window did nothing alone), then all-or-nothing, then this. Linked instances
 write `{time,view}.json` in the same folder atomically (`pid`, `seq`, value). Applied changes are
 guarded and echo-checked so they are never re-published; publishing is throttled (time 100 ms,

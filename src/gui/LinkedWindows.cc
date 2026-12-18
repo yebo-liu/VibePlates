@@ -416,6 +416,38 @@ GPlatesGui::LinkedWindows::read_links(
 	{
 		return;
 	}
+
+	// Links start off: a setting left from windows that have all closed is not applied to the
+	// first window started afterwards (it is cleared instead). Windows started while others are
+	// running join what those use (that is what "All Windows ... also windows opened later" means).
+	if (initial)
+	{
+		const qint64 self = QCoreApplication::applicationPid();
+		bool others_running = false;
+		for (const GPlatesGui::InstanceRegistry::InstanceInfo &instance :
+				GPlatesGui::InstanceRegistry::list_running_instances())
+		{
+			if (instance.pid != self)
+			{
+				others_running = true;
+				break;
+			}
+		}
+		if (!others_running)
+		{
+			d_last_read_links_stamp = stamp_of(links.get());
+			const Setting time_setting = setting_from_json(links->value("time"));
+			const Setting view_setting = setting_from_json(links->value("view"));
+			if (time_setting.mode != OFF || view_setting.mode != OFF)
+			{
+				d_time_setting = Setting();
+				d_view_setting = Setting();
+				write_links();
+			}
+			return;
+		}
+	}
+
 	if (!initial && stamp_of(links.get()) == d_last_read_links_stamp)
 	{
 		return; // Already applied.
@@ -450,12 +482,18 @@ GPlatesGui::LinkedWindows::populate_menu(
 	// Rebuilt each time it is shown: the running windows change.
 	menu->clear();
 
+	// The command palette leaves out actions with this property: there, a check mark already says
+	// what is on, so "Off" and the "Only the Ticked Windows:" heading would only be noise.
+	const char *const PALETTE_HIDDEN_PROPERTY = "vibeplates_palette_hidden";
+
 	QAction *off_action = menu->addAction(tr("Off"));
 	off_action->setCheckable(true);
 	off_action->setChecked(setting.mode == OFF);
+	off_action->setProperty(PALETTE_HIDDEN_PROPERTY, true);
 	QObject::connect(off_action, &QAction::triggered, this,
 			[this, channel]() { set_setting(channel, Setting()); });
 
+	// A check box: choosing it while it is on turns the link off (so the palette can do that too).
 	QAction *all_action = menu->addAction(tr("All Windows"));
 	all_action->setCheckable(true);
 	all_action->setChecked(setting.mode == ALL);
@@ -463,14 +501,18 @@ GPlatesGui::LinkedWindows::populate_menu(
 	QObject::connect(all_action, &QAction::triggered, this,
 			[this, channel]()
 			{
-				Setting all;
-				all.mode = ALL;
-				set_setting(channel, all);
+				Setting new_setting;
+				if (get_setting(channel).mode != ALL)
+				{
+					new_setting.mode = ALL;
+				}
+				set_setting(channel, new_setting);
 			});
 
 	menu->addSeparator();
 	QAction *label_action = menu->addAction(tr("Only the Ticked Windows:"));
 	label_action->setEnabled(false);
+	label_action->setProperty(PALETTE_HIDDEN_PROPERTY, true);
 
 	const qint64 self = QCoreApplication::applicationPid();
 	const std::vector<GPlatesGui::InstanceRegistry::InstanceInfo> instances =

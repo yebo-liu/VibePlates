@@ -582,8 +582,10 @@ GPlatesQtWidgets::CommandPalette::add_menu_commands(
 			continue;
 		}
 
+		// Menu items that make no sense as commands (eg, the link submenus' "Off" and heading).
 		if (seen_actions.contains(action) ||
-			action->objectName() == PALETTE_ACTION_OBJECT_NAME)
+			action->objectName() == PALETTE_ACTION_OBJECT_NAME ||
+			action->property("vibeplates_palette_hidden").toBool())
 		{
 			continue;
 		}
