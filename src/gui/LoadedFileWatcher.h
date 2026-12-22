@@ -162,6 +162,27 @@ namespace GPlatesGui
 		bool
 		has_edited_files() const;
 
+
+		//! Whether the loaded file @a filename changed on disk since it was loaded, reloaded or saved.
+		bool
+		is_changed_on_disk(
+				const QString &filename) const;
+
+
+		/**
+		 * Whether @a feature_collection (of a loaded file) has unsaved changes made in GPlates.
+		 */
+		bool
+		has_unsaved_edits(
+				const GPlatesModel::FeatureCollectionHandle::weak_ref &feature_collection) const;
+
+		/**
+		 * Forgets that @a feature_collection was edited: the edits were all taken back.
+		 */
+		void
+		forget_edits(
+				const GPlatesModel::FeatureCollectionHandle::weak_ref &feature_collection);
+
 	Q_SIGNALS:
 
 		/**

@@ -159,6 +159,15 @@ scan; where moved lines were is drawn on the globe. Agent command `baseline`.
   `src/qt-widgets/BaselineActions.h/.cc` *(new)*, `src/app-logic/TopologyHealth.h/.cc`,
   `src/app-logic/ModelIssues.h`, `src/qt-widgets/ProblemsDock.h/.cc`, `src/qt-widgets/ViewportWindow.cc`.
 
+### Adjust Rotation panel
+Reconstruction > Adjust Rotation of Selected Plate (2026-12-23): move a plate north, east or about its centre at the
+current age, or type its total pole, and see the plates, rates, paleomagnetic misfits and boundary problems change
+before keeping it. This age only, or this and all older poles. Agent commands `adjust_rotation` and `save`.
+
+- Files: `src/app-logic/RotationAdjustment.h/.cc`, `src/qt-widgets/RotationAdjustDock.h/.cc` *(new)*,
+  `src/gui/FileIOFeedback.h/.cc`, `src/gui/LoadedFileWatcher.h/.cc`, `src/gui/AgentViewCommands.cc`,
+  `src/qt-widgets/BaselineActions.h`, `src/qt-widgets/ViewportWindow.cc`.
+
 ### Faster time steps
 Topological features that do not exist at the reconstruction time are no longer visited at every step
 (2026-12-23): on a full-plate model with ~4,000 topologies a reconstruction takes 42-55 % less time.

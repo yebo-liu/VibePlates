@@ -88,6 +88,13 @@ namespace GPlatesQtWidgets
 		void
 		clear();
 
+		//! What the Problems panel lists; @a get_baseline is null while nothing is compared.
+		GPlatesAppLogic::BaselineComparisonProvider &
+		get_provider()
+		{
+			return *d_provider;
+		}
+
 	private:
 
 		BaselineActions(

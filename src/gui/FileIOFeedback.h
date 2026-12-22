@@ -234,6 +234,12 @@ namespace GPlatesGui
 		save_file_copy(
 				GPlatesAppLogic::FeatureCollectionFileState::file_reference file);
 
+		//! Like the other overload, but to @a filename instead of asking for it.
+		bool
+		save_file_copy(
+				GPlatesAppLogic::FeatureCollectionFileState::file_reference file,
+				const QString &filename);
+
 
 		/**
 		 * Save a file, given by FileState file_reference @a file.
@@ -316,6 +322,21 @@ namespace GPlatesGui
 		{
 			return *d_loaded_file_watcher_ptr;
 		}
+
+	Q_SIGNALS:
+
+		/**
+		 * Emitted before a feature collection is written to a file (also a copy) and before any question
+		 * about overwriting it: changes that are only being tried out should be taken back now...
+		 */
+		void
+		about_to_save_file(
+				GPlatesModel::FeatureCollectionHandle::weak_ref feature_collection);
+
+		//! ...and can be put back now. Always follows @a about_to_save_file, also if nothing was written.
+		void
+		finished_saving_file(
+				GPlatesModel::FeatureCollectionHandle::weak_ref feature_collection);
 
 	public Q_SLOTS:
 

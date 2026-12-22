@@ -255,6 +255,8 @@ set(srcs
     ResolvedVertexSourceInfo.h
     ReviewListIssueProvider.cc
     ReviewListIssueProvider.h
+    RotationAdjustment.cc
+    RotationAdjustment.h
     RotationHealth.cc
     RotationHealth.h
     RotationHealthProvider.cc

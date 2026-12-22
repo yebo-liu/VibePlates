@@ -85,6 +85,7 @@
 #include "QtWidgetUtils.h"
 #include "ReadErrorAccumulationDialog.h"
 #include "ReconstructionViewWidget.h"
+#include "RotationAdjustDock.h"
 #include "RotationNavigationActions.h"
 #include "TopologyHealthOverlay.h"
 #include "SaveFileDialog.h"
@@ -345,6 +346,11 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 	d_pole_fit_dock_ptr->dock_at_right();
 	d_pole_fit_dock_ptr->hide();
 
+	// Adjust Rotation panel (try out another position of a plate). Hidden by default.
+	RotationAdjustDock *rotation_adjust_dock = new RotationAdjustDock(*d_dock_state_ptr, *this);
+	rotation_adjust_dock->dock_at_right();
+	rotation_adjust_dock->hide();
+
 	// Specify which dock widget area should occupy the bottom left corner of the main window.
 	//
 	// Previously the canvas tools were in a QToolBar which is a primary window around the central
@@ -566,6 +572,18 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 	// [ ] = younger/older pole of the selected plate, { } = younger/older topology hand-off age
 	// (Reconstruction menu). Camera rotation moved from [ ] to Ctrl+[ Ctrl+] for these.
 	new RotationNavigationActions(get_view_state(), *this, *menu_Reconstruction);
+
+	// Reconstruction > Adjust Rotation of Selected Plate.
+	QAction *adjust_rotation_action = new QAction(tr("Ad&just Rotation of Selected Plate..."), this);
+	adjust_rotation_action->setObjectName("action_Adjust_Rotation");
+	adjust_rotation_action->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_J));
+	adjust_rotation_action->setStatusTip(
+			tr("Move the selected plate at this age and see what that does before keeping it"));
+	QObject::connect(
+			adjust_rotation_action, &QAction::triggered,
+			this, [this]() { findChild<RotationAdjustDock *>()->adjust_selected_plate(); });
+	menu_Reconstruction->addSeparator();
+	menu_Reconstruction->addAction(adjust_rotation_action);
 
 	// Rotation-file checks (crossovers, rate spikes, unrotated plates...) for the Problems panel.
 	GPlatesAppLogic::RotationHealthProvider::register_provider();
@@ -1204,6 +1222,11 @@ GPlatesQtWidgets::ViewportWindow::connect_window_menu_actions()
 	action_show_pole_fit->setObjectName("action_Show_Pole_Fit");
 	menu_Window->addAction(action_show_pole_fit);
 
+	QAction *action_show_adjust_rotation = findChild<RotationAdjustDock *>()->toggleViewAction();
+	action_show_adjust_rotation->setText(tr("Show Ad&just Rotation"));
+	action_show_adjust_rotation->setObjectName("action_Show_Adjust_Rotation");
+	menu_Window->addAction(action_show_adjust_rotation);
+
 	QObject::connect(action_Log_Dialog, SIGNAL(triggered()),
 			&dialogs(), SLOT(pop_up_log_dialog()));
 	// ----
@@ -1445,6 +1468,7 @@ GPlatesQtWidgets::ViewportWindow::set_up_side_panels()
 	// of them is open). Hidden docks keep their place in the group until shown.
 	setTabPosition(Qt::RightDockWidgetArea, QTabWidget::North);
 	FeaturePanelDock *feature_panel_dock = findChild<FeaturePanelDock *>();
+	RotationAdjustDock *rotation_adjust_dock = findChild<RotationAdjustDock *>();
 	if (feature_panel_dock && d_layers_dock_ptr)
 	{
 		tabifyDockWidget(feature_panel_dock, d_layers_dock_ptr);  // Feature (Task Panel) is the first tab
@@ -1465,12 +1489,19 @@ GPlatesQtWidgets::ViewportWindow::set_up_side_panels()
 		{
 			tabifyDockWidget(d_absolute_frame_stats_dock_ptr, d_pole_fit_dock_ptr);
 		}
+		if (rotation_adjust_dock)
+		{
+			tabifyDockWidget(
+					d_pole_fit_dock_ptr ? static_cast<QDockWidget *>(d_pole_fit_dock_ptr) : d_absolute_frame_stats_dock_ptr,
+					rotation_adjust_dock);
+		}
 
 		// Opening a panel from the Window menu brings its tab to the front (Qt's toggle-view
 		// action only shows it, which leaves it behind the current tab).
 		for (QDockWidget *dock : { static_cast<QDockWidget *>(d_feature_search_dock_ptr),
 								   static_cast<QDockWidget *>(d_absolute_frame_stats_dock_ptr),
-								   static_cast<QDockWidget *>(d_pole_fit_dock_ptr) })
+								   static_cast<QDockWidget *>(d_pole_fit_dock_ptr),
+								   static_cast<QDockWidget *>(rotation_adjust_dock) })
 		{
 			if (!dock)
 			{
@@ -1492,6 +1523,7 @@ GPlatesQtWidgets::ViewportWindow::set_up_side_panels()
 	dock_size_keeper->track(d_absolute_frame_stats_dock_ptr);
 	dock_size_keeper->track(findChild<ProblemsDock *>());
 	dock_size_keeper->track(d_pole_fit_dock_ptr);
+	dock_size_keeper->track(rotation_adjust_dock);
 	dock_size_keeper->track(d_search_results_dock_ptr);
 
 	// Wider, easy-to-grab separators between the panels and the globe (macOS uses 1 pixel).

@@ -51,6 +51,9 @@ At a glance:
   feature. Scan...
   checks a whole time range. View > Show Gaps and Overlaps draws gaps (red) and overlaps (orange)
   on the globe.
+- **Adjust Rotation** (Reconstruction menu). Move a plate at one age by typing degrees north, east or
+  clockwise, or a total pole, and watch the plates, stage rates, paleomagnetic misfits and boundary
+  problems follow. Keep it, or cancel and everything is where it was.
 - **Compare with a baseline** (View > Compare with a Baseline). Compare the loaded model with its
   files in a git commit, with another project, or with the model as it was before you started
   editing. The Problems panel then lists what is new and what is fixed, which areas are on another

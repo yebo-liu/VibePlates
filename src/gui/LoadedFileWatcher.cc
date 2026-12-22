@@ -562,6 +562,56 @@ GPlatesGui::LoadedFileWatcher::forget_edits(
 }
 
 
+bool
+GPlatesGui::LoadedFileWatcher::is_changed_on_disk(
+		const QString &filename) const
+{
+	const QString path = absolute_path(filename);
+	const QHash<QString, WatchedFile>::const_iterator watched_iter = d_watched_files.constFind(path);
+	return watched_iter != d_watched_files.constEnd() && DiskStamp::of(path) != watched_iter->baseline;
+}
+
+
+bool
+GPlatesGui::LoadedFileWatcher::has_unsaved_edits(
+		const GPlatesModel::FeatureCollectionHandle::weak_ref &feature_collection) const
+{
+	for (const WatchedFile &watched_file : d_watched_files)
+	{
+		for (const boost::shared_ptr<EditTracker> &edit_tracker : watched_file.edit_trackers)
+		{
+			if (edit_tracker->edited &&
+				edit_tracker->feature_collection.is_valid() &&
+				edit_tracker->feature_collection.handle_ptr() == feature_collection.handle_ptr() &&
+				edit_tracker->feature_collection->contains_unsaved_changes())
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+
+void
+GPlatesGui::LoadedFileWatcher::forget_edits(
+		const GPlatesModel::FeatureCollectionHandle::weak_ref &feature_collection)
+{
+	for (WatchedFile &watched_file : d_watched_files)
+	{
+		for (const boost::shared_ptr<EditTracker> &edit_tracker : watched_file.edit_trackers)
+		{
+			if (edit_tracker->feature_collection.is_valid() &&
+				edit_tracker->feature_collection.handle_ptr() == feature_collection.handle_ptr())
+			{
+				edit_tracker->edited = false;
+			}
+		}
+	}
+	schedule_edited_files_check();
+}
+
+
 void
 GPlatesGui::LoadedFileWatcher::forget_edits_later(
 		const QString &path)

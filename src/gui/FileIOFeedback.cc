@@ -1122,6 +1122,20 @@ GPlatesGui::FileIOFeedback::save_file_copy(
 
 
 bool
+GPlatesGui::FileIOFeedback::save_file_copy(
+		GPlatesAppLogic::FeatureCollectionFileState::file_reference file,
+		const QString &filename)
+{
+	GPlatesFileIO::File::Reference::non_null_ptr_type file_ref =
+			GPlatesFileIO::File::create_file_reference(
+					GPlatesFileIO::FileInfo(filename),
+					file.get_file().get_feature_collection(),
+					file.get_file().get_file_configuration());
+	return save_file(*file_ref, false/*clear_unsaved_changes*/);
+}
+
+
+bool
 GPlatesGui::FileIOFeedback::save_file(
 		GPlatesAppLogic::FeatureCollectionFileState::file_reference file)
 {
@@ -1156,6 +1170,29 @@ GPlatesGui::FileIOFeedback::save_file(
 	// Pop-up error dialogs need a parent so that they don't just blindly appear in the centre of
 	// the screen.
 	QWidget *parent_widget = &(viewport_window());
+
+	// Whatever happens below, tell when it is over.
+	struct SaveSignals
+	{
+		explicit
+		SaveSignals(
+				FileIOFeedback &file_io_feedback_,
+				const GPlatesModel::FeatureCollectionHandle::weak_ref &feature_collection_) :
+			file_io_feedback(file_io_feedback_),
+			feature_collection(feature_collection_)
+		{
+			Q_EMIT file_io_feedback.about_to_save_file(feature_collection);
+		}
+
+		~SaveSignals()
+		{
+			Q_EMIT file_io_feedback.finished_saving_file(feature_collection);
+		}
+
+		FileIOFeedback &file_io_feedback;
+		GPlatesModel::FeatureCollectionHandle::weak_ref feature_collection;
+	};
+	const SaveSignals save_signals(*this, file_ref.get_feature_collection());
 
 	// Don't silently overwrite a loaded file that was changed outside GPlates since GPlates loaded
 	// or last saved it: ask Overwrite / Reload Instead / Cancel.

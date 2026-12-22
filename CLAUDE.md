@@ -268,6 +268,9 @@ written while off never run.
      `focused_feature_id`.
    - `reload {path} | {all: true}`, optional `force` → `reloaded`, `warnings` (files that load
      already marked unsaved are skipped unless `force`).
+   - `save {path, copy_to?} | {all: true}` → `saved` (a loaded feature file over itself or as a copy; `all` = the
+     files edited in this window). Needs agent control; refuses if the file changed on disk since it was loaded.
+   - `adjust_rotation {action, ...}` (see Adjust Rotation panel).
    - `screenshot {path .png, width?, height?}` → `path`, `width`, `height` (renders the active
      view with `GlobeAndMapWidget::render_to_qimage` on opaque black, as on screen).
    - `set_projection {projection}` (orthographic = globe | rectangular | mercator | mollweide |
@@ -639,6 +642,26 @@ is now** (unsaved edits written to a temp folder first). One submenu, `src/qt-wi
 - Checked: a full-plate model and Muller 2019 against themselves: no difference at 16 + 7 ages; a full-plate model against 54ab405:
   changed area to the km² and number of rotated plates as pygplates at 205, 300, 410 Ma. ~2.5 s to read a full-plate model,
   0.05-0.15 s per age.
+
+### Adjust Rotation panel (Reconstruction > Adjust Rotation of Selected Plate, Cmd+J)
+Try out another position of a plate at the current age before keeping it (2026-12-23). Typed as north / east / clockwise
+about the plate's centre, or as the total pole (each updates the other); Up/Down step, Cmd+Return keeps, Escape cancels.
+- `src/app-logic/RotationAdjustment.h/.cc`: finds the plate's sequences in the default tree's rotation files and
+  changes them **in the loaded model**, so everything follows. The change A is in the anchor frame; per sequence
+  `T' = R_fixed^-1 A R_fixed T`. At a crossover both sequences change; a missing pole is added (interpolated). Scope
+  "this and all older" gives older poles the same fixed-frame change and carries it over older crossovers.
+  `restore()` puts the originals and the unsaved flags back; a revision ID that is not ours = somebody else edited
+  the sequence, and the adjustment ends without touching it. `PlateMove` = north/east/turn <-> rotation (exact).
+- `src/qt-widgets/RotationAdjustDock.h/.cc`: rates on both sides, paleomagnetic poles moved (within A95, mean misfit),
+  and new / fixed boundary problems at 13 (25) ages across the range that changes, one age per event-loop turn, with
+  links to the ages. Uses the baseline machinery ("the model as it is now" at Start, ~2.5 s for a full-plate model; a baseline the
+  user chose is left alone). Keep restores the original and then goes through
+  `TotalReconstructionSequencesDialog::update_sequence()`, which keeps the .rot file's text copy in step; Undo Last.
+- Saving during a try-out writes the model *without* it (`FileIOFeedback::about_to_save_file` / `finished_saving_file`).
+- Agent: `adjust_rotation {action: start|set|state|keep|cancel|undo, plate_id, time?, north?, east?, clockwise? |
+  pole: {lat?, lon?, angle?}, scope: this_age|this_age_and_older, check_boundaries?, show?}`; `set` answers after all checks.
+- Checked with pygplates on a copy of a full-plate model (701 at 250 and 255 Ma, 501 at 200, 101 at 100 Ma): position exact at the
+  age, unchanged at the neighbouring poles, crossovers as before; cancel and undo give the same saved file.
 
 ### Pole Fit panel (paleomagnetic poles vs the model)
 `src/app-logic/PoleFit.h/.cc`, `src/gui/PoleFitModel.h/.cc`, `src/qt-widgets/PoleFitDock.h/.cc`;

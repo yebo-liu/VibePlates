@@ -45,6 +45,7 @@
 #include "Colour.h"
 #include "FeatureFocus.h"
 #include "FileIOFeedback.h"
+#include "LoadedFileWatcher.h"
 #include "MapProjection.h"
 #include "ViewportProjection.h"
 #include "ViewportZoom.h"
@@ -83,6 +84,7 @@
 #include "property-values/GmlTimePeriod.h"
 #include "property-values/XsString.h"
 
+#include "qt-widgets/AgentPresence.h"
 #include "qt-widgets/GlobeAndMapWidget.h"
 #include "qt-widgets/GlobeCanvas.h"
 #include "qt-widgets/ReconstructionViewWidget.h"
@@ -961,6 +963,89 @@ namespace
 	}
 
 
+	/**
+	 * Saves one loaded file (over itself or to "copy_to"), or all files that were edited in this window.
+	 */
+	void
+	execute_save(
+			const QJsonObject &command,
+			QJsonObject &result,
+			GPlatesQtWidgets::ViewportWindow &viewport_window)
+	{
+		const GPlatesQtWidgets::AgentPresence *presence =
+				viewport_window.findChild<GPlatesQtWidgets::AgentPresence *>();
+		if (presence && !presence->check_agent_has_control(result))
+		{
+			return;
+		}
+
+		const bool save_all = command.value("all").toBool(false);
+		const QString path = command.value("path").toString();
+		const QString copy_path = command.value("copy_to").toString();
+		if (save_all == !path.isEmpty() || (save_all && !copy_path.isEmpty()))
+		{
+			fail(result, "save needs either the absolute \"path\" of a loaded file (and optionally \"copy_to\") or \"all\": true.");
+			return;
+		}
+		if ((!save_all && !QFileInfo(path).isAbsolute()) || (!copy_path.isEmpty() && !QFileInfo(copy_path).isAbsolute()))
+		{
+			fail(result, "Paths must be absolute.");
+			return;
+		}
+
+		GPlatesGui::FileIOFeedback &file_io_feedback = viewport_window.file_io_feedback();
+		GPlatesGui::LoadedFileWatcher &watcher = file_io_feedback.loaded_file_watcher();
+		std::vector<GPlatesAppLogic::FeatureCollectionFileState::file_reference> files_to_save;
+		for (const GPlatesAppLogic::FeatureCollectionFileState::file_reference &file_ref :
+			viewport_window.get_application_state().get_feature_collection_file_state().get_loaded_files())
+		{
+			const QFileInfo file_info = file_ref.get_file().get_file_info().get_qfileinfo();
+			if (file_info.filePath().isEmpty())
+			{
+				continue;  // a new feature collection without a name
+			}
+			if (save_all
+					? watcher.has_unsaved_edits(file_ref.get_file().get_feature_collection())
+					: (file_info.absoluteFilePath() == QFileInfo(path).absoluteFilePath() ||
+						(!file_info.canonicalFilePath().isEmpty() &&
+							file_info.canonicalFilePath() == QFileInfo(path).canonicalFilePath())))
+			{
+				// Saving would ask the user what to do.
+				if (copy_path.isEmpty() && watcher.is_changed_on_disk(file_info.absoluteFilePath()))
+				{
+					fail(result, QString("\"%1\" changed on disk since it was loaded, so it was not saved. "
+							"Nothing was saved.").arg(file_info.absoluteFilePath()));
+					return;
+				}
+				files_to_save.push_back(file_ref);
+			}
+		}
+		if (!save_all && files_to_save.empty())
+		{
+			fail(result, QString("\"%1\" is not loaded in this window.").arg(path));
+			return;
+		}
+
+		QStringList saved_paths;
+		for (GPlatesAppLogic::FeatureCollectionFileState::file_reference &file_ref : files_to_save)
+		{
+			const bool saved = copy_path.isEmpty()
+					? file_io_feedback.save_file(file_ref)
+					: file_io_feedback.save_file_copy(file_ref, copy_path);
+			if (!saved)
+			{
+				fail(result, QString("Could not save \"%1\".").arg(
+						file_ref.get_file().get_file_info().get_qfileinfo().absoluteFilePath()));
+				return;
+			}
+			saved_paths.push_back(copy_path.isEmpty()
+					? file_ref.get_file().get_file_info().get_qfileinfo().absoluteFilePath() : copy_path);
+		}
+		result["ok"] = true;
+		result["saved"] = to_json_array(saved_paths);
+	}
+
+
 	void
 	execute_screenshot(
 			const QJsonObject &command,
@@ -1073,7 +1158,7 @@ namespace
 QStringList
 GPlatesGui::AgentViewCommands::command_names()
 {
-	return QStringList() << "set_time" << "set_anchor" << "focus" << "set_projection" << "get_view" << "reload"
+	return QStringList() << "set_time" << "set_anchor" << "focus" << "set_projection" << "get_view" << "reload" << "save"
 			<< "screenshot" << "benchmark";
 }
 
@@ -1109,6 +1194,10 @@ GPlatesGui::AgentViewCommands::execute(
 	else if (command_name == "reload")
 	{
 		execute_reload(command, result, viewport_window);
+	}
+	else if (command_name == "save")
+	{
+		execute_save(command, result, viewport_window);
 	}
 	else if (command_name == "screenshot")
 	{
