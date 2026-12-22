@@ -621,6 +621,44 @@ namespace
 
 
 	/**
+	 * The plate ID at a cell: the lowest where several polygons cover it (so that it does not depend
+	 * on the order of the polygons), NO_PLATE where none does or it has no plate ID.
+	 */
+	long long
+	get_cell_plate(
+			const Coverage &coverage,
+			const std::vector<SampledPolygon> &polygons,
+			unsigned int cell)
+	{
+		if (coverage.count[cell] == 0)
+		{
+			return GPlatesAppLogic::TopologyHealthProvider::Analysis::NO_PLATE;
+		}
+		long long lowest = GPlatesAppLogic::TopologyHealthProvider::Analysis::NO_PLATE;
+		const auto add = [&](unsigned int index)
+		{
+			if (polygons[index].plate_id &&
+				(lowest < 0 || static_cast<long long>(polygons[index].plate_id.get()) < lowest))
+			{
+				lowest = polygons[index].plate_id.get();
+			}
+		};
+		if (coverage.count[cell] == 1)
+		{
+			add(coverage.first_owner[cell]);
+			return lowest;
+		}
+		std::set<unsigned int> owners;
+		coverage.get_owners(cell, owners);
+		for (unsigned int index : owners)
+		{
+			add(index);
+		}
+		return lowest;
+	}
+
+
+	/**
 	 * Where a plate polygon's sections do not meet: the resolver joins them with a straight
 	 * "rubber band" instead, which is the usual cause of gaps and overlaps.
 	 */
@@ -740,6 +778,17 @@ namespace
 			return GPlatesMaths::GeometryOnSphere::non_null_ptr_to_const_type(line->resolved_topology_line());
 		}
 		return boost::none;
+	}
+
+
+	//! The feature ID of a topological section (empty if its feature is gone).
+	QString
+	get_section_feature_id(
+			const GPlatesAppLogic::ReconstructionGeometry::non_null_ptr_to_const_type &section)
+	{
+		const boost::optional<GPlatesModel::FeatureHandle::weak_ref> feature =
+				GPlatesAppLogic::ReconstructionGeometryUtils::get_feature_ref(section);
+		return feature && feature->is_valid() ? get_feature_id_string(feature.get()->feature_id()) : QString();
 	}
 
 
@@ -883,6 +932,9 @@ namespace
 			{
 				issue.feature_id = jump.polygons.front()->feature_id;
 			}
+			issue.related_feature_ids = {
+					get_section_feature_id(rubber_band.current_section_reconstruction_geometry),
+					get_section_feature_id(rubber_band.adjacent_section_reconstruction_geometry) };
 			issue.magnitude = jump.join->length_km;
 			issue.magnitude_unit = "km";
 
@@ -1552,9 +1604,35 @@ struct GPlatesAppLogic::TopologyHealthProvider::Impl
 		}
 	}
 
-	std::shared_ptr<const Analysis>
-	compute(
-			double reconstruction_time);
+	//! What each topology layer resolves to at @a reconstruction_time (cached by the layer proxies).
+	std::vector<ResolvedTopologies>
+	resolve(
+			double reconstruction_time)
+	{
+		std::vector<ResolvedTopologies> layers;
+		for (const TopologyGeometryResolverLayerProxy::non_null_ptr_type &proxy : geometry_proxies)
+		{
+			ResolvedTopologies layer;
+			const ReconstructHandle::type boundaries_handle =
+					proxy->get_resolved_topological_boundaries(layer.boundaries, reconstruction_time);
+			const ReconstructHandle::type lines_handle =
+					proxy->get_resolved_topological_lines(layer.lines, reconstruction_time);
+			layer.reconstruct_handles.push_back(boundaries_handle);
+			layer.reconstruct_handles.push_back(lines_handle);
+			proxy->get_current_topological_geometry_features(layer.topological_features);
+			layers.push_back(layer);
+		}
+		for (const TopologyNetworkResolverLayerProxy::non_null_ptr_type &proxy : network_proxies)
+		{
+			ResolvedTopologies layer;
+			layer.is_network_layer = true;
+			layer.reconstruct_handles.push_back(
+					proxy->get_resolved_topological_networks(layer.networks, reconstruction_time));
+			proxy->get_current_topological_network_features(layer.topological_features);
+			layers.push_back(layer);
+		}
+		return layers;
+	}
 
 	//! Makes the layer proxies resolve (and cache) @a reconstruction_time.
 	void
@@ -1577,9 +1655,66 @@ struct GPlatesAppLogic::TopologyHealthProvider::Impl
 };
 
 
-std::shared_ptr<const GPlatesAppLogic::TopologyHealthProvider::Analysis>
-GPlatesAppLogic::TopologyHealthProvider::Impl::compute(
+std::vector<GPlatesAppLogic::TopologyHealthProvider::ResolvedTopologies>
+GPlatesAppLogic::TopologyHealthProvider::resolve(
+		ApplicationState &application_state,
 		double reconstruction_time)
+{
+	d_impl->update_model_state(application_state);
+	return d_impl->resolve(reconstruction_time);
+}
+
+
+bool
+GPlatesAppLogic::TopologyHealthProvider::is_plate_polygon(
+		const ResolvedTopologicalBoundary &boundary)
+{
+	const GPlatesModel::FeatureHandle::weak_ref feature = boundary.get_feature_ref();
+	return !feature.is_valid() || !is_slab_boundary(feature);
+}
+
+
+std::vector<std::pair<GPlatesAppLogic::TopologyHealthProvider::Region, GPlatesAppLogic::ModelIssue> >
+GPlatesAppLogic::TopologyHealthProvider::find_cell_regions(
+		double grid_spacing,
+		const std::function<bool(unsigned int)> &in_region)
+{
+	const std::shared_ptr<const Grid> grid = get_grid(grid_spacing);
+
+	std::vector<std::vector<unsigned int> > cell_groups;
+	find_regions(*grid, in_region, cell_groups);
+
+	std::vector<std::pair<Region, ModelIssue> > regions;
+	for (const std::vector<unsigned int> &cells : cell_groups)
+	{
+		Region region;
+		region.type = Region::GAP;
+		ModelIssue issue;
+		set_region_extent(*grid, cells, region, issue);
+		regions.push_back(std::make_pair(region, issue));
+	}
+	std::stable_sort(regions.begin(), regions.end(),
+			[](const std::pair<Region, ModelIssue> &lhs, const std::pair<Region, ModelIssue> &rhs)
+			{
+				return lhs.first.area_km2 > rhs.first.area_km2;
+			});
+	return regions;
+}
+
+
+QString
+GPlatesAppLogic::TopologyHealthProvider::format_area(
+		double area_km2)
+{
+	return ::format_area(area_km2);
+}
+
+
+std::shared_ptr<const GPlatesAppLogic::TopologyHealthProvider::Analysis>
+GPlatesAppLogic::TopologyHealthProvider::analyse_resolved(
+		const std::vector<ResolvedTopologies> &resolved_layers,
+		double reconstruction_time,
+		double grid_spacing)
 {
 	QElapsedTimer timer;
 	timer.start();
@@ -1608,17 +1743,12 @@ GPlatesAppLogic::TopologyHealthProvider::Impl::compute(
 	//
 	std::vector<SampledPolygon> plate_polygons;
 	std::vector<RubberBandJoin> rubber_band_joins;
-	for (const TopologyGeometryResolverLayerProxy::non_null_ptr_type &proxy : geometry_proxies)
+	std::vector<SampledPolygon> network_polygons;
+	std::vector<RubberBandJoin> network_rubber_band_joins;
+	for (const ResolvedTopologies &layer : resolved_layers)
 	{
-		std::vector<ResolvedTopologicalBoundary::non_null_ptr_type> boundaries;
-		const ReconstructHandle::type boundaries_handle =
-				proxy->get_resolved_topological_boundaries(boundaries, reconstruction_time);
-		std::vector<ResolvedTopologicalLine::non_null_ptr_type> lines;
-		const ReconstructHandle::type lines_handle =
-				proxy->get_resolved_topological_lines(lines, reconstruction_time);
-
 		std::set<const GPlatesModel::FeatureHandle *> resolved_features;
-		for (const ResolvedTopologicalBoundary::non_null_ptr_type &boundary : boundaries)
+		for (const ResolvedTopologicalBoundary::non_null_ptr_type &boundary : layer.boundaries)
 		{
 			const GPlatesModel::FeatureHandle::weak_ref feature = boundary->get_feature_ref();
 			if (feature.is_valid())
@@ -1640,7 +1770,7 @@ GPlatesAppLogic::TopologyHealthProvider::Impl::compute(
 			sampled.feature_id = feature.is_valid() ? get_feature_id_string(feature->feature_id()) : QString();
 			plate_polygons.push_back(sampled);
 		}
-		for (const ResolvedTopologicalLine::non_null_ptr_type &line : lines)
+		for (const ResolvedTopologicalLine::non_null_ptr_type &line : layer.lines)
 		{
 			const GPlatesModel::FeatureHandle::weak_ref feature = line->get_feature_ref();
 			if (feature.is_valid())
@@ -1648,32 +1778,7 @@ GPlatesAppLogic::TopologyHealthProvider::Impl::compute(
 				resolved_features.insert(feature.handle_ptr());
 			}
 		}
-
-		std::vector<TopologyResolveDiagnostics::Failure> failures = TopologyResolveDiagnostics::get_failures(boundaries_handle);
-		const std::vector<TopologyResolveDiagnostics::Failure> line_failures = TopologyResolveDiagnostics::get_failures(lines_handle);
-		failures.insert(failures.end(), line_failures.begin(), line_failures.end());
-
-		std::vector<GPlatesModel::FeatureHandle::weak_ref> topological_features;
-		proxy->get_current_topological_geometry_features(topological_features);
-
-		std::set<TopologyResolveDiagnostics::TopologyKind> kinds;
-		kinds.insert(TopologyResolveDiagnostics::BOUNDARY);
-		kinds.insert(TopologyResolveDiagnostics::LINE);
-		find_unresolved_topologies(
-				topological_features, resolved_features, failures, kinds,
-				reconstruction_time, failure_issues, analysis->num_failed_topologies);
-	}
-
-	std::vector<SampledPolygon> network_polygons;
-	std::vector<RubberBandJoin> network_rubber_band_joins;
-	for (const TopologyNetworkResolverLayerProxy::non_null_ptr_type &proxy : network_proxies)
-	{
-		std::vector<ResolvedTopologicalNetwork::non_null_ptr_type> networks;
-		const ReconstructHandle::type networks_handle =
-				proxy->get_resolved_topological_networks(networks, reconstruction_time);
-
-		std::set<const GPlatesModel::FeatureHandle *> resolved_features;
-		for (const ResolvedTopologicalNetwork::non_null_ptr_type &network : networks)
+		for (const ResolvedTopologicalNetwork::non_null_ptr_type &network : layer.networks)
 		{
 			const GPlatesModel::FeatureHandle::weak_ref feature = network->get_feature_ref();
 			if (feature.is_valid())
@@ -1691,13 +1796,27 @@ GPlatesAppLogic::TopologyHealthProvider::Impl::compute(
 			network_polygons.push_back(sampled);
 		}
 
-		std::vector<GPlatesModel::FeatureHandle::weak_ref> topological_features;
-		proxy->get_current_topological_network_features(topological_features);
+		std::vector<TopologyResolveDiagnostics::Failure> failures;
+		for (ReconstructHandle::type reconstruct_handle : layer.reconstruct_handles)
+		{
+			const std::vector<TopologyResolveDiagnostics::Failure> handle_failures =
+					TopologyResolveDiagnostics::get_failures(reconstruct_handle);
+			failures.insert(failures.end(), handle_failures.begin(), handle_failures.end());
+		}
 
+		// A network layer's features are networks; a geometry layer's are plate polygons and lines.
 		std::set<TopologyResolveDiagnostics::TopologyKind> kinds;
-		kinds.insert(TopologyResolveDiagnostics::NETWORK);
+		if (layer.is_network_layer)
+		{
+			kinds.insert(TopologyResolveDiagnostics::NETWORK);
+		}
+		else
+		{
+			kinds.insert(TopologyResolveDiagnostics::BOUNDARY);
+			kinds.insert(TopologyResolveDiagnostics::LINE);
+		}
 		find_unresolved_topologies(
-				topological_features, resolved_features, TopologyResolveDiagnostics::get_failures(networks_handle), kinds,
+				layer.topological_features, resolved_features, failures, kinds,
 				reconstruction_time, failure_issues, analysis->num_failed_topologies);
 	}
 
@@ -1716,6 +1835,13 @@ GPlatesAppLogic::TopologyHealthProvider::Impl::compute(
 	}
 	network_coverage.finish();
 
+	// The plate at each cell: a deforming network's where there is no plate polygon.
+	analysis->cell_plates.assign(grid->num_cells(), Analysis::NO_PLATE);
+	for (unsigned int cell = 0; cell < grid->num_cells() && !network_polygons.empty(); ++cell)
+	{
+		analysis->cell_plates[cell] = get_cell_plate(network_coverage, network_polygons, cell);
+	}
+
 	//
 	// Gaps and overlaps between the plate polygons.
 	//
@@ -1731,6 +1857,10 @@ GPlatesAppLogic::TopologyHealthProvider::Impl::compute(
 		for (unsigned int cell = 0; cell < grid->num_cells(); ++cell)
 		{
 			const unsigned int count = coverage.count[cell];
+			if (count > 0)
+			{
+				analysis->cell_plates[cell] = get_cell_plate(coverage, plate_polygons, cell);
+			}
 			if (count == 0)
 			{
 				analysis->rigid_gap_area_km2 += grid->cell_area_km2(cell);
@@ -1788,20 +1918,20 @@ GPlatesAppLogic::TopologyHealthProvider::Impl::compute(
 			const QString bordering_labels = join_short_labels(plate_polygons, bordering_polygons);
 			if (bordering_polygons.empty())
 			{
-				issue.title = QString("Gap in the plate polygons (%1)").arg(format_area(region.area_km2));
+				issue.title = QString("Gap in the plate polygons (%1)").arg(::format_area(region.area_km2));
 			}
 			else if (bordering_polygons.size() == 1)
 			{
-				issue.title = QString("Gap next to plate %1 (%2)").arg(bordering_labels, format_area(region.area_km2));
+				issue.title = QString("Gap next to plate %1 (%2)").arg(bordering_labels, ::format_area(region.area_km2));
 			}
 			else
 			{
-				issue.title = QString("Gap between plates %1 (%2)").arg(bordering_labels, format_area(region.area_km2));
+				issue.title = QString("Gap between plates %1 (%2)").arg(bordering_labels, ::format_area(region.area_km2));
 			}
 
 			QStringList detail;
 			detail.push_back(QString("No plate polygon covers about %1 at %2: %3.")
-					.arg(format_area(region.area_km2), format_time(reconstruction_time), describe_region_location(*grid, region)));
+					.arg(::format_area(region.area_km2), format_time(reconstruction_time), describe_region_location(*grid, region)));
 			if (!bordering_polygons.empty())
 			{
 				QStringList labels;
@@ -1864,9 +1994,9 @@ GPlatesAppLogic::TopologyHealthProvider::Impl::compute(
 					// Two polygons with the same plate ID and name.
 					? QString("Overlap of %1 polygons of plate %2 (%3)")
 						.arg(covering_polygons.size())
-						.arg(*distinct_labels.begin(), format_area(region.area_km2))
+						.arg(*distinct_labels.begin(), ::format_area(region.area_km2))
 					: QString("Overlap of plates %1 (%2)")
-						.arg(join_short_labels(plate_polygons, covering_polygons), format_area(region.area_km2));
+						.arg(join_short_labels(plate_polygons, covering_polygons), ::format_area(region.area_km2));
 
 			// Focus the smallest plate involved (the likelier culprit).
 			boost::optional<unsigned int> smallest;
@@ -1890,7 +2020,7 @@ GPlatesAppLogic::TopologyHealthProvider::Impl::compute(
 			QStringList detail;
 			detail.push_back(QString("%1 plate polygons cover the same %2 at %3: %4.")
 					.arg(max_count > 2 ? QString("Up to %1").arg(max_count) : QString("Two"))
-					.arg(format_area(region.area_km2), format_time(reconstruction_time), describe_region_location(*grid, region)));
+					.arg(::format_area(region.area_km2), format_time(reconstruction_time), describe_region_location(*grid, region)));
 			detail.push_back("Plates:");
 			for (unsigned int index : covering_polygons)
 			{
@@ -1936,7 +2066,7 @@ GPlatesAppLogic::TopologyHealthProvider::Impl::compute(
 			issue.category = NETWORKS_CATEGORY;
 			issue.time = reconstruction_time;
 			issue.title = QString("Deforming networks overlap: %1 (%2)")
-					.arg(labels.join(", "), format_area(region.area_km2));
+					.arg(labels.join(", "), ::format_area(region.area_km2));
 			if (!covering_networks.empty() && !network_polygons[*covering_networks.begin()].feature_id.isEmpty())
 			{
 				issue.feature_id = network_polygons[*covering_networks.begin()].feature_id;
@@ -1945,7 +2075,7 @@ GPlatesAppLogic::TopologyHealthProvider::Impl::compute(
 			QStringList detail;
 			detail.push_back(QString("%1 deforming networks cover the same %2 at %3: %4.")
 					.arg(covering_networks.size())
-					.arg(format_area(region.area_km2), format_time(reconstruction_time), describe_region_location(*grid, region)));
+					.arg(::format_area(region.area_km2), format_time(reconstruction_time), describe_region_location(*grid, region)));
 			for (unsigned int index : covering_networks)
 			{
 				detail.push_back(QString("  %1 (%2)").arg(network_polygons[index].label(), network_polygons[index].feature_id));
@@ -2048,9 +2178,11 @@ GPlatesAppLogic::TopologyHealthProvider::Impl::compute(
 				return region_issues[lhs].magnitude.get() > region_issues[rhs].magnitude.get();
 			});
 	analysis->issues = failure_issues;
+	analysis->issue_regions.assign(failure_issues.size(), -1);
 	for (std::size_t n : order)
 	{
 		analysis->issues.push_back(region_issues[n]);
+		analysis->issue_regions.push_back(static_cast<int>(n));
 	}
 
 	// Then the straight jumps, longest first.
@@ -2059,6 +2191,7 @@ GPlatesAppLogic::TopologyHealthProvider::Impl::compute(
 			rubber_band_joins, plate_polygons, network_rubber_band_joins, network_polygons,
 			reconstruction_time, analysis->issues);
 	analysis->num_jumps = analysis->issues.size() - num_issues_before_jumps;
+	analysis->issue_regions.resize(analysis->issues.size(), -1);
 
 	analysis->compute_seconds = timer.elapsed() / 1000.0;
 
@@ -2098,7 +2231,11 @@ GPlatesAppLogic::TopologyHealthProvider::analyse(
 		return cached->second;
 	}
 
-	std::shared_ptr<const Analysis> analysis = d_impl->compute(reconstruction_time);
+	QElapsedTimer timer;
+	timer.start();
+	const std::shared_ptr<Analysis> analysis = std::make_shared<Analysis>(
+			*analyse_resolved(d_impl->resolve(reconstruction_time), reconstruction_time, d_impl->grid_spacing));
+	analysis->compute_seconds = timer.elapsed() / 1000.0;  // Including the resolving.
 
 	d_impl->cache[time_key] = analysis;
 	d_impl->cache_order.push_back(time_key);

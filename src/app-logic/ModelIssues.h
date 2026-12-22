@@ -25,6 +25,7 @@
 #include <boost/optional.hpp>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 
 #include "maths/GeometryOnSphere.h"
 
@@ -79,6 +80,10 @@ namespace GPlatesAppLogic
 
 		//! Feature to focus, as the feature id string (e.g. "GPlates-1234-...").
 		boost::optional<QString> feature_id;
+
+		//! Other features involved (eg, the two lines that do not meet), to recognise the same problem
+		//! in another version of the model. Optional.
+		QStringList related_feature_ids;
 
 		//! Plate concerned (for display/filtering).
 		boost::optional<GPlatesModel::integer_plate_id_type> plate_id;

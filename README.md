@@ -51,6 +51,10 @@ At a glance:
   feature. Scan...
   checks a whole time range. View > Show Gaps and Overlaps draws gaps (red) and overlaps (orange)
   on the globe.
+- **Compare with a baseline** (View > Compare with a Baseline). Compare the loaded model with its
+  files in a git commit, with another project, or with the model as it was before you started
+  editing. The Problems panel then lists what is new and what is fixed, which areas are on another
+  plate, which plates have another rotation, and which boundary lines were added, removed or moved.
 - **Kinematic consistency colouring.** A draw style that colours a plate red when it moves away
   from a convergent boundary it should be converging across (subduction zone, orogenic belt), and
   blue when it moves towards a divergent boundary it should be opening across (mid-ocean ridge,

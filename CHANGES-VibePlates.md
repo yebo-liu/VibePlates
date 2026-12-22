@@ -149,6 +149,16 @@ feature and moves to a time when it exists; optional "active now" filter.
 - Files: `src/qt-widgets/FeatureSearchDock.h/.cc` *(new)*, `src/qt-widgets/ViewportWindow.h/.cc`,
   `src/qt-widgets/CMakeLists.txt`.
 
+### Compare with a baseline
+View > Compare with a Baseline (2026-12-23): compares the loaded model with its files in a git commit, with another
+project, or with the model as it was before some edits. The Problems panel lists new and fixed problems, areas on
+another plate, plates with another rotation, and boundary lines added, removed or moved, at one time or over a
+scan; where moved lines were is drawn on the globe. Agent command `baseline`.
+
+- Files: `src/app-logic/BaselineModel.h/.cc`, `src/app-logic/BaselineComparison.h/.cc`,
+  `src/qt-widgets/BaselineActions.h/.cc` *(new)*, `src/app-logic/TopologyHealth.h/.cc`,
+  `src/app-logic/ModelIssues.h`, `src/qt-widgets/ProblemsDock.h/.cc`, `src/qt-widgets/ViewportWindow.cc`.
+
 ### Faster time steps
 Topological features that do not exist at the reconstruction time are no longer visited at every step
 (2026-12-23): on a full-plate model with ~4,000 topologies a reconstruction takes 42-55 % less time.

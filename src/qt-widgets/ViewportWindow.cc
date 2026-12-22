@@ -95,6 +95,7 @@
 #include "SearchResultsDockWidget.h"
 #include "TaskPanel.h"
 #include "FeaturePanelDock.h"
+#include "BaselineActions.h"
 #include "BottomPanelAutoShow.h"
 #include "TimelineStrip.h"
 #include "VisualLayersDialog.h"
@@ -581,7 +582,10 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 
 	// Topology health: registers its issue provider (Problems panel) and adds
 	// View > Show Gaps and Overlaps.
-	TopologyHealthOverlay::install(*this);
+	TopologyHealthOverlay *topology_health_overlay = TopologyHealthOverlay::install(*this);
+
+	// View > Compare with a Baseline: what an earlier version of the model has different.
+	BaselineActions::install(*this, topology_health_overlay->get_provider());
 
 	install_plate_velocities_action();  // View > Show Plate Velocity Field.
 

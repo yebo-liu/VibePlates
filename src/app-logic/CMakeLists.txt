@@ -16,6 +16,10 @@ set(srcs
     AppLogicUtils.h
     AssignPlateIds.cc
     AssignPlateIds.h
+    BaselineComparison.cc
+    BaselineComparison.h
+    BaselineModel.cc
+    BaselineModel.h
     CoRegistrationData.cc
     CoRegistrationData.h
     CoRegistrationLayerParams.cc

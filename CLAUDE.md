@@ -285,6 +285,7 @@ written while off never run.
      screenshot, window_screenshot}` (registered by the Pole Fit panel).
    - `benchmark {from, to, step?, paint?}` → `median_ms`, `mean_ms`, `max_ms` per time step, and `*_with_paint`.
    - `plate_velocities {show?}` → `plate_velocities` (bool; see Plate velocities).
+   - `baseline {action, ...}` → what differs from another version of the model (see Compare with a baseline).
    - `snapshot {scope?}`, `topology {action, ...}`, `say`, `hand_off`, `control`, `agent_done` - see
      "Agent GUI editing" below.
    Panels add commands with `AgentCommandServer::register_command()`. Agent screenshots contain no
@@ -616,6 +617,28 @@ focuses the feature, centres the view and highlights the geometry (two child lay
 `HIGHLIGHT_LAYER`); Scan... runs `collect_issues_over_time_range(t, t, step)` once per event-loop turn
 with Cancel ("To" defaults to the 99.9th percentile of topology times). Settings
 `gplates_cc/problems/{scan_from,scan_to,scan_step,hidden_categories,hidden_severities,review_list_dir}`.
+
+### Compare with a baseline (View > Compare with a Baseline)
+"Did this change break anything?" (2026-12-23). A baseline is another version of the loaded model: the loaded
+files in the last or an earlier **git commit** (`git show rev:./file`), **another `.vproj`**, or **the model as it
+is now** (unsaved edits written to a temp folder first). One submenu, `src/qt-widgets/BaselineActions.h/.cc`.
+- `src/app-logic/BaselineModel.h/.cc`: the files are read into feature collections in no layer and no file list,
+  and resolved outside the layer graph (`ReconstructContext` + `TopologyUtils::resolve_*`). Topologies find their
+  sections by feature ID among *all* features in memory, so every ID and reference is read with a prefix
+  (`baseline-N.`; `get_original_id()` removes it) - never load a second version of a file without that.
+  Only GPML and the default tree's rotation files; default reconstruct and network parameters.
+- `src/app-logic/BaselineComparison.h/.cc`: `BaselineComparisonProvider` ("Baseline" in the Problems panel,
+  so F8, Scan and highlights work): summary, New / Fixed problems (topology issues only one version has: gap or
+  overlap = under half its cells shared; jump = other lines and another place), Changed plates (areas whose plate
+  ID differs on the grid; plates rotated > 0.005°), Changed lines (added, no longer used, moved > 2 km). Uses the
+  session's anchor plate. Needs `TopologyHealthProvider::resolve()` / `analyse_resolved()` / `cell_plates`.
+- Problems panel: a banner with the summary and "List only the differences" while comparing; old places of moved
+  and removed lines in violet (200 ms after the time stops changing). Cleared when all files are unloaded.
+- Agent: `baseline {action: commit|project|now|compare|clear, revision?, path?, time? | times?, show?,
+  show_old_lines?}` → `comparisons[]`; the list is `get_issues {provider: "Baseline"}`.
+- Checked: a full-plate model and Muller 2019 against themselves: no difference at 16 + 7 ages; a full-plate model against 54ab405:
+  changed area to the km² and number of rotated plates as pygplates at 205, 300, 410 Ma. ~2.5 s to read a full-plate model,
+  0.05-0.15 s per age.
 
 ### Pole Fit panel (paleomagnetic poles vs the model)
 `src/app-logic/PoleFit.h/.cc`, `src/gui/PoleFitModel.h/.cc`, `src/qt-widgets/PoleFitDock.h/.cc`;

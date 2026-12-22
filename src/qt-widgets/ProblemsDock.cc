@@ -22,6 +22,7 @@
 #include <functional>
 #include <map>
 #include <QAction>
+#include <QCheckBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -91,6 +92,9 @@ namespace
 	const char *const SETTINGS_SCAN_FROM = "gplates_cc/problems/scan_from";
 	const char *const SETTINGS_SCAN_TO = "gplates_cc/problems/scan_to";      // a number, or "oldest"
 	const char *const SETTINGS_SCAN_STEP = "gplates_cc/problems/scan_step";
+	//! Also the category of its summary issue (BaselineComparisonProvider).
+	const char *const BASELINE_PROVIDER_NAME = "Baseline";
+
 	const char *const SETTINGS_HIDDEN_CATEGORIES = "gplates_cc/problems/hidden_categories";
 	const char *const SETTINGS_HIDDEN_SEVERITIES = "gplates_cc/problems/hidden_severities";
 	const char *const SETTINGS_REVIEW_LIST_DIR = "gplates_cc/problems/review_list_dir";
@@ -633,6 +637,27 @@ GPlatesQtWidgets::ProblemsDock::set_up_ui()
 		outer->addLayout(row);
 	}
 
+	// Baseline banner: what is different from the baseline, if comparing with one.
+	{
+		d_baseline_banner = new QFrame(container);
+		d_baseline_banner->setFrameShape(QFrame::StyledPanel);
+		QVBoxLayout *banner_layout = new QVBoxLayout(d_baseline_banner);
+		banner_layout->setContentsMargins(6, 4, 6, 4);
+		banner_layout->setSpacing(3);
+
+		d_baseline_label = new QLabel(d_baseline_banner);
+		d_baseline_label->setWordWrap(true);
+		banner_layout->addWidget(d_baseline_label);
+
+		d_only_differences_check_box = new QCheckBox(tr("List only the differences"), d_baseline_banner);
+		d_only_differences_check_box->setChecked(true);
+		QObject::connect(d_only_differences_check_box, &QCheckBox::toggled, this, [this]() { rebuild_tree(); });
+		banner_layout->addWidget(d_only_differences_check_box);
+
+		d_baseline_banner->hide();
+		outer->addWidget(d_baseline_banner);
+	}
+
 	// Scan banner: progress while scanning, then what was scanned.
 	{
 		d_scan_banner = new QFrame(container);
@@ -1058,6 +1083,12 @@ GPlatesQtWidgets::ProblemsDock::entry_passes_filter(
 	{
 		return false;
 	}
+	if (!d_baseline_banner->isHidden() &&
+		d_only_differences_check_box->isChecked() &&
+		entry.provider_name != BASELINE_PROVIDER_NAME)
+	{
+		return false;
+	}
 	if (tokens.isEmpty())
 	{
 		return true;
@@ -1098,9 +1129,48 @@ GPlatesQtWidgets::ProblemsDock::entry_passes_filter(
 
 
 void
+GPlatesQtWidgets::ProblemsDock::set_comparing_with_baseline(
+		bool comparing)
+{
+	d_baseline_banner->setVisible(comparing);
+	d_baseline_label->setText(tr("Comparing with the baseline..."));
+	d_only_differences_check_box->setChecked(true);
+	rebuild_tree();
+}
+
+
+void
 GPlatesQtWidgets::ProblemsDock::rebuild_tree()
 {
 	d_filter_timer->stop();
+
+	// The comparison's summary: of the current time, or how many of the scanned times differ.
+	if (!d_baseline_banner->isHidden())
+	{
+		int num_summaries = 0;
+		QString title, detail;
+		for (const Entry &entry : d_entries)
+		{
+			if (entry.provider_name == BASELINE_PROVIDER_NAME && entry.issue.category == BASELINE_PROVIDER_NAME &&
+				num_summaries++ == 0)
+			{
+				title = entry.issue.title;
+				detail = entry.issue.detail;
+			}
+		}
+		if (d_scan_mode)
+		{
+			d_baseline_label->setText(num_summaries == 0
+					? tr("No difference from the baseline at the scanned times")
+					: tr("%1: different at %2 of the scanned times").arg(title.section(':', 0, 0)).arg(num_summaries));
+			d_baseline_label->setToolTip(QString());
+		}
+		else if (num_summaries > 0)
+		{
+			d_baseline_label->setText(title);
+			d_baseline_label->setToolTip(detail);
+		}
+	}
 
 	// Keep the selection (an issue by its key, or a time group).
 	QString selected_key = d_selected_key;  // also when the filter hid the selected issue

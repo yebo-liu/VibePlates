@@ -40,6 +40,7 @@
 
 
 class QAction;
+class QCheckBox;
 class QFrame;
 class QLabel;
 class QLineEdit;
@@ -120,6 +121,14 @@ namespace GPlatesQtWidgets
 		{
 			return *d_review_list;
 		}
+		/**
+		 * While comparing with a baseline (View > Compare with a Baseline) a line at the top sums up the
+		 * comparison, and the list has only the differences unless its box is unticked.
+		 */
+		void
+		set_comparing_with_baseline(
+				bool comparing);
+
 	public Q_SLOTS:
 
 		//! Shows the panel, brings its tab to the front and focuses the list.
@@ -385,6 +394,9 @@ namespace GPlatesQtWidgets
 		QToolButton *d_review_button;
 		QAction *d_reload_review_action;
 		QAction *d_close_review_action;
+		QFrame *d_baseline_banner;
+		QLabel *d_baseline_label;
+		QCheckBox *d_only_differences_check_box;
 		QFrame *d_scan_banner;
 		QLabel *d_scan_label;
 		QProgressBar *d_scan_progress;

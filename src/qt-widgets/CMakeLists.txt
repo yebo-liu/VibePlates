@@ -45,6 +45,8 @@ set(srcs
     AssignReconstructionPlateIdsDialog.cc
     AssignReconstructionPlateIdsDialog.h
     AssignReconstructionPlateIdsDialogUi.ui
+    BaselineActions.cc
+    BaselineActions.h
     BottomPanelAutoShow.cc
     BottomPanelAutoShow.h
     BoundaryKinematicsWidget.cc

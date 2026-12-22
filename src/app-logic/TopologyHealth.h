@@ -20,11 +20,19 @@
 #ifndef GPLATES_APP_LOGIC_TOPOLOGYHEALTH_H
 #define GPLATES_APP_LOGIC_TOPOLOGYHEALTH_H
 
+#include <functional>
 #include <memory>
+#include <utility>
 #include <vector>
 #include <QString>
 
 #include "ModelIssues.h"
+#include "ReconstructHandle.h"
+#include "ResolvedTopologicalBoundary.h"
+#include "ResolvedTopologicalLine.h"
+#include "ResolvedTopologicalNetwork.h"
+
+#include "model/FeatureHandle.h"
 
 
 namespace GPlatesAppLogic
@@ -116,10 +124,35 @@ namespace GPlatesAppLogic
 			//! each place once, however many polygons take it.
 			unsigned int num_jumps;
 
+			//! Not on any plate (or on one without a plate ID) - see @a cell_plates.
+			enum : long long { NO_PLATE = -1 };
+
+			//! The plate ID at each grid cell: the plate polygon's (the lowest where several overlap),
+			//! else the deforming network's, else @a NO_PLATE.
+			std::vector<long long> cell_plates;
+
 			//! Wall-clock time spent on this analysis, including any resolving (seconds).
 			double compute_seconds;
 
 			std::vector<ModelIssue> issues;
+
+			//! For each issue the index of its gap or overlap in @a regions, or -1.
+			std::vector<int> issue_regions;
+		};
+
+		//! What the topologies of one layer (or of a model that is not in the layers) resolved to.
+		struct ResolvedTopologies
+		{
+			std::vector<ResolvedTopologicalBoundary::non_null_ptr_type> boundaries;
+			std::vector<ResolvedTopologicalLine::non_null_ptr_type> lines;
+			std::vector<ResolvedTopologicalNetwork::non_null_ptr_type> networks;
+
+			//! What was resolved, to find the topologies that failed and why (TopologyResolveDiagnostics).
+			std::vector<ReconstructHandle::type> reconstruct_handles;
+			std::vector<GPlatesModel::FeatureHandle::weak_ref> topological_features;
+
+			//! Whether @a topological_features are networks (else plate polygons and lines).
+			bool is_network_layer = false;
 		};
 
 
@@ -165,6 +198,46 @@ namespace GPlatesAppLogic
 		analyse(
 				ApplicationState &application_state,
 				double reconstruction_time);
+
+
+		//! The resolved topologies of the active topology layers at @a reconstruction_time.
+		std::vector<ResolvedTopologies>
+		resolve(
+				ApplicationState &application_state,
+				double reconstruction_time);
+
+		/**
+		 * The same analysis of any resolved topologies (eg, of an earlier version of the model that is
+		 * not in the layers - see BaselineModel). Not cached.
+		 */
+		static
+		std::shared_ptr<const Analysis>
+		analyse_resolved(
+				const std::vector<ResolvedTopologies> &resolved_layers,
+				double reconstruction_time,
+				double grid_spacing);
+
+		/**
+		 * The connected groups of grid cells for which @a in_region is true, largest first, each with an
+		 * issue that has its location, area and highlight geometry filled in (nothing else).
+		 */
+		static
+		std::vector<std::pair<Region, ModelIssue> >
+		find_cell_regions(
+				double grid_spacing,
+				const std::function<bool(unsigned int)> &in_region);
+
+		//! "12,400 km²" or "2.35 million km²".
+		static
+		QString
+		format_area(
+				double area_km2);
+
+		//! False for flat slabs, which lie over the plates and are not part of the plate partition.
+		static
+		bool
+		is_plate_polygon(
+				const ResolvedTopologicalBoundary &boundary);
 
 
 		/**
