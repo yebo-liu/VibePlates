@@ -118,6 +118,12 @@ described in
 and in the header of [src/gui/AgentCommandServer.h](src/gui/AgentCommandServer.h). A typical
 workflow: the agent saves the user's project, edits the JSON, and loads it back.
 
+Agents can also work in the window itself, the way agent browsers do: a snapshot lists the plates
+in view with short handles (`@P3`, `@S12`), their boundary sections and the plates on each side;
+the agent then builds or edits plate polygons through the Build/Edit Topology tools by handle while
+you watch. A bar says what the agent is doing (with Stop and Take Over), an agent cursor marks the
+place, and when it needs you it hands control over and waits.
+
 ### Several windows side by side
 
 - **Numbered windows.** Each window's title starts with `[N/M]` (window N of M running). The keys

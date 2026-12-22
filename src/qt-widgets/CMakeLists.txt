@@ -26,6 +26,10 @@ set(srcs
     AddPropertyDialog.cc
     AddPropertyDialog.h
     AddPropertyDialogUi.ui
+    AgentPresence.cc
+    AgentPresence.h
+    AgentTopologyCommands.cc
+    AgentTopologyCommands.h
     AgeModelManagerDialog.cc
     AgeModelManagerDialog.h
     AgeModelManagerDialogUi.ui

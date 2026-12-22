@@ -185,6 +185,17 @@ Each running instance watches `<AppDataLocation>/agent-commands/<pid>/command.js
   `screenshot`, `link`. Commit d38840215. Files: `src/gui/AgentCommandServer.h/.cc`,
   `src/gui/AgentViewCommands.h/.cc` *(new)*, `src/gui/InstanceRegistry.h/.cc`.
 
+### Agents work in the GUI: snapshot, topology tools, visible agent (2026-12-20)
+Agent commands modelled on agent browsers: `snapshot` describes the plates in view with handles (`@P3`,
+`@S12`) and their sections and neighbours; `topology` builds and edits plate polygons and networks
+through the Build/Edit Topology tools (intersections, reverse flags and the live preview are the
+tools' own); a bar shows what the agent is doing (Stop / Take Over) and an agent cursor marks the
+place; `hand_off` asks the user to do something and editing waits until they hand control back.
+
+- Files: `src/qt-widgets/AgentTopologyCommands.h/.cc`, `src/qt-widgets/AgentPresence.h/.cc` *(new)*,
+  `src/qt-widgets/TopologyToolsWidget.h` (engine accessor), `src/qt-widgets/ViewportWindow.cc`,
+  `src/qt-widgets/CMakeLists.txt`.
+
 ## Several windows
 
 ### Linked windows

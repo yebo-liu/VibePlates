@@ -284,6 +284,8 @@ written while off never run.
    - `pole_fit {show, plate_id, either_pole, apwp, paleo_positions, max_age, step, select, probe,
      screenshot, window_screenshot}` (registered by the Pole Fit panel).
    - `plate_velocities {show?}` → `plate_velocities` (bool; see Plate velocities).
+   - `snapshot {scope?}`, `topology {action, ...}`, `say`, `hand_off`, `control`, `agent_done` - see
+     "Agent GUI editing" below.
    Panels add commands with `AgentCommandServer::register_command()`. Agent screenshots contain no
    globe text (labels).
 3. **Poll** `.../agent-commands/<pid>/result.json` until its `id` matches: `{"ok", "error",
@@ -298,6 +300,39 @@ User-level skill `~/.claude/skills/gplatesproj/` packages all of this (house sty
 workflow, rotation-tree rule, `check_manifest.py` / `throwaway.py` / `gplates_cmd.py` scripts).
 Typical agent workflow: "save your project" → `save_project_manifest` → edit the JSON →
 `load_project_manifest` to apply.
+
+#### Agent GUI editing (snapshot, topology tools, agent presence) - 2026-12-20
+Modelled on agent browsers (ego-browser): a compact snapshot with handles, actions on handles through
+the GUI's own machinery, a visible agent, and explicit control. `src/qt-widgets/AgentTopologyCommands.h/.cc`,
+`src/qt-widgets/AgentPresence.h/.cc` (both installed in the ViewportWindow ctor).
+- **Handles**: one per feature for the life of the window - `@P` plate polygons, `@N` networks, `@S`
+  sections (a static ref table; never reused). Every command that takes a feature accepts a handle or
+  a feature ID.
+- **`snapshot {scope?}`** → `outline` (text: time/anchor/view; each plate in view with plate ID, type
+  and its sections in order, `~` = used reversed; each section with the plates on its left/right,
+  from `TopologyUtils::find_resolved_topological_sections`; topologies that did not resolve, with the
+  reason from `TopologyResolveDiagnostics`; the topology being built/edited) plus `plates`,
+  `sections`, `failures`, `topology` as JSON. "In view" = a vertex within ~95°/(zoom/100) of the view
+  centre or containing it; `scope: "all"` lists everything.
+- **`topology {action}`** drives the Build/Edit Topology tools (the engine computes intersections,
+  reverse flags and the live preview; the user watches): `build {type: boundary|network|line}`,
+  `edit {topology}`, `add {sections: [...], at?, interior?}` (focuses each section with a reconstruction
+  geometry - drawn, else from the active layers' outputs, since section layers are often hidden - then
+  `TopologyToolsWidget::handle_add_to_boundary()`), `remove {index | section}`, `state`, `apply` (edit;
+  `handle_apply()`), `create {name?, plate_id?, begin?, end?, feature_type?, file?}` (build boundary/
+  network; bypasses CreateFeatureDialog: `TopologyTools::create_topological_geometry_property()` +
+  `ModelUtils::create_top_level_property`; file defaults to the first section's collection), `cancel`.
+  Tool switches go through Choose Feature first (the build tool restores its saved focus on deactivation).
+  Tested on Muller 2019 at 0 Ma: Nazca rebuilt from its 12 section handles, reverse flags identical to
+  the original, created, resolved, neighbours correct. No undo (GPlates has none for topology edits).
+- **Presence** (`AgentPresence`): `say {text, lat?, lon?}` shows "Agent: <text>" in a top bar (Stop /
+  Take Over) and an orange agent cursor + caption on the globe/map (OVERLAY_LAYER child); topology
+  actions set captions automatically. Control is `agent` or `user`: `hand_off {message}` gives it to the
+  user (bar shows the message + Hand Back); Stop / Take Over also give it to the user; while the user
+  has control, editing commands fail with a reason (`check_agent_has_control()`); `control` reports it;
+  `agent_done` hides the bar and cursor. Looking commands always work.
+- Not done yet (planned): a `vibeplates-agent` script runner over a socket (act/wait/observe in one
+  round) and a guide printed by the build itself.
 
 ### Quick Open Project (File menu, Cmd+Shift+O)
 `src/qt-widgets/QuickOpenProjectDialog.h/.cc`, wired in `ViewportWindow::connect_file_menu_actions()`

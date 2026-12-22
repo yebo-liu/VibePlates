@@ -62,6 +62,9 @@
 #include <QWidget>
 
 #include "ViewportWindow.h"
+
+#include "AgentPresence.h"
+#include "AgentTopologyCommands.h"
 #include "DockLayout.h"
 
 #include "ActionButtonBox.h"
@@ -581,6 +584,10 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 	TopologyHealthOverlay::install(*this);
 
 	install_plate_velocities_action();  // View > Show Plate Velocity Field.
+
+	// What an AI agent is doing here (bar + cursor) and who has control (agent / user).
+	AgentPresence::install(*this);
+	AgentTopologyCommands::install(*this);  // Agent commands "snapshot" and "topology".
 
 	// Crust ownership and kinematic rule checks for the Problems panel.
 	GPlatesGui::register_model_check_issue_providers(get_view_state());

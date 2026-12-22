@@ -95,6 +95,13 @@ namespace GPlatesQtWidgets
 
 		~TopologyToolsWidget();
 
+		//! The topology build/edit engine (eg, for agent commands that build topologies).
+		GPlatesGui::TopologyTools &
+		get_topology_tools()
+		{
+			return *d_topology_tools_ptr;
+		}
+
 		virtual
 		void
 		handle_activation();
