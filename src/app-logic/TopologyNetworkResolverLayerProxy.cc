@@ -7,6 +7,7 @@
  * 
  * Copyright (C) 2011 The University of Sydney, Australia
  * Copyright (C) 2013 California Institute of Technology
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *
@@ -434,6 +435,7 @@ GPlatesAppLogic::TopologyNetworkResolverLayerProxy::add_topological_network_feat
 	find_topological_network_features(
 			d_current_topological_network_features,
 			d_current_feature_collections);
+	d_current_topological_network_features_at_time.invalidate();
 
 	// Set the feature IDs of topological sections referenced by our resolved networks for *all* times.
 	d_dependent_topological_sections.set_topological_section_feature_ids(
@@ -465,6 +467,7 @@ GPlatesAppLogic::TopologyNetworkResolverLayerProxy::remove_topological_network_f
 	find_topological_network_features(
 			d_current_topological_network_features,
 			d_current_feature_collections);
+	d_current_topological_network_features_at_time.invalidate();
 
 	// Set the feature IDs of topological sections referenced by our resolved networks for *all* times.
 	d_dependent_topological_sections.set_topological_section_feature_ids(
@@ -489,6 +492,7 @@ GPlatesAppLogic::TopologyNetworkResolverLayerProxy::modified_topological_network
 	find_topological_network_features(
 			d_current_topological_network_features,
 			d_current_feature_collections);
+	d_current_topological_network_features_at_time.invalidate();
 
 	// Set the feature IDs of topological sections referenced by our resolved networks for *all* times.
 	d_dependent_topological_sections.set_topological_section_feature_ids(
@@ -782,6 +786,11 @@ GPlatesAppLogic::TopologyNetworkResolverLayerProxy::create_resolved_topological_
 
 	std::vector<ReconstructHandle::type> topological_geometry_reconstruct_handles;
 
+	// Only the network features that exist at the reconstruction time (usually a small part of them).
+	const std::vector<GPlatesModel::FeatureHandle::weak_ref> topological_network_features_at_time =
+			d_current_topological_network_features_at_time.get(
+					d_current_topological_network_features, reconstruction_time);
+
 	// Find the topological section feature IDs referenced by topological networks for the *current* reconstruction time.
 	//
 	// This is an optimisation that avoids unnecessary reconstructions. Only those topological sections referenced
@@ -789,7 +798,7 @@ GPlatesAppLogic::TopologyNetworkResolverLayerProxy::create_resolved_topological_
 	std::set<GPlatesModel::FeatureId> topological_sections_referenced;
 	TopologyInternalUtils::find_topological_sections_referenced(
 			topological_sections_referenced,
-			d_current_topological_network_features,
+			topological_network_features_at_time,
 			TopologyGeometry::NETWORK,
 			reconstruction_time);
 
@@ -843,7 +852,7 @@ GPlatesAppLogic::TopologyNetworkResolverLayerProxy::create_resolved_topological_
 	return TopologyUtils::resolve_topological_networks(
 			resolved_topological_networks,
 			reconstruction_time,
-			d_current_topological_network_features,
+			topological_network_features_at_time,
 			topological_geometry_reconstruct_handles,
 			topology_network_params);
 }

@@ -23,11 +23,15 @@
  * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 
+#include <algorithm>
 #include <cmath>
+#include <numeric>
 #include <vector>
 #include <boost/optional.hpp>
 
+#include <QCoreApplication>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFileInfo>
 #include <QImage>
 #include <QImageWriter>
@@ -439,6 +443,70 @@ namespace
 			}
 		}
 		return GPlatesModel::FeatureHandle::weak_ref();
+	}
+
+
+	/**
+	 * Steps the reconstruction time from "from" to "to" (Ma) by "step" (Myr) and reports how long
+	 * each step took: "ms" is the reconstruction with everything that follows it on the same call
+	 * (layers, topologies, rendered geometries, panels), "ms_with_paint" adds the repaint. The time
+	 * is put back afterwards. For measuring speed.
+	 */
+	void
+	execute_benchmark(
+			const QJsonObject &command,
+			QJsonObject &result,
+			GPlatesQtWidgets::ViewportWindow &viewport_window)
+	{
+		const double from = command.value("from").toDouble(-1);
+		const double to = command.value("to").toDouble(-1);
+		const double step = std::fabs(command.value("step").toDouble(1));
+		if (from < 0 || to < 0 || step < 1e-3 || std::fabs(to - from) / step > 5000)
+		{
+			fail(result, "benchmark needs \"from\" and \"to\" (Ma), and optionally \"step\" (Myr; at most 5000 steps).");
+			return;
+		}
+
+		GPlatesGui::AnimationController &controller = viewport_window.get_view_state().get_animation_controller();
+		const double original_time = viewport_window.get_application_state().get_current_reconstruction_time();
+		const bool paint = command.value("paint").toBool(true);
+
+		std::vector<double> reconstruct_ms, total_ms;
+		const int num_steps = static_cast<int>(std::floor(std::fabs(to - from) / step + 1e-6));
+		for (int n = 0; n <= num_steps; ++n)
+		{
+			QElapsedTimer timer;
+			timer.start();
+			controller.set_view_time(from + (to >= from ? n * step : -n * step));
+			reconstruct_ms.push_back(timer.nsecsElapsed() / 1e6);
+			if (paint)
+			{
+				viewport_window.reconstruction_view_widget().active_view().update_canvas();
+				QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+			}
+			total_ms.push_back(timer.nsecsElapsed() / 1e6);
+		}
+		controller.set_view_time(original_time);
+
+		const auto median = [](std::vector<double> values)
+		{
+			std::sort(values.begin(), values.end());
+			return std::round(values[values.size() / 2] * 100) / 100;
+		};
+		const auto mean = [](const std::vector<double> &values)
+		{
+			return std::round(std::accumulate(values.begin(), values.end(), 0.0) / values.size() * 100) / 100;
+		};
+		result["ok"] = true;
+		result["steps"] = static_cast<int>(reconstruct_ms.size());
+		result["median_ms"] = median(reconstruct_ms);
+		result["mean_ms"] = mean(reconstruct_ms);
+		result["max_ms"] = *std::max_element(reconstruct_ms.begin(), reconstruct_ms.end());
+		if (paint)
+		{
+			result["median_ms_with_paint"] = median(total_ms);
+			result["mean_ms_with_paint"] = mean(total_ms);
+		}
 	}
 
 
@@ -1006,7 +1074,7 @@ QStringList
 GPlatesGui::AgentViewCommands::command_names()
 {
 	return QStringList() << "set_time" << "set_anchor" << "focus" << "set_projection" << "get_view" << "reload"
-			<< "screenshot";
+			<< "screenshot" << "benchmark";
 }
 
 
@@ -1045,6 +1113,10 @@ GPlatesGui::AgentViewCommands::execute(
 	else if (command_name == "screenshot")
 	{
 		execute_screenshot(command, result, viewport_window);
+	}
+	else if (command_name == "benchmark")
+	{
+		execute_benchmark(command, result, viewport_window);
 	}
 	else
 	{

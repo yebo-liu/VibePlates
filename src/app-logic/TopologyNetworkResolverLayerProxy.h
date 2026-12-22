@@ -7,6 +7,7 @@
  * 
  * Copyright (C) 2011 The University of Sydney, Australia
  * Copyright (C) 2013 California Institute of Technology
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *
@@ -31,6 +32,7 @@
 #include <boost/optional.hpp>
 
 #include "DependentTopologicalSectionLayers.h"
+#include "FeaturesAtTime.h"
 #include "LayerProxy.h"
 #include "LayerProxyUtils.h"
 #include "MultiPointVectorField.h"
@@ -481,6 +483,9 @@ namespace GPlatesAppLogic
 		 * The subset of features that are topological networks.
 		 */
 		std::vector<GPlatesModel::FeatureHandle::weak_ref> d_current_topological_network_features;
+
+		//! When the topological network features exist (to visit only those at a time).
+		FeaturesAtTime d_current_topological_network_features_at_time;
 
 		/**
 		 * All input feature collections.

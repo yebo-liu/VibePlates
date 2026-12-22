@@ -6,6 +6,7 @@
  * $Date$
  * 
  * Copyright (C) 2011 The University of Sydney, Australia
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *
@@ -731,6 +732,8 @@ GPlatesAppLogic::TopologyGeometryResolverLayerProxy::add_topological_geometry_fe
 			d_current_topological_line_features,
 			d_current_topological_boundary_features,
 			d_current_feature_collections);
+	d_current_topological_line_features_at_time.invalidate();
+	d_current_topological_boundary_features_at_time.invalidate();
 
 	// Set the feature IDs of topological sections referenced by our resolved *boundaries* for *all* times.
 	d_resolved_boundary_dependent_topological_sections.set_topological_section_feature_ids(
@@ -770,6 +773,8 @@ GPlatesAppLogic::TopologyGeometryResolverLayerProxy::remove_topological_geometry
 			d_current_topological_line_features,
 			d_current_topological_boundary_features,
 			d_current_feature_collections);
+	d_current_topological_line_features_at_time.invalidate();
+	d_current_topological_boundary_features_at_time.invalidate();
 
 	// Set the feature IDs of topological sections referenced by our resolved *boundaries* for *all* times.
 	d_resolved_boundary_dependent_topological_sections.set_topological_section_feature_ids(
@@ -802,6 +807,8 @@ GPlatesAppLogic::TopologyGeometryResolverLayerProxy::modified_topological_geomet
 			d_current_topological_line_features,
 			d_current_topological_boundary_features,
 			d_current_feature_collections);
+	d_current_topological_line_features_at_time.invalidate();
+	d_current_topological_boundary_features_at_time.invalidate();
 
 	// Set the feature IDs of topological sections referenced by our resolved *boundaries* for *all* times.
 	d_resolved_boundary_dependent_topological_sections.set_topological_section_feature_ids(
@@ -1153,6 +1160,11 @@ GPlatesAppLogic::TopologyGeometryResolverLayerProxy::create_resolved_topological
 
 	std::vector<ReconstructHandle::type> topological_geometry_reconstruct_handles;
 
+	// Only the boundary features that exist at the reconstruction time (usually a small part of them).
+	const std::vector<GPlatesModel::FeatureHandle::weak_ref> topological_boundary_features_at_time =
+			d_current_topological_boundary_features_at_time.get(
+					d_current_topological_boundary_features, reconstruction_time);
+
 	// Find the topological section feature IDs referenced by topological *boundaries* for the *current* reconstruction time.
 	//
 	// This is an optimisation that avoids unnecessary reconstructions. Only those topological sections referenced
@@ -1160,7 +1172,7 @@ GPlatesAppLogic::TopologyGeometryResolverLayerProxy::create_resolved_topological
 	std::set<GPlatesModel::FeatureId> topological_sections_referenced;
 	TopologyInternalUtils::find_topological_sections_referenced(
 			topological_sections_referenced,
-			d_current_topological_boundary_features,
+			topological_boundary_features_at_time,
 			TopologyGeometry::BOUNDARY,
 			reconstruction_time);
 
@@ -1213,7 +1225,7 @@ GPlatesAppLogic::TopologyGeometryResolverLayerProxy::create_resolved_topological
 	// Resolve our boundary features into our sequence of resolved topological boundaries.
 	return TopologyUtils::resolve_topological_boundaries(
 			resolved_topological_boundaries,
-			d_current_topological_boundary_features,
+			topological_boundary_features_at_time,
 			d_current_reconstruction_layer_proxy.get_input_layer_proxy()->get_reconstruction_tree_creator(),
 			reconstruction_time,
 			topological_geometry_reconstruct_handles);
@@ -1248,6 +1260,13 @@ GPlatesAppLogic::TopologyGeometryResolverLayerProxy::create_resolved_topological
 
 	std::vector<ReconstructHandle::type> topological_sections_reconstruct_handles;
 
+	// Only the line features that exist at the reconstruction time. (The remembered times are for all
+	// our line features; a caller can also ask for some of them, which are few.)
+	const std::vector<GPlatesModel::FeatureHandle::weak_ref> topological_line_features_at_time =
+			(&topological_line_features == &d_current_topological_line_features)
+			? d_current_topological_line_features_at_time.get(topological_line_features, reconstruction_time)
+			: topological_line_features;
+
 	// Find the topological section feature IDs referenced by topological *lines* for the *current* reconstruction time.
 	//
 	// This is an optimisation that avoids unnecessary reconstructions. Only those topological sections referenced
@@ -1255,7 +1274,7 @@ GPlatesAppLogic::TopologyGeometryResolverLayerProxy::create_resolved_topological
 	std::set<GPlatesModel::FeatureId> topological_sections_referenced;
 	TopologyInternalUtils::find_topological_sections_referenced(
 			topological_sections_referenced,
-			topological_line_features,
+			topological_line_features_at_time,
 			TopologyGeometry::LINE,
 			reconstruction_time);
 
@@ -1290,7 +1309,7 @@ GPlatesAppLogic::TopologyGeometryResolverLayerProxy::create_resolved_topological
 	// Resolve our topological line features into our sequence of resolved topological lines.
 	return TopologyUtils::resolve_topological_lines(
 			resolved_topological_lines,
-			topological_line_features,
+			topological_line_features_at_time,
 			d_current_reconstruction_layer_proxy.get_input_layer_proxy()->get_reconstruction_tree_creator(),
 			reconstruction_time,
 			topological_sections_reconstruct_handles);

@@ -283,6 +283,7 @@ written while off never run.
    - `load_review_list {path, show?}` (src/gui/ProblemsAgentCommands.h/.cc; see Problems panel).
    - `pole_fit {show, plate_id, either_pole, apwp, paleo_positions, max_age, step, select, probe,
      screenshot, window_screenshot}` (registered by the Pole Fit panel).
+   - `benchmark {from, to, step?, paint?}` → `median_ms`, `mean_ms`, `max_ms` per time step, and `*_with_paint`.
    - `plate_velocities {show?}` → `plate_velocities` (bool; see Plate velocities).
    - `snapshot {scope?}`, `topology {action, ...}`, `say`, `hand_off`, `control`, `agent_done` - see
      "Agent GUI editing" below.
@@ -504,6 +505,17 @@ with it); the check mark follows `file_state_changed`. `.vproj`: top-level `"pla
 velocity layer is saved by name (arrow settings) and decorated by name on load (the field is
 created right after the files load, before layer matching). Not in `.gproj` sessions. The command palette also matches a word without its last letter
 (score 5), so "velocity" finds "Velocities".
+
+### Speed of time steps (FeaturesAtTime, agent `benchmark`)
+`src/app-logic/FeaturesAtTime.h/.cc` (2026-12-23) remembers the valid time of every topological feature
+in the two topology resolver layer proxies, so resolving visits only the features that exist at the
+time (same test as the resolvers, `ReconstructionFeatureProperties`; `invalidate()` wherever
+`find_topological_*_features()` is called). Before, visiting ~4,000 features twice per step was nearly
+half of a a full-plate model reconstruction. Medians per step, old / new way alternating in one build: a full-plate model
+250-150 Ma 22.5 / 13.1 ms (39 / 30 with repaint), 550-500 Ma 16.5 / 7.4 (31 / 22); Muller 2019 150-50 Ma 51 / 44
+(64 / 57). Plates, sections, failures, gaps identical at 16 + 7 ages. What is left in a full-plate model with repaint: the
+native macOS slider and spin boxes ~28 %, filled polygons ~11 %, topologies ~5 %. Measure with the agent command
+`benchmark {from, to, step?, paint?}` (restores the time; nothing else running, `sample` slows it).
 
 ### Command palette (View > Command Palette, Cmd+Shift+P)
 `src/qt-widgets/CommandPalette.h/.cc`, installed by `CommandPalette::install(*this)` in the

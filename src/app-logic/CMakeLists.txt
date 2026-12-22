@@ -42,6 +42,8 @@ set(srcs
     FeatureCollectionFileIO.h
     FeatureCollectionFileState.cc
     FeatureCollectionFileState.h
+    FeaturesAtTime.cc
+    FeaturesAtTime.h
     FlowlineGeometryPopulator.cc
     FlowlineGeometryPopulator.h
     FlowlineUtils.cc

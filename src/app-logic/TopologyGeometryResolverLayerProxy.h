@@ -6,6 +6,7 @@
  * $Date$
  * 
  * Copyright (C) 2011 The University of Sydney, Australia
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2026.
  *
  * This file is part of GPlates.
  *
@@ -31,6 +32,7 @@
 #include <boost/optional.hpp>
 
 #include "DependentTopologicalSectionLayers.h"
+#include "FeaturesAtTime.h"
 #include "LayerProxy.h"
 #include "LayerProxyUtils.h"
 #include "MultiPointVectorField.h"
@@ -600,6 +602,10 @@ namespace GPlatesAppLogic
 		 * The subset of features that are topological boundaries.
 		 */
 		std::vector<GPlatesModel::FeatureHandle::weak_ref> d_current_topological_boundary_features;
+
+		//! When the topological line and boundary features exist (to visit only those at a time).
+		FeaturesAtTime d_current_topological_line_features_at_time;
+		FeaturesAtTime d_current_topological_boundary_features_at_time;
 
 		/**
 		 * All input feature collections.
