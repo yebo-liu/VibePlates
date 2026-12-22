@@ -112,6 +112,10 @@ namespace GPlatesAppLogic
 			//! "rubber band" longer than 1 km).
 			unsigned int num_rubber_band_joins;
 
+			//! Places where lines do not meet and the straight join is at least 50 km ("Jumps" issues):
+			//! each place once, however many polygons take it.
+			unsigned int num_jumps;
+
 			//! Wall-clock time spent on this analysis, including any resolving (seconds).
 			double compute_seconds;
 

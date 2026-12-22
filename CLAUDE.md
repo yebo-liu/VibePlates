@@ -468,7 +468,8 @@ localhost UDP sockets (`QUdpSocket` bound to 127.0.0.1, port in the registry fie
 peer ports re-read at most once a second); received datagrams are applied once per event-loop turn,
 newest only (per-sender seq), and their stamp makes the later file notification a no-op. Measured
 send-to-apply latency, two windows: view 3 ms / time 2 ms by socket vs 37 / 73 ms by files (FSEvents).
-Testing: `VIBEPLATES_LINK_NO_SOCKET=1` disables the socket; `VIBEPLATES_LINK_LATENCY_LOG=<file>`
+Testing: `VIBEPLATES_NO_LINK=1` keeps a window out of all linking (`throwaway.py` sets it, so test
+windows never move the user's); `VIBEPLATES_LINK_NO_SOCKET=1` disables the socket; `VIBEPLATES_LINK_LATENCY_LOG=<file>`
 appends `channel via latency_ms pid` per applied change.
 
 ### Files changed on disk reload automatically (LoadedFileWatcher)
@@ -571,6 +572,11 @@ Providers (all run on the GUI thread, cached per time/model state):
   (or 0.5°) cell-centre grid, vibeplate mece definitions (overlap = Σ area x (count-1)); slab polygons
   excluded; cells under networks are not gaps (`rigid_gap_km2` keeps vibeplate's number); every
   enabled topology layer counts, hidden ones too. Matches pygplates exactly (Muller 2019, Merdith 2020).
+  Category **"Jumps"** (2026-12-23): places where two lines of a ring do not meet and the resolver
+  bridges them with a straight line of at least 50 km (`MIN_JUMP_ISSUE_KM`), one issue per place with
+  both lines, how far apart they are, and the polygons that take it - also when both neighbours take the
+  same jump, which leaves no gap or overlap (419 such cases in a full-plate model). Same lengths as vibeplate's
+  `ring_chords` at 12 ages of a full-plate model. `get_issues` summaries have `jumps`.
   Overlay: View > Show Gaps and Overlaps (`action_Show_Gaps_And_Overlaps`; gaps red, overlaps orange,
   network overlaps yellow; main layer `TOPOLOGY_HEALTH_LAYER`), View > Fine Gap and Overlap Grid.
 - **Rotation** (`src/app-logic/RotationHealth.h/.cc`, `RotationHealthProvider`): for the default

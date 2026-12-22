@@ -94,6 +94,7 @@ namespace
 		json["networks"] = static_cast<int>(analysis.num_networks);
 		json["failed_topologies"] = static_cast<int>(analysis.num_failed_topologies);
 		json["rubber_band_joins"] = static_cast<int>(analysis.num_rubber_band_joins);
+		json["jumps"] = static_cast<int>(analysis.num_jumps);
 		json["regions"] = static_cast<int>(analysis.regions.size());
 		json["grid_spacing"] = analysis.grid_spacing_degrees;
 		json["compute_seconds"] = analysis.compute_seconds;

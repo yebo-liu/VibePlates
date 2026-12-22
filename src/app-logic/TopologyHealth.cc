@@ -37,6 +37,7 @@
 #include "ReconstructionFeatureProperties.h"
 #include "ReconstructionGeometryUtils.h"
 #include "ResolvedSubSegmentRangeInSection.h"
+#include "ReconstructedFeatureGeometry.h"
 #include "ResolvedTopologicalGeometrySubSegment.h"
 #include "ResolvedTopologicalBoundary.h"
 #include "ResolvedTopologicalLine.h"
@@ -47,8 +48,10 @@
 
 #include "maths/LatLonPoint.h"
 #include "maths/MathsUtils.h"
+#include "maths/GeometryDistance.h"
 #include "maths/MultiPointOnSphere.h"
 #include "maths/PolygonOnSphere.h"
+#include "maths/PolylineOnSphere.h"
 #include "maths/SmallCircleBounds.h"
 
 #include "model/FeatureHandle.h"
@@ -95,6 +98,10 @@ namespace
 	//! Rubber-band joins shorter than this are not mentioned.
 	const double MIN_RUBBER_BAND_KM = 1.0;
 
+	//! Straight jumps (rubber-band joins) at least this long are problems of their own. Shorter ones
+	//! are common and harmless where two lines nearly touch; they are only counted.
+	const double MIN_JUMP_ISSUE_KM = 50.0;
+
 	//! Rubber-band joins this many cells (or fewer) from a region are mentioned in its detail.
 	const int RUBBER_BAND_SEARCH_CELLS = 2;
 
@@ -103,6 +110,7 @@ namespace
 
 	const QString TOPOLOGY_CATEGORY = "Topology";
 	const QString NETWORKS_CATEGORY = "Networks";
+	const QString JUMPS_CATEGORY = "Jumps";
 
 
 	QString
@@ -619,18 +627,21 @@ namespace
 	struct RubberBandJoin
 	{
 		RubberBandJoin(
-				const GPlatesMaths::PointOnSphere &position_,
+				const GPlatesAppLogic::ResolvedSubSegmentRangeInSection::RubberBand &rubber_band_,
 				double length_km_,
 				unsigned int polygon_index_,
 				const QString &section_a_,
 				const QString &section_b_) :
-			position(position_),
+			rubber_band(rubber_band_),
+			position(rubber_band_.position),
 			length_km(length_km_),
 			polygon_index(polygon_index_),
 			section_a(section_a_),
 			section_b(section_b_)
 		{  }
 
+		//! From the end of section A ("current") to the end of section B ("adjacent").
+		GPlatesAppLogic::ResolvedSubSegmentRangeInSection::RubberBand rubber_band;
 		GPlatesMaths::PointOnSphere position;
 		double length_km;
 		unsigned int polygon_index;
@@ -656,16 +667,15 @@ namespace
 	}
 
 
-	//! Adds the rubber-band joins (longer than @a MIN_RUBBER_BAND_KM) of a plate polygon.
+	//! Adds the rubber-band joins (longer than @a MIN_RUBBER_BAND_KM) of a plate polygon or network.
 	void
 	collect_rubber_band_joins(
-			const GPlatesAppLogic::ResolvedTopologicalBoundary &boundary,
+			const GPlatesAppLogic::sub_segment_seq_type &sub_segments,
 			unsigned int polygon_index,
 			std::vector<RubberBandJoin> &joins)
 	{
 		const std::size_t first_join = joins.size();
 
-		const GPlatesAppLogic::sub_segment_seq_type &sub_segments = boundary.get_sub_segment_sequence();
 		for (const GPlatesAppLogic::ResolvedTopologicalGeometrySubSegment::non_null_ptr_type &sub_segment : sub_segments)
 		{
 			const GPlatesAppLogic::ResolvedSubSegmentRangeInSection &range = sub_segment->get_sub_segment();
@@ -704,12 +714,186 @@ namespace
 				}
 
 				joins.push_back(RubberBandJoin(
-						rubber_band->position,
+						rubber_band.get(),
 						length_km,
 						polygon_index,
 						get_section_label(rubber_band->current_section_reconstruction_geometry),
 						get_section_label(rubber_band->adjacent_section_reconstruction_geometry)));
 			}
+		}
+	}
+
+
+	//! The reconstructed (or resolved) line of a topological section.
+	boost::optional<GPlatesMaths::GeometryOnSphere::non_null_ptr_to_const_type>
+	get_section_geometry(
+			const GPlatesAppLogic::ReconstructionGeometry::non_null_ptr_to_const_type &section)
+	{
+		if (const GPlatesAppLogic::ReconstructedFeatureGeometry *rfg =
+				dynamic_cast<const GPlatesAppLogic::ReconstructedFeatureGeometry *>(section.get()))
+		{
+			return GPlatesMaths::GeometryOnSphere::non_null_ptr_to_const_type(rfg->reconstructed_geometry());
+		}
+		if (const GPlatesAppLogic::ResolvedTopologicalLine *line =
+				dynamic_cast<const GPlatesAppLogic::ResolvedTopologicalLine *>(section.get()))
+		{
+			return GPlatesMaths::GeometryOnSphere::non_null_ptr_to_const_type(line->resolved_topology_line());
+		}
+		return boost::none;
+	}
+
+
+	//! "'Peru-Chile trench' SubductionZone (GPlates-...)", or without the name if it has none.
+	QString
+	describe_section(
+			const GPlatesAppLogic::ReconstructionGeometry::non_null_ptr_to_const_type &section)
+	{
+		const boost::optional<GPlatesModel::FeatureHandle::weak_ref> feature =
+				GPlatesAppLogic::ReconstructionGeometryUtils::get_feature_ref(section);
+		if (!feature || !feature->is_valid())
+		{
+			return "?";
+		}
+		const QString name = get_feature_name(feature.get());
+		return QString("%1%2 (%3)")
+				.arg(name.isEmpty() ? QString() : QString("'%1' ").arg(name))
+				.arg(feature.get()->feature_type().get_name().qstring())
+				.arg(get_feature_id_string(feature.get()->feature_id()));
+	}
+
+
+	/**
+	 * Straight jumps: places where the lines of a plate polygon (or network) do not meet and the
+	 * resolver joined their ends with a straight line, one issue per place. When the polygons on
+	 * both sides take the same jump there is no gap or overlap to see, but both boundaries are
+	 * wrong there; so these are reported whether or not they leave a gap.
+	 */
+	void
+	add_jump_issues(
+			const std::vector<RubberBandJoin> &joins,
+			const std::vector<SampledPolygon> &plate_polygons,
+			const std::vector<RubberBandJoin> &network_joins,
+			const std::vector<SampledPolygon> &network_polygons,
+			double reconstruction_time,
+			std::vector<GPlatesAppLogic::ModelIssue> &issues)
+	{
+		struct Jump
+		{
+			const RubberBandJoin *join;
+			std::vector<const SampledPolygon *> polygons;
+		};
+		std::vector<Jump> jumps;
+
+		// The same place (within ~100 m) for both ends, in either order.
+		const double MIN_SAME_POINT_DOT = 1.0 - 1.0e-10;
+		const auto same_point = [MIN_SAME_POINT_DOT](
+				const GPlatesMaths::PointOnSphere &a, const GPlatesMaths::PointOnSphere &b)
+		{
+			return GPlatesMaths::dot(a.position_vector(), b.position_vector()).dval() > MIN_SAME_POINT_DOT;
+		};
+		const auto add = [&](const std::vector<RubberBandJoin> &from, const std::vector<SampledPolygon> &polygons)
+		{
+			for (const RubberBandJoin &join : from)
+			{
+				if (join.length_km < MIN_JUMP_ISSUE_KM)
+				{
+					continue;
+				}
+				const SampledPolygon *polygon = &polygons[join.polygon_index];
+				bool found = false;
+				for (Jump &jump : jumps)
+				{
+					const auto &a = jump.join->rubber_band;
+					const auto &b = join.rubber_band;
+					if ((same_point(a.current_section_position, b.current_section_position) &&
+							same_point(a.adjacent_section_position, b.adjacent_section_position)) ||
+						(same_point(a.current_section_position, b.adjacent_section_position) &&
+							same_point(a.adjacent_section_position, b.current_section_position)))
+					{
+						jump.polygons.push_back(polygon);
+						found = true;
+						break;
+					}
+				}
+				if (!found)
+				{
+					jumps.push_back(Jump{ &join, { polygon } });
+				}
+			}
+		};
+		add(joins, plate_polygons);
+		add(network_joins, network_polygons);
+
+		std::stable_sort(jumps.begin(), jumps.end(),
+				[](const Jump &lhs, const Jump &rhs) { return lhs.join->length_km > rhs.join->length_km; });
+
+		for (const Jump &jump : jumps)
+		{
+			const auto &rubber_band = jump.join->rubber_band;
+
+			QStringList short_labels, labels;
+			for (const SampledPolygon *polygon : jump.polygons)
+			{
+				short_labels.push_back(polygon->short_label());
+				labels.push_back(QString("  %1 (%2)").arg(polygon->label(), polygon->feature_id));
+			}
+			short_labels.removeDuplicates();
+
+			GPlatesAppLogic::ModelIssue issue;
+			issue.severity = GPlatesAppLogic::ModelIssue::WARNING;
+			issue.category = JUMPS_CATEGORY;
+			issue.time = reconstruction_time;
+			issue.title = QString("Lines do not meet: %1 km straight jump in %2")
+					.arg(jump.join->length_km, 0, 'f', 0)
+					.arg(short_labels.join(" and "));
+
+			QStringList detail;
+			detail.push_back(QString("At %1, two boundary lines do not meet, so their ends are joined by a straight line %2 km long:")
+					.arg(format_time(reconstruction_time)).arg(jump.join->length_km, 0, 'f', 0));
+			detail.push_back("  " + describe_section(rubber_band.current_section_reconstruction_geometry));
+			detail.push_back("  " + describe_section(rubber_band.adjacent_section_reconstruction_geometry));
+
+			const boost::optional<GPlatesMaths::GeometryOnSphere::non_null_ptr_to_const_type> line_a =
+					get_section_geometry(rubber_band.current_section_reconstruction_geometry);
+			const boost::optional<GPlatesMaths::GeometryOnSphere::non_null_ptr_to_const_type> line_b =
+					get_section_geometry(rubber_band.adjacent_section_reconstruction_geometry);
+			if (line_a && line_b)
+			{
+				const boost::optional<GPlatesMaths::AngularDistance> distance =
+						GPlatesMaths::minimum_distance(*line_a.get(), *line_b.get());
+				const double miss_km = distance
+						? distance->calculate_angle().dval() * EARTH_RADIUS_KM
+						: 0.0;
+				detail.push_back(miss_km < MIN_RUBBER_BAND_KM
+						? QString("The lines do cross or touch, but not where the polygon needs it (check the section order and reversal).")
+						: QString("The lines are %1 km apart where they are closest.").arg(miss_km, 0, 'f', 0));
+			}
+
+			detail.push_back(jump.polygons.size() > 1
+					? QString("Taken by %1 polygons (so there is no gap or overlap between them here):").arg(jump.polygons.size())
+					: QString("Taken by one polygon only (its neighbour goes another way, so expect a gap or overlap):"));
+			detail += labels;
+			issue.detail = detail.join("\n");
+
+			const GPlatesMaths::LatLonPoint centre = GPlatesMaths::make_lat_lon_point(rubber_band.position);
+			issue.lat = centre.latitude();
+			issue.lon = centre.longitude();
+			issue.plate_id = jump.polygons.front()->plate_id;
+			if (!jump.polygons.front()->feature_id.isEmpty())
+			{
+				issue.feature_id = jump.polygons.front()->feature_id;
+			}
+			issue.magnitude = jump.join->length_km;
+			issue.magnitude_unit = "km";
+
+			std::vector<GPlatesMaths::PointOnSphere> ends;
+			ends.push_back(rubber_band.current_section_position);
+			ends.push_back(rubber_band.position);  // Halfway, so the ends are never antipodal neighbours.
+			ends.push_back(rubber_band.adjacent_section_position);
+			issue.geometry = GPlatesMaths::GeometryOnSphere::non_null_ptr_to_const_type(
+					GPlatesMaths::PolylineOnSphere::create(ends));
+
+			issues.push_back(issue);
 		}
 	}
 
@@ -1410,6 +1594,7 @@ GPlatesAppLogic::TopologyHealthProvider::Impl::compute(
 	analysis->num_networks = 0;
 	analysis->num_failed_topologies = 0;
 	analysis->num_rubber_band_joins = 0;
+	analysis->num_jumps = 0;
 
 	const std::shared_ptr<const Grid> grid = get_grid(grid_spacing);
 	analysis->num_rows = grid->num_rows;
@@ -1447,7 +1632,7 @@ GPlatesAppLogic::TopologyHealthProvider::Impl::compute(
 				}
 			}
 
-			collect_rubber_band_joins(*boundary, plate_polygons.size(), rubber_band_joins);
+			collect_rubber_band_joins(boundary->get_sub_segment_sequence(), plate_polygons.size(), rubber_band_joins);
 
 			SampledPolygon sampled(boundary->resolved_topology_boundary());
 			sampled.plate_id = boundary->plate_id();
@@ -1480,6 +1665,7 @@ GPlatesAppLogic::TopologyHealthProvider::Impl::compute(
 	}
 
 	std::vector<SampledPolygon> network_polygons;
+	std::vector<RubberBandJoin> network_rubber_band_joins;
 	for (const TopologyNetworkResolverLayerProxy::non_null_ptr_type &proxy : network_proxies)
 	{
 		std::vector<ResolvedTopologicalNetwork::non_null_ptr_type> networks;
@@ -1494,6 +1680,9 @@ GPlatesAppLogic::TopologyHealthProvider::Impl::compute(
 			{
 				resolved_features.insert(feature.handle_ptr());
 			}
+
+			collect_rubber_band_joins(
+					network->get_boundary_sub_segment_sequence(), network_polygons.size(), network_rubber_band_joins);
 
 			SampledPolygon sampled(network->boundary_polygon());
 			sampled.plate_id = network->plate_id();
@@ -1863,6 +2052,13 @@ GPlatesAppLogic::TopologyHealthProvider::Impl::compute(
 	{
 		analysis->issues.push_back(region_issues[n]);
 	}
+
+	// Then the straight jumps, longest first.
+	const std::size_t num_issues_before_jumps = analysis->issues.size();
+	add_jump_issues(
+			rubber_band_joins, plate_polygons, network_rubber_band_joins, network_polygons,
+			reconstruction_time, analysis->issues);
+	analysis->num_jumps = analysis->issues.size() - num_issues_before_jumps;
 
 	analysis->compute_seconds = timer.elapsed() / 1000.0;
 

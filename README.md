@@ -43,7 +43,8 @@ At a glance:
 
 - **Problems panel** (Window > Show Problems, Cmd+Shift+M). A list of what is wrong with the
   loaded model at the current time: topologies that did not resolve (and why), gaps and overlaps
-  between plate polygons, rotation-file problems (crossover mismatches, stage rates above
+  between plate polygons, boundary lines that do not meet (bridged by a straight jump, even where no
+  gap shows), rotation-file problems (crossover mismatches, stage rates above
   2.5 °/Myr, long-path poles, plates drawn unrotated, bad sequences), continental crust on a plate
   it does not move with, kinematic rule violations, and paleomagnetic poles the model misses.
   Click a problem (or press F8 / Shift+F8 for the next / previous) to go to its time, place and

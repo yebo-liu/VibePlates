@@ -140,7 +140,8 @@ GPlatesGui::LinkedWindows::LinkedWindows(
 	d_apply_received_scheduled(false)
 {
 	const QString base_dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-	if (!base_dir.isEmpty())
+	// VIBEPLATES_NO_LINK=1: this window never links (test windows must not move the user's windows).
+	if (!base_dir.isEmpty() && qEnvironmentVariableIsEmpty("VIBEPLATES_NO_LINK"))
 	{
 		d_shared_dir = base_dir + QDir::separator() + SHARED_SUBDIR;
 	}
@@ -204,7 +205,7 @@ GPlatesGui::LinkedWindows::LinkedWindows(
 
 	// The fast path: other windows send their changes straight to this socket (localhost only).
 	// The shared files below still carry them too, for windows started later and as a fallback.
-	if (qEnvironmentVariableIsEmpty("VIBEPLATES_LINK_NO_SOCKET"))
+	if (qEnvironmentVariableIsEmpty("VIBEPLATES_LINK_NO_SOCKET") && !d_shared_dir.isEmpty())
 	{
 		d_socket = new QUdpSocket(this);
 		if (d_socket->bind(QHostAddress(QHostAddress::LocalHost), 0))

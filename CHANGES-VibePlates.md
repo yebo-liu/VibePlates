@@ -46,6 +46,9 @@ with, kinematic rule violations, and paleomagnetic poles the model misses. Click
 problem: time, view, feature and a highlight. Scan... checks a whole time range. Agents can hand the
 user a review list (JSON/CSV) to accept or reject item by item; the verdicts are saved next to it.
 View > Show Gaps and Overlaps draws gaps (red) and overlaps (orange) on the globe.
+Since 2026-12-23 it also lists "Jumps": places where two boundary lines do not meet and the polygon
+bridges them with a straight line of 50 km or more, even where both neighbours do the same and no
+gap shows.
 
 - Commits (2026-12-16): ff3281de6 (shared interface), 6303c2e59 (topology), f7bb58451 (rotation),
   237414495, ddb8c35ce (crust ownership, kinematics), 7e1827094, 66cb418dd (panel, review lists).
