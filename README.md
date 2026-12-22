@@ -122,10 +122,11 @@ workflow: the agent saves the user's project, edits the JSON, and loads it back.
 
 - **Numbered windows.** Each window's title starts with `[N/M]` (window N of M running). The keys
   1-9 bring window N to the front, and Cmd+` cycles through them.
-- **Linked windows.** Window > Link Time and Window > Link View keep the reconstruction time, or
-  the view (centre and zoom), the same across windows: Off, All Windows, or only the windows you
-  tick. Each window keeps its own projection and layers, so you can compare two models, or a globe
-  and a map, at the same time and place.
+- **Linked windows.** Window > Link Windows... opens a small window with a Time and a View check
+  box for each running window (and for all windows, including ones opened later). Linked windows
+  keep the same reconstruction time, or the same whole view (projection, central meridian, centre,
+  globe orientation or map rotation, and zoom). Each window keeps its own layers, so you can compare
+  two models at the same time and place.
 - **One panel column instead of floating windows.** Layers, the Task Panel (as the Feature tab),
   Feature Search, Absolute Frame Stats, Problems and Pole Fit are tabs of one right-hand column,
   and so are the Style, Rotations, Poles, Properties, Files, Log and Animate dialogs. A tiling

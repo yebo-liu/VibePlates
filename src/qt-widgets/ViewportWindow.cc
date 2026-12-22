@@ -533,11 +533,7 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 			new GPlatesGui::AgentCommandServer(d_application_state, get_view_state(), this);
 	agent_command_server->set_linked_windows(linked_windows);
 	menu_Window->addSeparator();
-	menu_Window->addMenu(linked_windows->link_time_menu());
-	menu_Window->addMenu(linked_windows->link_view_menu());
-	// The submenus list the running windows; also rebuild them when the Window menu opens (the
-	// command palette lists menu items after emitting the top-level menus' aboutToShow).
-	QObject::connect(menu_Window, &QMenu::aboutToShow, linked_windows, &GPlatesGui::LinkedWindows::refresh_menus);
+	menu_Window->addAction(linked_windows->link_windows_action());
 	menu_Window->addSeparator();
 	menu_Window->addAction(agent_command_server->enable_action());
 

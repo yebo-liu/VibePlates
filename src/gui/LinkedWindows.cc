@@ -27,22 +27,33 @@
 #include <cmath>
 
 #include <QAction>
+#include <QCheckBox>
 #include <QCoreApplication>
+#include <QDateTime>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
+#include <QFrame>
+#include <QGridLayout>
+#include <QHostAddress>
 #include <QJsonArray>
 #include <QJsonDocument>
-#include <QMenu>
+#include <QLabel>
 #include <QSaveFile>
+#include <QSignalBlocker>
 #include <QStandardPaths>
+#include <QUdpSocket>
+#include <QVBoxLayout>
 
 #include "LinkedWindows.h"
 
 #include "AnimationController.h"
 #include "Globe.h"
 #include "InstanceRegistry.h"
+#include "MapProjection.h"
 #include "MapTransform.h"
 #include "SimpleGlobeOrientation.h"
 #include "ViewportProjection.h"
@@ -74,8 +85,15 @@ namespace
 	const char *LINK_VIEW_REGISTRY_KEY = "link_view";
 
 	//! Publish local changes at most this often (the first change at once, the last one always).
-	const int PUBLISH_TIME_INTERVAL_MS = 100;
-	const int PUBLISH_VIEW_INTERVAL_MS = 50;
+	//! Changes go straight to the other windows' sockets, so this can be about a screen refresh.
+	const int PUBLISH_TIME_INTERVAL_MS = 30;
+	const int PUBLISH_VIEW_INTERVAL_MS = 16;
+
+	//! Instance registry key holding this window's link socket port.
+	const char *LINK_PORT_REGISTRY_KEY = "link_port";
+
+	//! How often the other windows' socket ports are re-read from the instance registry.
+	const qint64 PEER_PORTS_REFRESH_MS = 1000;
 
 	//! Gather the several folder notifications of one atomic write into one read.
 	const int READ_DELAY_MS = 10;
@@ -105,15 +123,21 @@ GPlatesGui::LinkedWindows::LinkedWindows(
 		QObject *parent_) :
 	QObject(parent_),
 	d_viewport_window(viewport_window),
-	d_link_time_menu(new QMenu(tr("Link &Time"), &viewport_window)),
-	d_link_view_menu(new QMenu(tr("Link &View"), &viewport_window)),
+	d_link_windows_action(new QAction(tr("&Link Windows..."), &viewport_window)),
+	d_dialog(NULL),
+	d_dialog_grid(NULL),
+	d_all_time_check_box(NULL),
+	d_all_view_check_box(NULL),
 	d_time_linked(false),
 	d_view_linked(false),
 	d_watcher(NULL),
 	d_applying_remote_change(false),
 	d_seq(0),
 	d_time_publish_pending(false),
-	d_view_publish_pending(false)
+	d_view_publish_pending(false),
+	d_socket(NULL),
+	d_peer_ports_read_ms(0),
+	d_apply_received_scheduled(false)
 {
 	const QString base_dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
 	if (!base_dir.isEmpty())
@@ -121,17 +145,14 @@ GPlatesGui::LinkedWindows::LinkedWindows(
 		d_shared_dir = base_dir + QDir::separator() + SHARED_SUBDIR;
 	}
 
-	d_link_time_menu->setObjectName("menu_Link_Time");
-	d_link_view_menu->setObjectName("menu_Link_View");
-	d_link_time_menu->menuAction()->setStatusTip(tr(
-			"Keep the reconstruction time the same in all windows, or in the windows you tick"));
-	d_link_view_menu->menuAction()->setStatusTip(tr(
-			"Keep the view (centre and zoom) the same in all windows, or in the windows you tick"));
-	d_link_time_menu->setEnabled(!d_shared_dir.isEmpty());
-	d_link_view_menu->setEnabled(!d_shared_dir.isEmpty());
-	QObject::connect(d_link_time_menu, &QMenu::aboutToShow, this, [this]() { populate_menu(TIME); });
-	QObject::connect(d_link_view_menu, &QMenu::aboutToShow, this, [this]() { populate_menu(VIEW); });
-	refresh_menus();
+	d_link_windows_action->setObjectName("action_Link_Windows");
+	d_link_windows_action->setStatusTip(tr(
+			"Choose which windows share their time and their view (projection, centre, orientation, zoom)"));
+	d_link_windows_action->setEnabled(!d_shared_dir.isEmpty());
+	QObject::connect(d_link_windows_action, &QAction::triggered, this, &LinkedWindows::show_dialog);
+
+	d_dialog_refresh_timer.setInterval(1000);
+	QObject::connect(&d_dialog_refresh_timer, &QTimer::timeout, this, &LinkedWindows::refresh_dialog);
 
 	d_publish_time_timer.setSingleShot(true);
 	d_publish_time_timer.setInterval(PUBLISH_TIME_INTERVAL_MS);
@@ -170,11 +191,39 @@ GPlatesGui::LinkedWindows::LinkedWindows(
 			&GPlatesGui::ViewportProjection::projection_type_changed,
 			this,
 			[this]() { handle_local_view_changed(); });
+	QObject::connect(
+			&view_state.get_viewport_projection(),
+			&GPlatesGui::ViewportProjection::central_meridian_changed,
+			this,
+			[this]() { handle_local_view_changed(); });
 
 	// Tell other tools (and windows) that this window's links are off. Written with the
 	// next registry update (eg, when the agent channel records its state).
 	GPlatesGui::InstanceRegistry::set_self_entry_field(LINK_TIME_REGISTRY_KEY, false, false/*write*/);
 	GPlatesGui::InstanceRegistry::set_self_entry_field(LINK_VIEW_REGISTRY_KEY, false, false/*write*/);
+
+	// The fast path: other windows send their changes straight to this socket (localhost only).
+	// The shared files below still carry them too, for windows started later and as a fallback.
+	if (qEnvironmentVariableIsEmpty("VIBEPLATES_LINK_NO_SOCKET"))
+	{
+		d_socket = new QUdpSocket(this);
+		if (d_socket->bind(QHostAddress(QHostAddress::LocalHost), 0))
+		{
+			// Written once the window is up (the registry entry is complete by then).
+			const int port = d_socket->localPort();
+			GPlatesGui::InstanceRegistry::set_self_entry_field(LINK_PORT_REGISTRY_KEY, port, false/*write*/);
+			QTimer::singleShot(0, this, [port]()
+			{
+				GPlatesGui::InstanceRegistry::set_self_entry_field(LINK_PORT_REGISTRY_KEY, port);
+			});
+			QObject::connect(d_socket, &QUdpSocket::readyRead, this, &LinkedWindows::read_datagrams);
+		}
+		else
+		{
+			delete d_socket;
+			d_socket = NULL;
+		}
+	}
 
 	// Watch the shared folder all the time: a link turned on or off in any window applies to
 	// every window.
@@ -394,6 +443,11 @@ GPlatesGui::LinkedWindows::apply_settings()
 	const qint64 self = QCoreApplication::applicationPid();
 	apply_time_link(is_member(d_time_setting, self));
 	apply_view_link(is_member(d_view_setting, self));
+
+	if (d_dialog && d_dialog->isVisible())
+	{
+		QTimer::singleShot(0, this, &LinkedWindows::refresh_dialog);
+	}
 }
 
 
@@ -465,77 +519,149 @@ GPlatesGui::LinkedWindows::read_links(
 
 
 void
-GPlatesGui::LinkedWindows::refresh_menus()
+GPlatesGui::LinkedWindows::show_dialog()
 {
-	populate_menu(TIME);
-	populate_menu(VIEW);
+	if (!d_dialog)
+	{
+		d_dialog = new QDialog(&d_viewport_window);
+		d_dialog->setObjectName("LinkWindowsDialog");
+		d_dialog->setWindowTitle(tr("Link Windows"));
+
+		QVBoxLayout *layout = new QVBoxLayout(d_dialog);
+		QLabel *intro = new QLabel(tr(
+				"Linked windows share their reconstruction time and/or their view "
+				"(projection, centre, orientation and zoom). Layers stay separate."), d_dialog);
+		intro->setWordWrap(true);
+		layout->addWidget(intro);
+
+		QWidget *grid_widget = new QWidget(d_dialog);
+		d_dialog_grid = new QGridLayout(grid_widget);
+		d_dialog_grid->setContentsMargins(0, 8, 0, 8);
+		d_dialog_grid->setHorizontalSpacing(18);
+		d_dialog_grid->setColumnStretch(0, 1);
+		layout->addWidget(grid_widget);
+
+		QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Close, d_dialog);
+		QObject::connect(buttons, &QDialogButtonBox::rejected, d_dialog, &QDialog::reject);
+		layout->addWidget(buttons);
+
+		QObject::connect(d_dialog, &QDialog::finished, this, [this]() { d_dialog_refresh_timer.stop(); });
+	}
+
+	d_dialog_pids.clear();  // Rebuild the rows.
+	refresh_dialog();
+	d_dialog->show();
+	d_dialog->raise();
+	d_dialog->activateWindow();
+	d_dialog_refresh_timer.start();
 }
 
 
 void
-GPlatesGui::LinkedWindows::populate_menu(
-		Channel channel)
+GPlatesGui::LinkedWindows::refresh_dialog()
 {
-	QMenu *menu = (channel == TIME) ? d_link_time_menu : d_link_view_menu;
-	const Setting &setting = get_setting(channel);
-
-	// Rebuilt each time it is shown: the running windows change.
-	menu->clear();
-
-	// The command palette leaves out actions with this property: there, a check mark already says
-	// what is on, so "Off" and the "Only the Ticked Windows:" heading would only be noise.
-	const char *const PALETTE_HIDDEN_PROPERTY = "vibeplates_palette_hidden";
-
-	QAction *off_action = menu->addAction(tr("Off"));
-	off_action->setCheckable(true);
-	off_action->setChecked(setting.mode == OFF);
-	off_action->setProperty(PALETTE_HIDDEN_PROPERTY, true);
-	QObject::connect(off_action, &QAction::triggered, this,
-			[this, channel]() { set_setting(channel, Setting()); });
-
-	// A check box: choosing it while it is on turns the link off (so the palette can do that too).
-	QAction *all_action = menu->addAction(tr("All Windows"));
-	all_action->setCheckable(true);
-	all_action->setChecked(setting.mode == ALL);
-	all_action->setStatusTip(tr("Link every window, including windows opened later"));
-	QObject::connect(all_action, &QAction::triggered, this,
-			[this, channel]()
-			{
-				Setting new_setting;
-				if (get_setting(channel).mode != ALL)
-				{
-					new_setting.mode = ALL;
-				}
-				set_setting(channel, new_setting);
-			});
-
-	menu->addSeparator();
-	QAction *label_action = menu->addAction(tr("Only the Ticked Windows:"));
-	label_action->setEnabled(false);
-	label_action->setProperty(PALETTE_HIDDEN_PROPERTY, true);
+	if (!d_dialog || !d_dialog_grid)
+	{
+		return;
+	}
 
 	const qint64 self = QCoreApplication::applicationPid();
 	const std::vector<GPlatesGui::InstanceRegistry::InstanceInfo> instances =
 			GPlatesGui::InstanceRegistry::list_running_instances();
-	for (std::size_t i = 0; i < instances.size(); ++i)
+	std::vector<qint64> pids;
+	for (const GPlatesGui::InstanceRegistry::InstanceInfo &instance : instances)
 	{
-		const GPlatesGui::InstanceRegistry::InstanceInfo &instance = instances[i];
+		pids.push_back(instance.pid);
+	}
 
-		QString name = instance.project_path
-				? QFileInfo(instance.project_path.get()).completeBaseName()
-				: tr("no project");
-		QString text = QString("[%1/%2]  %3").arg(i + 1).arg(instances.size()).arg(name);
-		if (instance.pid == self)
+	// Rebuild the rows only when the running windows changed (a check box being clicked must
+	// not be deleted under it).
+	if (pids != d_dialog_pids)
+	{
+		d_dialog_pids = pids;
+		d_dialog_rows.clear();
+		while (QLayoutItem *item = d_dialog_grid->takeAt(0))
 		{
-			text += tr("  (this window)");
+			delete item->widget();
+			delete item;
 		}
 
-		QAction *window_action = menu->addAction(text);
-		window_action->setCheckable(true);
-		window_action->setChecked(is_member(setting, instance.pid));
-		const qint64 pid = instance.pid;
-		QObject::connect(window_action, &QAction::triggered, this,
-				[this, channel, pid]() { toggle_window(channel, pid); });
+		QLabel *time_header = new QLabel(tr("<b>Time</b>"));
+		QLabel *view_header = new QLabel(tr("<b>View</b>"));
+		d_dialog_grid->addWidget(time_header, 0, 1, Qt::AlignHCenter);
+		d_dialog_grid->addWidget(view_header, 0, 2, Qt::AlignHCenter);
+
+		d_dialog_grid->addWidget(new QLabel(tr("All windows (also ones opened later)")), 1, 0);
+		d_all_time_check_box = new QCheckBox();
+		d_all_view_check_box = new QCheckBox();
+		d_dialog_grid->addWidget(d_all_time_check_box, 1, 1, Qt::AlignHCenter);
+		d_dialog_grid->addWidget(d_all_view_check_box, 1, 2, Qt::AlignHCenter);
+		for (const Channel channel : { TIME, VIEW })
+		{
+			QCheckBox *check_box = (channel == TIME) ? d_all_time_check_box : d_all_view_check_box;
+			QObject::connect(check_box, &QCheckBox::clicked, this, [this, channel](bool checked)
+			{
+				Setting setting;
+				setting.mode = checked ? ALL : OFF;
+				set_setting(channel, setting);
+				QTimer::singleShot(0, this, &LinkedWindows::refresh_dialog);
+			});
+		}
+
+		QFrame *line = new QFrame();
+		line->setFrameShape(QFrame::HLine);
+		line->setFrameShadow(QFrame::Sunken);
+		d_dialog_grid->addWidget(line, 2, 0, 1, 3);
+
+		for (std::size_t i = 0; i < instances.size(); ++i)
+		{
+			const GPlatesGui::InstanceRegistry::InstanceInfo &instance = instances[i];
+			QString name = instance.project_path
+					? QFileInfo(instance.project_path.get()).completeBaseName()
+					: tr("no project");
+			QString text = QString("[%1/%2]  %3").arg(i + 1).arg(instances.size()).arg(name);
+			if (instance.pid == self)
+			{
+				text = "<b>" + text.toHtmlEscaped() + "</b>" + tr("  (this window)");
+			}
+			else
+			{
+				text = text.toHtmlEscaped();
+			}
+			const int row = static_cast<int>(i) + 3;
+			d_dialog_grid->addWidget(new QLabel(text), row, 0);
+
+			QCheckBox *time_check_box = new QCheckBox();
+			QCheckBox *view_check_box = new QCheckBox();
+			d_dialog_grid->addWidget(time_check_box, row, 1, Qt::AlignHCenter);
+			d_dialog_grid->addWidget(view_check_box, row, 2, Qt::AlignHCenter);
+			d_dialog_rows.push_back(std::make_pair(time_check_box, view_check_box));
+
+			const qint64 pid = instance.pid;
+			for (const Channel channel : { TIME, VIEW })
+			{
+				QCheckBox *check_box = (channel == TIME) ? time_check_box : view_check_box;
+				QObject::connect(check_box, &QCheckBox::clicked, this, [this, channel, pid]()
+				{
+					toggle_window(channel, pid);
+					QTimer::singleShot(0, this, &LinkedWindows::refresh_dialog);
+				});
+			}
+		}
+		d_dialog->adjustSize();
+	}
+
+	// The check boxes show the current settings (they can also change in another window).
+	const QSignalBlocker block_all_time(d_all_time_check_box);
+	const QSignalBlocker block_all_view(d_all_view_check_box);
+	d_all_time_check_box->setChecked(d_time_setting.mode == ALL);
+	d_all_view_check_box->setChecked(d_view_setting.mode == ALL);
+	for (std::size_t i = 0; i < d_dialog_rows.size(); ++i)
+	{
+		const QSignalBlocker block_time(d_dialog_rows[i].first);
+		const QSignalBlocker block_view(d_dialog_rows[i].second);
+		d_dialog_rows[i].first->setChecked(is_member(d_time_setting, d_dialog_pids[i]));
+		d_dialog_rows[i].second->setChecked(is_member(d_view_setting, d_dialog_pids[i]));
 	}
 }
 
@@ -714,10 +840,6 @@ GPlatesGui::LinkedWindows::publish_view()
 	}
 
 	const ViewSnapshot view = get_view_snapshot();
-	if (!view.orientation && !(view.lat && view.lon))
-	{
-		return; // Map centre is off the map - nothing to share.
-	}
 	if (d_last_received_view && are_views_equal(d_last_received_view.get(), view))
 	{
 		return; // Another window's view arrived meanwhile - it is already shared.
@@ -725,6 +847,14 @@ GPlatesGui::LinkedWindows::publish_view()
 
 	QJsonObject state;
 	state["zoom"] = view.zoom;
+	state["projection"] = view.projection;
+	state["central_meridian"] = view.central_meridian;
+	if (view.map_x && view.map_y && view.map_rotation)
+	{
+		state["map_x"] = view.map_x.get();
+		state["map_y"] = view.map_y.get();
+		state["map_rotation"] = view.map_rotation.get();
+	}
 	if (view.lat && view.lon)
 	{
 		state["lat"] = view.lat.get();
@@ -756,6 +886,7 @@ GPlatesGui::LinkedWindows::read_shared_state()
 			d_last_read_time_stamp = stamp_of(state.get());
 			if (!is_from_this_process(state.get()))
 			{
+				log_latency(TIME_CHANNEL, state.get(), "file");
 				apply_time(state.get());
 			}
 		}
@@ -769,6 +900,7 @@ GPlatesGui::LinkedWindows::read_shared_state()
 			d_last_read_view_stamp = stamp_of(state.get());
 			if (!is_from_this_process(state.get()))
 			{
+				log_latency(VIEW_CHANNEL, state.get(), "file");
 				apply_view(state.get());
 			}
 		}
@@ -889,6 +1021,28 @@ GPlatesGui::LinkedWindows::apply_view(
 
 	d_applying_remote_change = true;
 
+	// The projection first (it can switch between the globe and the map), then the central
+	// meridian - the rest is only meaningful in the same projection.
+	GPlatesGui::ViewportProjection &viewport_projection = view_state.get_viewport_projection();
+	const int projection = state.value("projection").toInt(-1);
+	if (projection >= GPlatesGui::MapProjection::ORTHOGRAPHIC &&
+		projection < GPlatesGui::MapProjection::NUM_PROJECTIONS &&
+		projection != static_cast<int>(viewport_projection.get_projection_type()))
+	{
+		viewport_projection.set_projection_type(static_cast<GPlatesGui::MapProjection::Type>(projection));
+	}
+	if (state.value("central_meridian").isDouble())
+	{
+		const double central_meridian = state.value("central_meridian").toDouble();
+		if (GPlatesMaths::LatLonPoint::is_valid_longitude(central_meridian) &&
+			std::fabs(central_meridian - viewport_projection.get_central_meridian()) > 1e-9)
+		{
+			viewport_projection.set_central_meridian(central_meridian);
+		}
+	}
+	const bool same_projection =
+			projection == static_cast<int>(viewport_projection.get_projection_type());
+
 	const double zoom = state.value("zoom").toDouble(-1);
 	if (zoom >= GPlatesGui::ViewportZoom::s_min_zoom_percent &&
 		zoom <= GPlatesGui::ViewportZoom::s_max_zoom_percent &&
@@ -902,6 +1056,16 @@ GPlatesGui::LinkedWindows::apply_view(
 	if (reconstruction_view_widget.globe_is_active() && orientation)
 	{
 		reconstruction_view_widget.globe_canvas().set_orientation(orientation.get());
+	}
+	else if (!reconstruction_view_widget.globe_is_active() && same_projection &&
+			state.value("map_x").isDouble() && state.value("map_y").isDouble() &&
+			state.value("map_rotation").isDouble())
+	{
+		// Map to map in the same projection: copy the map's centre and rotation exactly.
+		GPlatesGui::MapTransform &map_transform = view_state.get_map_transform();
+		map_transform.set_rotation(state.value("map_rotation").toDouble());
+		map_transform.set_centre_of_viewport(QPointF(
+				state.value("map_x").toDouble(), state.value("map_y").toDouble()));
 	}
 	else if (centre)
 	{
@@ -921,7 +1085,10 @@ GPlatesGui::LinkedWindows::get_view_snapshot() const
 			d_viewport_window.reconstruction_view_widget();
 
 	ViewSnapshot view;
-	view.zoom = d_viewport_window.get_view_state().get_viewport_zoom().zoom_percent();
+	GPlatesPresentation::ViewState &view_state = d_viewport_window.get_view_state();
+	view.zoom = view_state.get_viewport_zoom().zoom_percent();
+	view.projection = static_cast<int>(view_state.get_viewport_projection().get_projection_type());
+	view.central_meridian = view_state.get_viewport_projection().get_central_meridian();
 
 	const boost::optional<GPlatesMaths::LatLonPoint> centre = reconstruction_view_widget.camera_llp();
 	if (centre)
@@ -934,6 +1101,13 @@ GPlatesGui::LinkedWindows::get_view_snapshot() const
 	{
 		view.orientation = reconstruction_view_widget.globe_canvas().orientation();
 	}
+	else
+	{
+		const GPlatesGui::MapTransform &map_transform = view_state.get_map_transform();
+		view.map_x = map_transform.get_centre_of_viewport().x();
+		view.map_y = map_transform.get_centre_of_viewport().y();
+		view.map_rotation = map_transform.get_rotation();
+	}
 
 	return view;
 }
@@ -944,7 +1118,16 @@ GPlatesGui::LinkedWindows::are_views_equal(
 		const ViewSnapshot &a,
 		const ViewSnapshot &b)
 {
-	if (std::fabs(a.zoom - b.zoom) > 1e-9 * std::max(1.0, a.zoom))
+	if (std::fabs(a.zoom - b.zoom) > 1e-9 * std::max(1.0, a.zoom) ||
+		a.projection != b.projection ||
+		std::fabs(a.central_meridian - b.central_meridian) > 1e-9)
+	{
+		return false;
+	}
+	if (bool(a.map_x) != bool(b.map_x) ||
+		(a.map_x && (std::fabs(a.map_x.get() - b.map_x.get()) > 1e-9 ||
+				std::fabs(a.map_y.get() - b.map_y.get()) > 1e-9 ||
+				std::fabs(a.map_rotation.get() - b.map_rotation.get()) > 1e-9)))
 	{
 		return false;
 	}
@@ -989,13 +1172,167 @@ GPlatesGui::LinkedWindows::write_state(
 	// QSaveFile writes a temporary file and renames it, so readers never see a partial file
 	// (and the rename is what wakes the other windows' folder watchers).
 	QDir().mkpath(d_shared_dir);
+	state["sent_ms"] = static_cast<double>(QDateTime::currentMSecsSinceEpoch());
 	QSaveFile file(d_shared_dir + QDir::separator() + channel + ".json");
-	if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+	if (file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+	{
+		file.write(QJsonDocument(state).toJson(QJsonDocument::Compact));
+		file.commit();
+	}
+
+	// After the file, so a window woken by the datagram can already read the file too.
+	send_datagram(channel, state);
+}
+
+
+void
+GPlatesGui::LinkedWindows::send_datagram(
+		const QString &channel,
+		const QJsonObject &state)
+{
+	if (!d_socket)
 	{
 		return;
 	}
-	file.write(QJsonDocument(state).toJson(QJsonDocument::Compact));
-	file.commit();
+
+	const qint64 now = QDateTime::currentMSecsSinceEpoch();
+	if (now - d_peer_ports_read_ms > PEER_PORTS_REFRESH_MS)
+	{
+		d_peer_ports_read_ms = now;
+		d_peer_ports.clear();
+		for (const GPlatesGui::InstanceRegistry::InstanceInfo &instance :
+				GPlatesGui::InstanceRegistry::list_running_instances())
+		{
+			if (instance.pid == QCoreApplication::applicationPid())
+			{
+				continue;
+			}
+			const boost::optional<QJsonObject> entry = GPlatesGui::InstanceRegistry::read_entry(instance.pid);
+			const int port = entry ? entry->value(LINK_PORT_REGISTRY_KEY).toInt(0) : 0;
+			if (port > 0 && port < 65536)
+			{
+				d_peer_ports.push_back(static_cast<quint16>(port));
+			}
+		}
+	}
+
+	QJsonObject message = state;
+	message["channel"] = channel;
+	const QByteArray datagram = QJsonDocument(message).toJson(QJsonDocument::Compact);
+	for (const quint16 port : d_peer_ports)
+	{
+		d_socket->writeDatagram(datagram, QHostAddress(QHostAddress::LocalHost), port);
+	}
+}
+
+
+void
+GPlatesGui::LinkedWindows::read_datagrams()
+{
+	bool links_changed = false;
+	while (d_socket && d_socket->hasPendingDatagrams())
+	{
+		QByteArray datagram(static_cast<int>(d_socket->pendingDatagramSize()), Qt::Uninitialized);
+		d_socket->readDatagram(datagram.data(), datagram.size());
+
+		const QJsonDocument document = QJsonDocument::fromJson(datagram);
+		if (!document.isObject() || is_from_this_process(document.object()))
+		{
+			continue;
+		}
+		const QJsonObject state = document.object();
+		const QString channel = state.value("channel").toString();
+		if (channel == LINKS_CHANNEL)
+		{
+			links_changed = true;
+			continue;
+		}
+
+		// Datagrams can arrive out of order: keep only the newest from each window.
+		const qint64 pid = static_cast<qint64>(state.value("pid").toDouble(-1));
+		const qint64 seq = static_cast<qint64>(state.value("seq").toDouble(-1));
+		qint64 &last_seq = d_received_seq[std::make_pair(pid, channel)];
+		if (seq <= last_seq)
+		{
+			continue;
+		}
+		last_seq = seq;
+
+		if (channel == TIME_CHANNEL)
+		{
+			d_received_time = state;
+		}
+		else if (channel == VIEW_CHANNEL)
+		{
+			d_received_view = state;
+		}
+	}
+
+	if (links_changed)
+	{
+		read_links(false/*initial*/);
+	}
+
+	// Apply on the next event-loop turn, so a burst that arrived while this window was busy
+	// (eg, reconstructing) is applied once, newest only.
+	if ((d_received_time || d_received_view) && !d_apply_received_scheduled)
+	{
+		d_apply_received_scheduled = true;
+		QTimer::singleShot(0, this, &LinkedWindows::apply_received_datagrams);
+	}
+}
+
+
+void
+GPlatesGui::LinkedWindows::apply_received_datagrams()
+{
+	d_apply_received_scheduled = false;
+
+	if (d_received_time)
+	{
+		const QJsonObject state = d_received_time.get();
+		d_received_time = boost::none;
+		if (d_time_linked && stamp_of(state) != d_last_read_time_stamp)
+		{
+			d_last_read_time_stamp = stamp_of(state);   // The file with this change is then skipped.
+			log_latency(TIME_CHANNEL, state, "socket");
+			apply_time(state);
+		}
+	}
+
+	if (d_received_view)
+	{
+		const QJsonObject state = d_received_view.get();
+		d_received_view = boost::none;
+		if (d_view_linked && stamp_of(state) != d_last_read_view_stamp)
+		{
+			d_last_read_view_stamp = stamp_of(state);
+			log_latency(VIEW_CHANNEL, state, "socket");
+			apply_view(state);
+		}
+	}
+}
+
+
+void
+GPlatesGui::LinkedWindows::log_latency(
+		const QString &channel,
+		const QJsonObject &state,
+		const char *via)
+{
+	static const QString log_path = qEnvironmentVariable("VIBEPLATES_LINK_LATENCY_LOG");
+	if (log_path.isEmpty() || !state.value("sent_ms").isDouble())
+	{
+		return;
+	}
+	QFile log(log_path);
+	if (log.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text))
+	{
+		const qint64 latency = QDateTime::currentMSecsSinceEpoch() -
+				static_cast<qint64>(state.value("sent_ms").toDouble());
+		log.write(QString("%1 %2 %3 %4\n").arg(channel, via).arg(latency)
+				.arg(QCoreApplication::applicationPid()).toUtf8());
+	}
 }
 
 

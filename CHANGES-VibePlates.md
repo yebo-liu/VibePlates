@@ -188,12 +188,15 @@ Each running instance watches `<AppDataLocation>/agent-commands/<pid>/command.js
 ## Several windows
 
 ### Linked windows
-Window > Link Time and Window > Link View keep the reconstruction time, or the view (centre and
-zoom; globe orientation between globes), the same across running instances: Off, All Windows (also
+Window > Link Windows... (a dialog with Time and View check boxes per window, and for all windows;
+it replaced the Link Time / Link View submenus on 2026-12-19) keeps the reconstruction time, or the
+whole view
+(projection, central meridian, zoom, and the globe's orientation or the map's centre and rotation;
+since 2026-12-18 - before that centre and zoom only), the same across running instances: Off, All Windows (also
 windows opened later), or only the windows you tick. The setting is shared by all running
-windows; links start off (a setting left from windows that have all closed is cleared). In the
-command palette a check mark shows what is on (no "Off" line; All Windows toggles). The first
-change is sent at once. Commits d38840215 (2026-12-16, per-window links),
+windows; links start off (a setting left from windows that have all closed is cleared). Changes go
+straight to the other windows over a localhost socket (a few ms; the shared files remain as the
+fallback and for windows opened later). The first change is sent at once. Commits d38840215 (2026-12-16, per-window links),
 594cabd82 (links apply to all windows), d52071eaa (Off / All Windows / ticked windows). Files: `src/gui/LinkedWindows.h/.cc` *(new)*,
 `src/gui/InstanceRegistry.h/.cc`, `src/qt-widgets/ViewportWindow.cc`. Agent command
 `set_projection` (`src/gui/AgentViewCommands.cc`). Map round-trip threshold for PROJ 9.9's Robinson

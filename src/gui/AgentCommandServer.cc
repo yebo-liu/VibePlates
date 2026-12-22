@@ -495,6 +495,12 @@ GPlatesGui::AgentCommandServer::execute_command(
 			d_linked_windows->set_setting(change.first, change.second);
 		}
 
+		// "dialog": true opens Window > Link Windows... for the user.
+		if (command.value("dialog").toBool(false))
+		{
+			d_linked_windows->show_dialog();
+		}
+
 		result["ok"] = true;
 		add_link_fields(result, d_linked_windows);
 		return;

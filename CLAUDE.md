@@ -272,7 +272,7 @@ written while off never run.
      view with `GlobeAndMapWidget::render_to_qimage` on opaque black, as on screen).
    - `set_projection {projection}` (orthographic = globe | rectangular | mercator | mollweide |
      robinson; the projection box's call) → the `get_view` fields.
-   - `link {time?, view?, windows?, pids?}`: `time`/`view` = `true`/`"all"`, `false`/`"off"`, or
+   - `link {time?, view?, windows?, pids?, dialog?}` (`dialog: true` opens Window > Link Windows...): `time`/`view` = `true`/`"all"`, `false`/`"off"`, or
      `"selected"` with `windows` (ranks, the N of `[N/M]`) and/or `pids`; changes the setting for
      every window → `link_time`/`link_view` (this window linked?), `link_time_mode`/
      `link_view_mode`, `link_time_windows`/`link_view_windows` (ranks of linked windows; also in
@@ -392,15 +392,19 @@ as the app's own name (GPlates formats such as GPML keep their names).
   (one-colour mark; the user's SketchyBar font gets it via
   `~/.config/sketchybar/plugins/add_vibeplates_glyph.py`, which restarts SketchyBar).
 
-### Linked windows (Window > Link Time / Link View submenus)
+### Linked windows (Window > Link Windows...)
 `src/gui/LinkedWindows.h/.cc`, independent of the agent opt-in. Time and view each have one
 **setting shared by all windows**: Off, All Windows (every window, also ones started later), or
-only the ticked windows (`SELECTED` + member PIDs). Each submenu lists Off, All Windows, then every
-running window (`[N/M]  project name  (this window)`, checked if linked); ticking a window while in
-All starts from all running windows; choosing All Windows while it is on turns the link off. The
-submenus are rebuilt on show and when the Window menu opens (so the command palette sees the
-windows); the palette leaves out "Off" and the "Only the Ticked Windows:" heading (action property
-`vibeplates_palette_hidden`, honoured by `CommandPalette::add_menu_commands()`). The window where the setting changes applies it
+only the ticked windows (`SELECTED` + member PIDs). Set in the **Link Windows dialog**
+(2026-12-19; replaced the Link Time / Link View submenus): a non-modal `QDialog` built in code by
+`LinkedWindows::show_dialog()` / `refresh_dialog()` - Time and View check-box columns, an "All
+windows (also ones opened later)" row (ticked = ALL, unticked = OFF), then one row per running
+window (`[N/M]  project name`, this window in bold). Rows are rebuilt only when the running windows
+change (checked every second while shown); check states follow the settings (also changes made in
+another window, via `apply_settings()`). Ticking a window while in All starts from all running
+windows (`toggle_window()`). Agent `link {dialog: true}` opens it. The action property
+`vibeplates_palette_hidden` (honoured by `CommandPalette::add_menu_commands()`) hides menu items
+from the palette; the link submenus used it. The window where the setting changes applies it
 (`set_setting()` → `apply_settings()`; members not running dropped, no members = Off), then writes
 `<AppData>/linked-windows/links.json` (`pid`, `seq`, `time`/`view`: `{mode, members}`; a plain
 bool from the build before is read as all/off), which every instance watches all the time and
@@ -409,17 +413,28 @@ another VibePlates is running: the first window started clears a leftover settin
 links start off (2026-12-18). History: per
 window until 2026-12-16 (ticking one window did nothing alone), then all-or-nothing, then this. Linked instances
 write `{time,view}.json` in the same folder atomically (`pid`, `seq`, value). Applied changes are
-guarded and echo-checked so they are never re-published; publishing is throttled (time 100 ms,
-view 50 ms): the first change is sent at once, later ones at most once per interval, and the last
+guarded and echo-checked so they are never re-published; publishing is throttled (time 30 ms,
+view 16 ms): the first change is sent at once, later ones at most once per interval, and the last
 one always. Turning a link on adopts the shared state if another running instance has the same
 link on, otherwise publishes its own (links.json is written after that, so joining windows find
 the leader's time/view). Registry fields `link_time`/`link_view` say whether that window is
 linked; set with `InstanceRegistry::set_self_entry_field()`, they survive `write_self_entry()`.
 Tested globe/map in all directions, incl. a MyModel time scrub (the follower ends on the last time
-~0.5 s after the leader), and selected/all/off with 5 windows incl. clicking the menus. A map view whose centre is off the
+~0.5 s after the leader), and selected/all/off with 5 windows incl. clicking the menus. View link (2026-12-18) shares the whole view: projection type and central meridian (applied first, so a
+follower switches globe/map with the leader), zoom, then the globe's orientation or, map to map in the same
+projection, `MapTransform` centre and rotation exactly (lat/lon centre as fallback). Tested in both directions
+through robinson/mollweide/orthographic/rectangular (get_view identical); map rotation and central meridian have
+no agent command, so they were not tested by script. A map view whose centre is off the
 map shares nothing (no centre). With PROJ 9.9 Robinson's inverse misses by ~2 m at some whole
 latitudes, so `MapProjection`'s round-trip threshold is 1e-4 (was 1e-6), else those points (eg,
 the centre after focusing on 20N) counted as off the map.
+Fast path (2026-12-18): every state is also sent as a JSON datagram to the other running windows'
+localhost UDP sockets (`QUdpSocket` bound to 127.0.0.1, port in the registry field `link_port`,
+peer ports re-read at most once a second); received datagrams are applied once per event-loop turn,
+newest only (per-sender seq), and their stamp makes the later file notification a no-op. Measured
+send-to-apply latency, two windows: view 3 ms / time 2 ms by socket vs 37 / 73 ms by files (FSEvents).
+Testing: `VIBEPLATES_LINK_NO_SOCKET=1` disables the socket; `VIBEPLATES_LINK_LATENCY_LOG=<file>`
+appends `channel via latency_ms pid` per applied change.
 
 ### Files changed on disk reload automatically (LoadedFileWatcher)
 `src/gui/LoadedFileWatcher.h/.cc`, owned by `FileIOFeedback`; it hooks `FileIOFeedback::save_file`

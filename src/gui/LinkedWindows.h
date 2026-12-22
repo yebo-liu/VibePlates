@@ -55,7 +55,9 @@
 #ifndef GPLATES_GUI_LINKEDWINDOWS_H
 #define GPLATES_GUI_LINKEDWINDOWS_H
 
+#include <map>
 #include <set>
+#include <vector>
 #include <boost/optional.hpp>
 
 #include <QJsonObject>
@@ -67,8 +69,12 @@
 #include "maths/Rotation.h"
 
 
+class QAction;
+class QCheckBox;
+class QDialog;
 class QFileSystemWatcher;
-class QMenu;
+class QGridLayout;
+class QUdpSocket;
 
 namespace GPlatesQtWidgets
 {
@@ -115,23 +121,16 @@ namespace GPlatesGui
 				GPlatesQtWidgets::ViewportWindow &viewport_window,
 				QObject *parent_ = NULL);
 
-		//! The Window > Link Time submenu (Off, All Windows, one item per running window).
-		QMenu *
-		link_time_menu() const
+		//! Window > Link Windows...: opens the Link Windows dialog.
+		QAction *
+		link_windows_action() const
 		{
-			return d_link_time_menu;
+			return d_link_windows_action;
 		}
 
-		//! The Window > Link View submenu.
-		QMenu *
-		link_view_menu() const
-		{
-			return d_link_view_menu;
-		}
-
-		//! Rebuilds both submenus from the running windows (they are also rebuilt when shown).
+		//! Shows (and raises) the Link Windows dialog.
 		void
-		refresh_menus();
+		show_dialog();
 
 		//! Whether this window is linked (follows and publishes) for the channel.
 		bool
@@ -204,6 +203,10 @@ namespace GPlatesGui
 		void
 		read_shared_state();
 
+		//! Changes sent straight from another window (the fast path; the files are the fallback).
+		void
+		read_datagrams();
+
 	private:
 
 		//! A snapshot of the active view (globe or map).
@@ -211,7 +214,10 @@ namespace GPlatesGui
 		{
 			boost::optional<double> lat, lon;
 			double zoom;
+			int projection;          //!< GPlatesGui::MapProjection::Type (orthographic = globe).
+			double central_meridian;
 			boost::optional<GPlatesMaths::Rotation> orientation; // Globe view only.
+			boost::optional<double> map_x, map_y, map_rotation;  // Map view only.
 		};
 
 		ViewSnapshot
@@ -239,9 +245,10 @@ namespace GPlatesGui
 		setting_from_json(
 				const QJsonValue &json);
 
+		//! Brings the dialog up to date: rebuilds its rows if the running windows changed, and
+		//! sets every check box from the current settings.
 		void
-		populate_menu(
-				Channel channel);
+		refresh_dialog();
 
 		//! Links/unlinks this window according to the current settings.
 		void
@@ -294,11 +301,36 @@ namespace GPlatesGui
 				const QString &channel,
 				const QString &registry_key);
 
+		//! Sends @a state (already stamped) to the other running windows' sockets.
+		void
+		send_datagram(
+				const QString &channel,
+				const QJsonObject &state);
+
+		//! Applies the newest time/view received by datagram (once per event-loop turn).
+		void
+		apply_received_datagrams();
+
+		//! Appends a latency line to $VIBEPLATES_LINK_LATENCY_LOG (if set) - for measuring.
+		void
+		log_latency(
+				const QString &channel,
+				const QJsonObject &state,
+				const char *via);
+
 
 		GPlatesQtWidgets::ViewportWindow &d_viewport_window;
 
-		QMenu *d_link_time_menu;
-		QMenu *d_link_view_menu;
+		QAction *d_link_windows_action;
+
+		//! The Link Windows dialog (created on first use) and its check boxes.
+		QDialog *d_dialog;
+		QGridLayout *d_dialog_grid;
+		QCheckBox *d_all_time_check_box;
+		QCheckBox *d_all_view_check_box;
+		std::vector<qint64> d_dialog_pids;                         //!< One row per running window.
+		std::vector<std::pair<QCheckBox *, QCheckBox *> > d_dialog_rows;  //!< Time, view.
+		QTimer d_dialog_refresh_timer;                              //!< Windows start and quit.
 
 		//! The shared settings, as last read or written.
 		Setting d_time_setting;
@@ -327,6 +359,18 @@ namespace GPlatesGui
 
 		//! Per-process counter put in every published state.
 		qint64 d_seq;
+
+		//! Localhost socket other windows send changes to (its port is in the instance registry).
+		QUdpSocket *d_socket;
+		//! The other running windows' socket ports (re-read from the registry at most once a second).
+		std::vector<quint16> d_peer_ports;
+		qint64 d_peer_ports_read_ms;
+		//! Newest received datagram per channel, not yet applied.
+		boost::optional<QJsonObject> d_received_time;
+		boost::optional<QJsonObject> d_received_view;
+		bool d_apply_received_scheduled;
+		//! Highest seq received from each process per channel (older datagrams are dropped).
+		std::map<std::pair<qint64, QString>, qint64> d_received_seq;
 
 		//! Publishing is throttled: the first change is sent at once, later ones at most once per
 		//! interval (while the timer runs), and the last one is always sent when it expires.
