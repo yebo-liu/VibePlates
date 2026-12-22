@@ -177,6 +177,14 @@ Agent command `benchmark` times a range of steps.
   `src/app-logic/TopologyGeometryResolverLayerProxy.h/.cc`,
   `src/app-logic/TopologyNetworkResolverLayerProxy.h/.cc`, `src/gui/AgentViewCommands.cc`.
 
+### Saves change only what was edited
+
+Saving a `.gpml` or `.rot` file over itself keeps the text of every feature, property and rotation line that was not
+edited (2026-12-23), so git diffs show the edit; an unedited file is not touched.
+
+- Files: `src/app-logic/UnchangedFileText.h/.cc` *(new)*, `src/app-logic/FeatureCollectionFileIO.cc`,
+  `src/app-logic/BaselineModel.cc`, `src/app-logic/CMakeLists.txt`.
+
 ## Projects
 
 ### Text projects (`.vproj`, JSON)

@@ -54,6 +54,8 @@ At a glance:
 - **Adjust Rotation** (Reconstruction menu). Move a plate at one age by typing degrees north, east or
   clockwise, or a total pole, and watch the plates, stage rates, paleomagnetic misfits and boundary
   problems follow. Keep it, or cancel and everything is where it was.
+- **Readable diffs.** Saving a `.gpml` or `.rot` file changes only the features, properties and rotation lines that
+  you edited, not the layout of the whole file.
 - **Compare with a baseline** (View > Compare with a Baseline). Compare the loaded model with its
   files in a git commit, with another project, or with the model as it was before you started
   editing. The Problems panel then lists what is new and what is fixed, which areas are on another

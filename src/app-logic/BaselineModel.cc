@@ -40,6 +40,7 @@
 #include "TopologyGeometryType.h"
 #include "TopologyInternalUtils.h"
 #include "TopologyUtils.h"
+#include "UnchangedFileText.h"
 
 #include "file-io/FeatureCollectionFileFormatRegistry.h"
 #include "file-io/File.h"
@@ -54,41 +55,6 @@
 
 namespace
 {
-	/**
-	 * Puts @a prefix before each feature ID, and each reference to one, in GPML text.
-	 *
-	 * The value starts right after the element name in the files that GPlates, pyGPlates and VibePlates
-	 * write; white space before it is allowed for.
-	 */
-	QByteArray
-	add_prefix_to_feature_ids(
-			const QByteArray &gpml,
-			const QByteArray &prefix)
-	{
-		const QByteArray elements[2] = { "<gpml:identity>", "<gpml:targetFeature>" };
-
-		QByteArray result;
-		result.reserve(gpml.size() + gpml.size() / 20);
-		int copied = 0;
-		int next[2] = { static_cast<int>(gpml.indexOf(elements[0])), static_cast<int>(gpml.indexOf(elements[1])) };
-		while (next[0] >= 0 || next[1] >= 0)
-		{
-			const int which = next[1] < 0 || (next[0] >= 0 && next[0] < next[1]) ? 0 : 1;
-			int value = next[which] + static_cast<int>(elements[which].size());
-			while (value < gpml.size() && isspace(static_cast<unsigned char>(gpml.at(value))))
-			{
-				++value;
-			}
-			result.append(gpml.constData() + copied, value - copied);
-			result.append(prefix);
-			copied = value;
-			next[which] = static_cast<int>(gpml.indexOf(elements[which], value));
-		}
-		result.append(gpml.constData() + copied, static_cast<int>(gpml.size()) - copied);
-		return result;
-	}
-
-
 	/**
 	 * Copies GPML file @a path to @a copy_path (not compressed) with prefixed feature IDs.
 	 */
@@ -124,7 +90,8 @@ namespace
 		}
 
 		QFile copy(copy_path);
-		const QByteArray prefixed = add_prefix_to_feature_ids(gpml, prefix.toUtf8());
+		const QByteArray prefixed =
+				GPlatesAppLogic::UnchangedFileText::add_prefix_to_feature_ids(gpml, prefix.toUtf8());
 		return copy.open(QIODevice::WriteOnly) && copy.write(prefixed) == prefixed.size();
 	}
 }

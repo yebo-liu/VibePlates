@@ -28,6 +28,8 @@
 
 #include "FeatureCollectionFileIO.h"
 
+#include "UnchangedFileText.h"
+
 #include "file-io/ArbitraryXmlReader.h"
 #include "file-io/ErrorOpeningFileForReadingException.h"
 #include "file-io/ErrorOpeningFileForWritingException.h"
@@ -191,8 +193,11 @@ GPlatesAppLogic::FeatureCollectionFileIO::save_file(
 				"Attempted to write an invalid feature collection.");
 	}
 
-	// Write the feature collection to the file.
-	d_file_format_registry.write_feature_collection(file_ref);
+	// Write the feature collection to the file. Over an existing file, what was not edited keeps its text.
+	if (!UnchangedFileText::write_feature_collection(file_ref, d_file_format_registry))
+	{
+		d_file_format_registry.write_feature_collection(file_ref);
+	}
 
 	if (clear_unsaved_changes)
 	{

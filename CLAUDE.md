@@ -663,6 +663,18 @@ about the plate's centre, or as the total pole (each updates the other); Up/Down
 - Checked with pygplates on a copy of a full-plate model (701 at 250 and 255 Ma, 501 at 200, 101 at 100 Ma): position exact at the
   age, unchanged at the neighbouring poles, crossovers as before; cancel and undo give the same saved file.
 
+### Saves change only what was edited (UnchangedFileText)
+`src/app-logic/UnchangedFileText.h/.cc` (2026-12-23), called by `FeatureCollectionFileIO::save_file()` for `.gpml` and
+`.rot` when the file is already there (GUI, agent and project saves; not pygplates, not `.gpmlz`/`.grot`). Upstream writes
+the whole file in its own layout: an unedited save changed 13,000-18,000 lines of a full-plate model's GPML files and ~1,000 of its .rot.
+- GPML: the features on disk are read under the new header (IDs prefixed, as for baselines) and written; a feature whose
+  result equals the loaded one's (apart from the revision) keeps its text, an edited one keeps the text of its other
+  properties - if reading that gives the loaded feature, else it is written anew. The new header line (version) goes in
+  with the first edit. Nothing changed = the file is not touched. Anything unexpected = the usual save.
+- .rot: a line with the same plates, time, comment and pole (to the 4 decimals that are written; antipodes count) keeps its text.
+- Checked: 66 files (a full-plate model, Muller 2019) saved unedited are byte-identical; after rotation and topology edits, pygplates
+  reads the same as from a usual save (coordinates to 1e-14 degrees). One edited pole = 1 line. a full-plate model's 53 MB file: 3 s (was 1).
+
 ### Pole Fit panel (paleomagnetic poles vs the model)
 `src/app-logic/PoleFit.h/.cc`, `src/gui/PoleFitModel.h/.cc`, `src/qt-widgets/PoleFitDock.h/.cc`;
 Window > Show Pole Fit. Misfit = great-circle distance from the pole, rotated by its plate's rotation at

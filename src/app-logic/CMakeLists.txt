@@ -328,6 +328,8 @@ set(srcs
     TRSUtils.h
     UserPreferences.cc
     UserPreferences.h
+    UnchangedFileText.cc
+    UnchangedFileText.h
     VelocityDeltaTime.cc
     VelocityDeltaTime.h
     VelocityFieldCalculatorLayerParams.cc
