@@ -25,6 +25,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <cctype>
 #include <map>
 #include <vector>
 #include <boost/optional.hpp>
@@ -1538,14 +1539,14 @@ GPlatesPresentation::ProjectManifest::load(
 
 	// Warn about unknown top-level keys.
 	const QSet<QString> allowed_root_keys{
-			"format", "version", "description", "anchor_plate_id", "plate_velocities", "files", "layers"};
+			"format", "version", "description", "anchor_plate_id", "plate_velocities", "files", "layers", "views"};
 	for (const QString &key : root.keys())
 	{
 		if (!allowed_root_keys.contains(key))
 		{
 			result.warnings.push_back(
 					QString("Unrecognised top-level key '%1' (recognised: anchor_plate_id, description, "
-							"files, format, layers, plate_velocities, version).").arg(key));
+							"files, format, layers, plate_velocities, version, views).").arg(key));
 		}
 	}
 
@@ -1887,6 +1888,9 @@ GPlatesPresentation::ProjectManifest::load(
 		application_state.set_reconstruction_time(reconstruction_time);
 	}
 
+	view_state.get_session_management().set_saved_views(
+			saved_views_from_json(root.value("views"), result.warnings));
+
 	// The session is now known by this manifest (its name is shown in the main window's title).
 	// This comes last since clearing the session above also cleared any previous association.
 	view_state.get_session_management().set_project_manifest_filename(
@@ -2041,6 +2045,7 @@ GPlatesPresentation::ProjectManifest::save(
 	root["plate_velocities"] = PlateVelocityField::is_shown(application_state);
 	root["files"] = files_json;
 	root["layers"] = layers_json;
+	root["views"] = saved_views_to_json(view_state.get_session_management().get_saved_views());
 
 	QFile manifest_file(manifest_filename);
 	if (!manifest_file.open(QIODevice::WriteOnly | QIODevice::Truncate))
@@ -2051,6 +2056,190 @@ GPlatesPresentation::ProjectManifest::save(
 	manifest_file.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
 	manifest_file.close();
 
+	result.success = true;
+	return result;
+}
+
+
+namespace GPlatesPresentation
+{
+namespace
+{
+	bool
+	read_manifest(
+			const QString &manifest_filename,
+			QByteArray &text,
+			QJsonObject &root,
+			QString &error)
+	{
+		QFile file(manifest_filename);
+		if (!file.open(QIODevice::ReadOnly))
+		{
+			error = QString("Unable to open '%1' for reading.").arg(manifest_filename);
+			return false;
+		}
+		text = file.readAll();
+		root = QJsonDocument::fromJson(text).object();
+		if (root.value("format").toString() != MANIFEST_FORMAT_ID)
+		{
+			error = QString("'%1' is not a VibePlates project.").arg(manifest_filename);
+			return false;
+		}
+		return true;
+	}
+
+
+	//! The end of the JSON string that starts at @a position (after its closing quote).
+	int
+	skip_string(
+			const QByteArray &text,
+			int position)
+	{
+		for (++position; position < text.size(); ++position)
+		{
+			if (text.at(position) == '\\')
+			{
+				++position;
+			}
+			else if (text.at(position) == '"')
+			{
+				return position + 1;
+			}
+		}
+		return position;
+	}
+
+
+	/**
+	 * Puts @a value in the place of the value of the top-level @a key of valid JSON @a text, or adds both at the end.
+	 */
+	QByteArray
+	replace_top_level_value(
+			const QByteArray &text,
+			const QByteArray &key,
+			const QByteArray &value)
+	{
+		int depth = 0;
+		int value_begin = -1;
+		int last_content_end = 0;  // the end of the last thing in the top-level object
+		for (int position = 0; position < text.size(); )
+		{
+			const char c = text.at(position);
+			if (depth == 1 && value_begin >= 0 && (c == ',' || c == '}'))
+			{
+				return text.left(value_begin) + value + text.mid(last_content_end);
+			}
+			if (c == '"')
+			{
+				const int end = skip_string(text, position);
+				if (depth == 1 && value_begin < 0 && text.mid(position, end - position) == '"' + key + '"')
+				{
+					// A key, if a colon follows.
+					int colon = end;
+					while (colon < text.size() && isspace(static_cast<unsigned char>(text.at(colon))))
+					{
+						++colon;
+					}
+					if (colon < text.size() && text.at(colon) == ':')
+					{
+						value_begin = colon + 1;
+						while (value_begin < text.size() &&
+							isspace(static_cast<unsigned char>(text.at(value_begin))))
+						{
+							++value_begin;
+						}
+						position = value_begin;
+						last_content_end = position;
+						continue;
+					}
+				}
+				position = end;
+				last_content_end = end;
+				continue;
+			}
+			if (c == '}' || c == ']')
+			{
+				--depth;
+				if (depth == 0)
+				{
+					return text.left(last_content_end) + ",\n    \"" + key + "\": " + value + text.mid(last_content_end);
+				}
+			}
+			else if (c == '{' || c == '[')
+			{
+				++depth;
+			}
+			++position;
+			if (!isspace(static_cast<unsigned char>(c)))
+			{
+				last_content_end = position;
+			}
+		}
+		return text;
+	}
+}
+}
+
+
+GPlatesPresentation::ProjectManifest::Result
+GPlatesPresentation::ProjectManifest::read_saved_views(
+		const QString &manifest_filename,
+		std::vector<SavedView> &saved_views)
+{
+	Result result;
+	QByteArray text;
+	QJsonObject root;
+	if (read_manifest(manifest_filename, text, root, result.error))
+	{
+		saved_views = saved_views_from_json(root.value("views"), result.warnings);
+		result.success = true;
+	}
+	return result;
+}
+
+
+GPlatesPresentation::ProjectManifest::Result
+GPlatesPresentation::ProjectManifest::write_saved_views(
+		const QString &manifest_filename,
+		const std::vector<SavedView> &saved_views)
+{
+	Result result;
+	QByteArray text;
+	QJsonObject root;
+	if (!read_manifest(manifest_filename, text, root, result.error))
+	{
+		return result;
+	}
+	QStringList unreadable;
+	saved_views_from_json(root.value("views"), unreadable);
+	if (!unreadable.isEmpty())
+	{
+		result.error = QString("The views in '%1' were not changed because some of them cannot be read:\n%2")
+				.arg(manifest_filename, unreadable.join("\n"));
+		return result;
+	}
+
+	const QJsonArray views_json = saved_views_to_json(saved_views);
+	QByteArray value = views_json.isEmpty()
+			? QByteArray("[]")
+			: QJsonDocument(views_json).toJson(QJsonDocument::Indented).trimmed();
+	value.replace("\n", "\n    ");
+	const QByteArray new_text = replace_top_level_value(text, "views", value);
+
+	// The rest must be as before.
+	root["views"] = views_json;
+	if (QJsonDocument::fromJson(new_text).object() != root)
+	{
+		result.error = QString("Could not change the views in '%1'.").arg(manifest_filename);
+		return result;
+	}
+
+	QFile file(manifest_filename);
+	if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(new_text) != new_text.size())
+	{
+		result.error = QString("Unable to open '%1' for writing.").arg(manifest_filename);
+		return result;
+	}
 	result.success = true;
 	return result;
 }

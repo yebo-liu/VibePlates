@@ -27,6 +27,7 @@
 #ifndef GPLATES_PRESENTATION_SESSIONMANAGEMENT_H
 #define GPLATES_PRESENTATION_SESSIONMANAGEMENT_H
 
+#include <vector>
 #include <boost/noncopyable.hpp>
 #include <boost/optional.hpp>
 #include <QDateTime>
@@ -41,6 +42,7 @@
 
 #include "InternalSession.h"
 #include "ProjectSession.h"
+#include "SavedView.h"
 
 
 namespace GPlatesAppLogic
@@ -449,6 +451,20 @@ namespace GPlatesPresentation
 
 
 		/**
+		 * The named views of the session (View > Saved Views). Only '.vproj' projects keep them.
+		 */
+		const std::vector<SavedView> &
+		get_saved_views() const
+		{
+			return d_saved_views;
+		}
+
+		void
+		set_saved_views(
+				const std::vector<SavedView> &saved_views);
+
+
+		/**
 		 * Retrieves the project information from the specified project file.
 		 */
 		ProjectInfo
@@ -516,6 +532,10 @@ namespace GPlatesPresentation
 		void
 		changed_project_filename(
 				boost::optional<QString> project_filename);
+
+		//! Emitted when the named views of the session have changed (also when the session is cleared).
+		void
+		saved_views_changed();
 
 	private:
 
@@ -631,6 +651,8 @@ namespace GPlatesPresentation
 		 * Only one of this and @a d_project is set at any time.
 		 */
 		boost::optional<QString> d_project_manifest_filename;
+
+		std::vector<SavedView> d_saved_views;
 	};
 }
 

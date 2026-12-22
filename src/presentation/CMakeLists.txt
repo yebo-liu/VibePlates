@@ -38,6 +38,8 @@ set(srcs
     ScalarField3DVisualLayerParams.h
     Session.cc
     Session.h
+    SavedView.cc
+    SavedView.h
     SessionManagement.cc
     SessionManagement.h
     TopologyGeometryVisualLayerParams.h

@@ -88,6 +88,7 @@
 #include "RotationAdjustDock.h"
 #include "RotationNavigationActions.h"
 #include "TopologyHealthOverlay.h"
+#include "SavedViewActions.h"
 #include "SaveFileDialog.h"
 #include "AbsoluteFrameStatsDock.h"
 #include "FeatureSearchDock.h"
@@ -604,6 +605,7 @@ GPlatesQtWidgets::ViewportWindow::ViewportWindow(
 
 	// View > Compare with a Baseline: what an earlier version of the model has different.
 	BaselineActions::install(*this, topology_health_overlay->get_provider());
+	SavedViewActions::install(*this);  // View > Saved Views.
 
 	install_plate_velocities_action();  // View > Show Plate Velocity Field.
 

@@ -113,6 +113,8 @@ GPlatesPresentation::SessionManagement::clear_session_state(
 			d_app_state_ptr->get_reconstruct_graph());
 	remove_layers_group.begin_add_or_remove_layers();
 
+	set_saved_views(std::vector<SavedView>());
+
 	// Unloading all files should remove all auto-created layers but any user-created layers
 	// will not be removed so we'll have to remove them explicitly - if we don't then the number
 	// of user-created layers increases continuously as we switch between sessions.
@@ -473,6 +475,19 @@ GPlatesPresentation::SessionManagement::set_project_manifest_filename(
 	{
 		Q_EMIT changed_project_filename(current_project_filename);
 	}
+}
+
+
+void
+GPlatesPresentation::SessionManagement::set_saved_views(
+		const std::vector<SavedView> &saved_views)
+{
+	if (saved_views.empty() && d_saved_views.empty())
+	{
+		return;
+	}
+	d_saved_views = saved_views;
+	Q_EMIT saved_views_changed();
 }
 
 

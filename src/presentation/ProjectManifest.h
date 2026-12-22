@@ -26,8 +26,11 @@
 #ifndef GPLATES_PRESENTATION_PROJECTMANIFEST_H
 #define GPLATES_PRESENTATION_PROJECTMANIFEST_H
 
+#include <vector>
 #include <QString>
 #include <QStringList>
+
+#include "SavedView.h"
 
 
 namespace GPlatesPresentation
@@ -136,6 +139,26 @@ namespace GPlatesPresentation
 		Result
 		save(
 				const QString &manifest_filename);
+
+
+		/**
+		 * The named views ("views") of a manifest file. Fails if the file cannot be read or is not a manifest.
+		 */
+		Result
+		read_saved_views(
+				const QString &manifest_filename,
+				std::vector<SavedView> &saved_views);
+
+
+		/**
+		 * Replaces the named views in a manifest file. The rest of the file keeps its text.
+		 *
+		 * Fails, without changing the file, if it has views that cannot be read (they would be lost).
+		 */
+		Result
+		write_saved_views(
+				const QString &manifest_filename,
+				const std::vector<SavedView> &saved_views);
 	}
 }
 

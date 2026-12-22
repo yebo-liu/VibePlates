@@ -204,6 +204,15 @@ title shows the project's name. XML projects (`.gprojxml`) are also accepted. Na
   `src/gui/LinkedWindows.cc`, `src/gui/AgentCommandServer.cc`, `cmake/distribution/MacOSXBundleInfo.plist.in` (document
   and exported type for `.vproj`), `src/presentation/CMakeLists.txt`.
 
+### Saved views
+
+View > Saved Views keeps named views (time, anchored plate, projection, position, zoom) in the `.vproj` project
+(2026-12-23). Agent command `views`.
+
+- Files: `src/presentation/SavedView.h/.cc`, `src/qt-widgets/SavedViewActions.h/.cc` *(new)*,
+  `src/presentation/ProjectManifest.h/.cc`, `src/presentation/SessionManagement.h/.cc`,
+  `src/qt-widgets/ViewportWindow.cc`, `src/presentation/CMakeLists.txt`, `src/qt-widgets/CMakeLists.txt`.
+
 ### Quick Open Project (Cmd+Shift+O)
 A searchable list of the project files in one chosen folder and its immediate subfolders; open
 here or in a new window.

@@ -194,7 +194,8 @@ session is cleared or another project/session is loaded. It is still not a scrib
 Save Project (Cmd+S) still acts as Save As.
 
 Schema (top-level keys: `format`="vibeplates-project" **required**, `version`=1, `description`,
-`anchor_plate_id`, `plate_velocities` (bool, View > Show Plate Velocity Field), `files`, `layers`). The `format` key guards against loading other JSON as a
+`anchor_plate_id`, `plate_velocities` (bool, View > Show Plate Velocity Field), `files`, `layers`, `views` (see
+"Saved views")). The `format` key guards against loading other JSON as a
 project (Open Project on a non-manifest file fails safely without touching the session):
 - `anchor_plate_id`: plate ID (non-negative whole number). Applied on load, written on save.
   Absent → 0, same as a `.gproj` without one (the session clear resets the anchor to its
@@ -288,6 +289,7 @@ written while off never run.
      screenshot, window_screenshot}` (registered by the Pole Fit panel).
    - `benchmark {from, to, step?, paint?}` → `median_ms`, `mean_ms`, `max_ms` per time step, and `*_with_paint`.
    - `plate_velocities {show?}` → `plate_velocities` (bool; see Plate velocities).
+   - `views {action: list|save|show|delete, name}` → `views`, `written_to` (see Saved views).
    - `baseline {action, ...}` → what differs from another version of the model (see Compare with a baseline).
    - `snapshot {scope?}`, `topology {action, ...}`, `say`, `hand_off`, `control`, `agent_done` - see
      "Agent GUI editing" below.
@@ -509,6 +511,18 @@ with it); the check mark follows `file_state_changed`. `.vproj`: top-level `"pla
 velocity layer is saved by name (arrow settings) and decorated by name on load (the field is
 created right after the files load, before layer matching). Not in `.gproj` sessions. The command palette also matches a word without its last letter
 (score 5), so "velocity" finds "Velocities".
+
+### Saved views (View > Saved Views)
+`src/presentation/SavedView.h/.cc` (the view and its JSON), `src/qt-widgets/SavedViewActions.h/.cc` (menu, dialog, agent
+command `views`), 2026-12-23. A named time, anchored plate, projection, position, zoom and rotation; one menu item each, so
+the command palette finds them by name. Held by `SessionManagement` (`get_saved_views()`, cleared with the session) and
+kept only by `.vproj`: top-level `views`, `[{"name", "time", "anchor_plate_id", "projection", "lat", "lon", "zoom",
+"rotation", "central_meridian"}]` - only `name` and something to show are needed; what is left out stays as it is.
+Saving, renaming or deleting a view in a window known by a `.vproj` writes it to that file at once, replacing only the text
+of `views` (`ProjectManifest::write_saved_views()`), after reading the file's views again (another window may have added
+some); it refuses if the file has views that cannot be read. Opening a project does not go to a view: the time is still not
+project state. The view is stored as position + rotation about the centre, not as the globe's orientation, so it can be
+written by hand. Not saved when the centre of a map view is off the map.
 
 ### Speed of time steps (FeaturesAtTime, agent `benchmark`)
 `src/app-logic/FeaturesAtTime.h/.cc` (2026-12-23) remembers the valid time of every topological feature

@@ -537,6 +537,8 @@ set(srcs
     SaveFileDialog.h
     SaveFileDialogImpl.cc
     SaveFileDialogImpl.h
+    SavedViewActions.cc
+    SavedViewActions.h
     ScalarField3DDepthLayersPage.cc
     ScalarField3DDepthLayersPage.h
     ScalarField3DDepthLayersPageUi.ui

@@ -54,6 +54,8 @@ At a glance:
 - **Adjust Rotation** (Reconstruction menu). Move a plate at one age by typing degrees north, east or
   clockwise, or a total pole, and watch the plates, stage rates, paleomagnetic misfits and boundary
   problems follow. Keep it, or cancel and everything is where it was.
+- **Saved views** (View > Saved Views). Give a time, position and zoom a name and come back to it from the menu or
+  the command palette; `.vproj` projects keep them.
 - **Readable diffs.** Saving a `.gpml` or `.rot` file changes only the features, properties and rotation lines that
   you edited, not the layout of the whole file.
 - **Compare with a baseline** (View > Compare with a Baseline). Compare the loaded model with its
