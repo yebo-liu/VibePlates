@@ -7,7 +7,8 @@ VibePlates, but they are dumps of the program's internal state and are not meant
 
 - **Open**: File > Open Project, drag and drop, a double-click in Finder, or the command line.
 - **Save**: File > Save Project As, type *VibePlates project*. A saved project lists every setting
-  VibePlates understands for each layer, so saving one is the easiest way to learn the format.
+  VibePlates understands for each layer (apart from a draw style that is still the default one), so saving one
+  is the easiest way to learn the format.
 
 ```json
 {
