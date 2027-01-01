@@ -63,6 +63,34 @@ grep -rlI "$WORK" "$APP/Contents/Resources" | while IFS= read -r FILE; do
 done
 find "$APP" -name "__pycache__" -type d -prune -exec rm -rf {} +
 
+echo "== Licences of the libraries"
+python - "$ENVIRONMENT" "$APP" <<'PYTHON'
+import json, os, shutil, sys
+from pathlib import Path
+
+environment, app = Path(sys.argv[1]), Path(sys.argv[2])
+in_app = {name for _, _, names in os.walk(app) for name in names if name.endswith((".dylib", ".so"))}
+licences = app / "Contents/Resources/third_party_licences"
+lines = []
+for record in sorted((environment / "conda-meta").glob("*.json")):
+	package = json.loads(record.read_text())
+	in_package = {os.path.basename(name) for name in package["files"]}
+	# Python's own library files, and the header-only libraries, count too.
+	if not (in_package & in_app or package["name"] in ("python", "cgal-cpp", "libboost-headers", "libgdal-core", "proj")):
+		continue
+	lines.append(f"{package['name']} {package['version']}: {package.get('license', 'see its folder')}")
+	texts = Path(package.get("extracted_package_dir", "")) / "info/licenses"
+	if texts.is_dir():
+		shutil.copytree(texts, licences / package["name"])
+	else:
+		print("   no licence text for", package["name"])
+licences.mkdir(parents=True, exist_ok=True)
+(licences / "README.txt").write_text(
+	"VibePlates contains these libraries, from https://conda-forge.org. Each folder has the licence of one.\n\n"
+	+ "\n".join(lines) + "\n")
+print("  ", len(lines), "libraries")
+PYTHON
+
 echo "== Check the libraries"
 PROBLEMS=0
 while IFS= read -r FILE; do
@@ -94,7 +122,8 @@ VibePlates $VERSION for macOS $MACOS or later, Apple Silicon
    This is needed only the first time.
 
 VibePlates is an unofficial fork of GPlates and is free software under the GNU General Public License,
-version 2. It comes with no warranty. The source code of this version is at
+version 2. It comes with no warranty. The licences of the libraries inside it are in
+VibePlates.app/Contents/Resources/third_party_licences. The source code of this version is at
 https://github.com/yebo-liu/VibePlates/releases/tag/VibePlates-$VERSION
 TEXT
 hdiutil create -quiet -volname "VibePlates $VERSION" -srcfolder "$WORK/image" -format ULFO -ov "$IMAGE"
