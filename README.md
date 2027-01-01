@@ -1,31 +1,59 @@
+<div align="center">
+
+<img src="cmake/distribution/app_icon/icon_1024.png" width="140" alt="VibePlates icon: a globe split into its tectonic plates">
+
 # VibePlates
 
-**An AI-built, agent-ready fork of GPlates.**
+**An AI-built, agent-ready fork of GPlates for building and checking plate reconstructions.**
+
+[![Licence: GPL v2](https://img.shields.io/badge/licence-GPL%20v2-blue.svg)](COPYING)
+![Platform: macOS](https://img.shields.io/badge/platform-macOS%20(Apple%20Silicon)-lightgrey.svg)
+![Based on GPlates 2.6](https://img.shields.io/badge/based%20on-GPlates%202.6-orange.svg)
+
+</div>
+
+<!-- Screenshot: add docs/images/vibeplates.png and uncomment.
+<p align="center"><img src="docs/images/vibeplates.png" width="900" alt="VibePlates main window"></p>
+-->
 
 VibePlates is a fork of [GPlates](https://www.gplates.org/), the desktop application for the
-interactive visualisation of plate tectonics. It was built largely with
-[Claude Code](https://claude.com/claude-code), Anthropic's AI coding agent, and it is designed to
-be driven by AI agents as well as by people: projects are plain JSON files that an agent can read
-and write, and an agent can ask a running VibePlates window what it has loaded, or tell it to save
-or load a project.
+interactive visualisation of plate tectonics. It adds tools for finding what is wrong with a plate
+model (failed topologies, gaps and overlaps, rotation-file problems, kinematic rule violations,
+paleomagnetic misfits), live global diagnostics, and a workspace built for several models side by
+side.
 
+It is also built *for* AI agents and largely *by* one:
+
+- **For agents.** Projects are short JSON files (`.vproj`) that an agent can read and write, and an
+  agent can ask a running VibePlates window what it has loaded, move it in time, check the model
+  and take screenshots - without GUI automation, and only if you allow it.
+- **By an agent.** The changes were written with [Claude Code](https://claude.com/claude-code),
+  Anthropic's AI coding agent, directed, tested and used daily by a plate-tectonics researcher.
+
+> [!IMPORTANT]
 > **VibePlates is unofficial.** It is not made, endorsed or supported by the GPlates team. For
 > GPlates itself go to [gplates.org](https://www.gplates.org/) and
-> [github.com/GPlates/GPlates](https://github.com/GPlates/GPlates). The original GPlates README
-> (documentation, branches, versioning) is kept, unchanged, in [README-GPlates.md](README-GPlates.md).
+> [github.com/GPlates/GPlates](https://github.com/GPlates/GPlates). The original GPlates README is
+> kept, unchanged, in [README-GPlates.md](README-GPlates.md).
 
-VibePlates is a research tool, written for building and checking full-plate reconstructions. It has
-been built and used on macOS (Apple Silicon, Homebrew) only. It follows GPlates development: the
-last merge of GPlates `main` was on 2026-12-09 (GPlates 2.6 pre-release, pyGPlates 1.1.0).
-VibePlates changes only the GPlates desktop application; for pyGPlates use the official packages.
+## Status
+
+- **Research software.** Written for building and checking full-plate reconstructions, and used
+  for that every day - but it has no test suite of its own beyond GPlates' and comes with no
+  warranty. Keep your data under version control.
+- **macOS only, for now.** Built and used on Apple Silicon with Homebrew. The code is GPlates'
+  cross-platform C++/Qt, so other platforms may well build, but nobody has tried. There are no
+  ready-made downloads yet: build it from source (below).
+- **Follows GPlates.** GPlates `main` is merged in regularly; the last merge was on 2026-12-09
+  (GPlates 2.6 pre-release, pyGPlates 1.1.0). Only the desktop application changes - for
+  pyGPlates use the official packages.
+- **Compatible.** Everything GPlates does still works the same way, apart from a few changed
+  shortcuts (see *Keyboard*). GPlates' file formats, including `.gproj` projects, are unchanged.
 
 ## What VibePlates adds to GPlates
 
-Everything GPlates does still works the same way, apart from a few changed shortcuts (listed under
-*Keyboard*). The full list, with the commits and files of each change, is in
+The full list, with the commits and files of each change, is in
 [CHANGES-VibePlates.md](CHANGES-VibePlates.md).
-
-At a glance:
 
 | | GPlates | VibePlates |
 |---|---|---|
@@ -38,6 +66,73 @@ At a glance:
 | Several windows | independent | Numbered `[N/M]`, switch with 1-9, time and view linked across chosen windows |
 | Panels and dialogs | mostly separate windows | Tabs of one right-hand column (works with tiling window managers) |
 | Files edited outside the app | reloaded by hand | Reloaded automatically; unsaved files marked in the title |
+
+## Getting started
+
+### Build (macOS, Homebrew)
+
+VibePlates is built with Homebrew and Qt 6. GPlates' own build instructions (`BUILD-*.md`) use
+conda; they still apply to the other platforms.
+
+```sh
+brew install cmake qtbase qtsvg qwt boost boost-python3 cgal gdal proj glew python@3.15
+git clone https://github.com/yebo-liu/VibePlates.git && cd VibePlates
+cmake -S . -B build -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release \
+  -DQT_DIR=/opt/homebrew/lib/cmake/Qt6 \
+  -DPython3_EXECUTABLE=/opt/homebrew/bin/python3.15 \
+  -DQWT_INCLUDE_DIR=/opt/homebrew/opt/qwt/lib/qwt.framework/Headers \
+  -DQWT_LIBRARY=/opt/homebrew/opt/qwt/lib/qwt.framework
+cmake --build build --target gplates -j8
+open build/bin/VibePlates.app
+```
+
+Notes:
+
+- The CMake target is still called `gplates`; the application it builds is
+  `build/bin/VibePlates.app`.
+- Python must be the version Homebrew's `boost-python3` is built for (its library is
+  `libboost_python3XY.dylib`). If `boost-python3` moves to a newer Python, reconfigure with the
+  matching interpreter
+  (`cmake -U '_Python3_*' -U 'Python3_*' -DPython3_EXECUTABLE=/opt/homebrew/bin/python3.XY build`),
+  otherwise VibePlates starts with "Python Initialization Failed".
+- If VibePlates stops starting after a `brew upgrade` ("Library not loaded" in the crash report),
+  a Homebrew package was left half-upgraded; running `brew upgrade` again usually fixes it.
+- Qt 5.15 also works, but then Qwt has to be built for Qt 5 too (Homebrew's `qwt` uses Qt 6); see
+  *Build* in [CLAUDE.md](CLAUDE.md).
+
+### Open a plate model
+
+VibePlates opens anything GPlates opens: feature collections (`.gpml`, `.gpmlz`, shapefiles,
+GeoJSON, ...), rotation files (`.rot`, `.grot`) and `.gproj` projects. Published plate models are
+available from [EarthByte](https://www.earthbyte.org/) and through
+[GPlately's plate model manager](https://github.com/GPlates/plate-model-manager).
+
+Once the files are loaded and styled, File > Save Project As > *VibePlates project* writes a
+`.vproj` you can reopen, keep under version control or hand to an agent. A small one looks like
+this (paths are relative to the project file):
+
+```json
+{
+  "format": "vibeplates-project",
+  "version": 1,
+  "description": "My plate model, rigid plates only",
+  "anchor_plate_id": 0,
+  "files": [
+    "MyModel/rotations.rot",
+    "MyModel/plate_boundaries.gpml",
+    "MyModel/coastlines.shp"
+  ],
+  "layers": [
+    {"file": "coastlines.shp", "type": "RECONSTRUCT", "style": "PlateId"}
+  ]
+}
+```
+
+A saved project lists every setting VibePlates understands for each layer, so the easiest way to
+learn the format is to save one and read it. The full schema is in
+[CLAUDE.md, *JSON Project Manifests*](CLAUDE.md#json-project-manifests-agent-editable-projects).
+
+## Features in detail
 
 ### Checking plate models
 
@@ -171,36 +266,14 @@ place, and when it needs you it hands control over and waits.
 - VibePlates keeps its own preferences, separate from an installed GPlates. On its first start it
   copies an existing GPlates user's preferences (recent sessions, draw styles and so on); the GPlates
   preferences are left untouched.
-- Its own app icon.
+- Its own app icon: a globe split into (made-up) tectonic plates.
 
-## Building on macOS
+## Feedback
 
-VibePlates is built with Homebrew and Qt 6 (GPlates' own build instructions in `BUILD-*.md` use
-conda; they still apply to the other platforms).
-
-```sh
-brew install cmake qtbase qtsvg qwt boost boost-python3 cgal gdal proj glew python@3.15
-git clone https://github.com/yebo-liu/VibePlates.git && cd VibePlates
-cmake -S . -B build -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release \
-  -DQT_DIR=/opt/homebrew/lib/cmake/Qt6 \
-  -DPython3_EXECUTABLE=/opt/homebrew/bin/python3.15 \
-  -DQWT_INCLUDE_DIR=/opt/homebrew/opt/qwt/lib/qwt.framework/Headers \
-  -DQWT_LIBRARY=/opt/homebrew/opt/qwt/lib/qwt.framework
-cmake --build build --target gplates -j8
-open build/bin/VibePlates.app
-```
-
-Notes:
-
-- The CMake target is still called `gplates`; the application it builds is
-  `build/bin/VibePlates.app` (executable `VibePlates.app/Contents/MacOS/VibePlates`).
-- Python must be the version Homebrew's `boost-python3` is built for (its library is
-  `libboost_python3XY.dylib`). If `boost-python3` moves to a newer Python, reconfigure with the
-  matching interpreter
-  (`cmake -U '_Python3_*' -U 'Python3_*' -DPython3_EXECUTABLE=/opt/homebrew/bin/python3.XY build`),
-  otherwise VibePlates starts with "Python Initialization Failed".
-- Qt 5.15 also works, but then Qwt has to be built for Qt 5 too (Homebrew's `qwt` uses Qt 6); see
-  *Build* in [CLAUDE.md](CLAUDE.md).
+VibePlates is a one-person research project. Bug reports and suggestions are welcome as
+[GitHub issues](https://github.com/yebo-liu/VibePlates/issues) - please say which model you were
+using and, if you can, attach a small `.vproj` that shows the problem. Problems that also happen
+in GPlates belong with [the GPlates team](https://github.com/GPlates/GPlates/issues).
 
 ## Credits
 
