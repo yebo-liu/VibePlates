@@ -34,8 +34,7 @@ namespace GPlatesGui
 	 *
 	 *  - "Crust ownership" (category "Crust"): reconstructed polygons of the visible reconstruct
 	 *    layers (continental crust, COBs, coastlines...) that sit on a plate polygon whose plate
-	 *    moves more than 2 cm/yr relative to their own plate (the plate_models toolkit's
-	 *    own.py/owncheck.py rule), with the fraction of area on the wrong host.
+	 *    moves more than 2 cm/yr relative to their own plate, with the fraction of area on the wrong host.
 	 *
 	 *  - "Kinematics" (category "Kinematics"): violations of the kinematic rules at plate
 	 *    boundaries and on plates (convergence sign, absolute flow at trenches, plate speed, ridge

@@ -32,7 +32,7 @@ reconstruction time.
 - **More rules** (2026-12-16): ridge obliquity, transform faults not parallel to relative motion,
   plate speed, and (opt-in) absolute-flow subduction, each with an on/off box, limit and colour.
   Built-in styles Default (the original colouring, unchanged), Extended Rules and All Rules; Add...
-  works for this category. Commits 237414495, 7e774bcd7. Files:
+  works for this category. Commits 237414495, 6688bff0a. Files:
   `src/app-logic/KinematicViolationDetector.h/.cc`, `src/gui/KinematicConsistencyColourScheme.h/.cc`,
   `src/gui/DrawStyleAdapters.h/.cc`, `src/gui/PythonConfiguration.h`,
   `src/qt-widgets/PythonArgumentWidget.h`, `src/qt-widgets/DrawStyleDialog.h/.cc`.
@@ -50,8 +50,8 @@ Since 2026-12-23 it also lists "Jumps": places where two boundary lines do not m
 bridges them with a straight line of 50 km or more, even where both neighbours do the same and no
 gap shows.
 
-- Commits (2026-12-16): ff3281de6 (shared interface), 6303c2e59 (topology), f7bb58451 (rotation),
-  237414495, ddb8c35ce (crust ownership, kinematics), 7e1827094, 66cb418dd (panel, review lists).
+- Commits (2026-12-16): 278f801da (shared interface), fa7af7f2e (topology), dca4858e2 (rotation),
+  237414495, 6ff53d926 (crust ownership, kinematics), 8d479cacf, 02b38aaa8 (panel, review lists).
 - Files: `src/app-logic/ModelIssues.h/.cc` *(new)*, `src/app-logic/TopologyHealth.h/.cc` *(new)*,
   `src/app-logic/TopologyResolveDiagnostics.h/.cc` *(new)*, `src/app-logic/RotationHealth.h/.cc`
   *(new)*, `src/app-logic/RotationHealthProvider.h/.cc` *(new)*,
@@ -70,7 +70,7 @@ frame (degrees and x A95; green, amber, red), sortable, filter by plate, summary
 to the pole. Draws a plate's model APWP with its poles and A95 circles; paleolatitude probe chart.
 Agent command `pole_fit`.
 
-- Commits: e68f0c42a, cbbbf3ca3 (2026-12-16).
+- Commits: 8849b9a91, 2a03d81bb (2026-12-16).
 - Files: `src/app-logic/PoleFit.h/.cc` *(new)*, `src/gui/PoleFitModel.h/.cc` *(new)*,
   `src/qt-widgets/PoleFitDock.h/.cc` *(new)*, `src/gui/AgentCommandServer.h/.cc`,
   `src/presentation/ViewState.cc`, `src/view-operations/RenderedGeometryCollection.h`,
@@ -81,7 +81,7 @@ The view bar shows the plate under the mouse, its velocity and the value of a vi
 Clicking a plate boundary shows its convergence rate, parallel component, obliquity, the plates on
 both sides and, for subduction zones, the overriding plate and trench advance/retreat (Copy button).
 
-- Commit: 911785bd4 (2026-12-16).
+- Commit: 25a73b3a6 (2026-12-16).
 - Files: `src/app-logic/PointKinematics.h/.cc` *(new)*, `src/app-logic/RasterPointSampler.h/.cc`
   *(new)*, `src/gui/PointReadout.h/.cc` *(new)*, `src/qt-widgets/HoverReadoutWidget.h/.cc` *(new)*,
   `src/qt-widgets/BoundaryKinematicsWidget.h/.cc` *(new)*,
@@ -92,7 +92,7 @@ A geological timescale under the time bar (ICS v2026/06 colours; eras, periods o
 width) for the time slider's range; click or drag to set the time. Ticks mark the selected plate's
 pole times and topology hand-off ages; click one to jump there. View > Show Timeline.
 
-- Commit: ea32c65c2 (2026-12-16).
+- Commit: ac4949f0c (2026-12-16).
 - Files: `src/gui/GeologicalTimescale.h/.cc` *(new)*, `src/qt-widgets/TimelineStrip.h/.cc` *(new)*,
   `src/qt-widgets/ReconstructionViewWidget.cc`, `src/qt-widgets/ViewportWindow.cc`, the CMakeLists.
 
@@ -110,8 +110,8 @@ Live global diagnostics updated on every reconstruction: net lithospheric rotati
 plate velocity; optional Euler-pole markers on the globe and per-plate optimisation arrows for
 oceanic plates with subduction-rule violations.
 
-- Commits: 8962cf076 (2026-05-05); dbd7f5f8a, aba3ae592, 8cca2685b (2026-05-08, optimisation
-  arrows, layout); f0dfbd473 (2026-05-17, Euler poles); 74e758511 (2026-12-09, stage-rotation time
+- Commits: 8962cf076 (2026-05-05); dbd7f5f8a, aba3ae592, eba38fc55 (2026-05-08, optimisation
+  arrows, layout); 4820a9d3f (2026-05-17, Euler poles); 63190b060 (2026-12-09, stage-rotation time
   range as in GPlates' net rotation).
 - Files: `src/app-logic/AbsoluteFrameStats.h/.cc` *(new)*,
   `src/app-logic/PlateOptimisationGradient.h/.cc` *(new)*,
@@ -121,7 +121,7 @@ oceanic plates with subduction-rule violations.
   + = retreat, std), median full spreading rate, subduction and ridge length (gplately's
   definitions); a time sweep charts every stat over a time range without changing the
   reconstruction time (click a chart to go there; Export CSV). The panel no longer computes while
-  hidden. Commit 5d5054a2c. Files: `src/app-logic/FrameBoundaryStats.h/.cc` *(new)*,
+  hidden. Commit d2a1a147b. Files: `src/app-logic/FrameBoundaryStats.h/.cc` *(new)*,
   `src/gui/FrameStatsSweep.h/.cc` *(new)*, `src/qt-widgets/FrameStatsChartsWidget.h/.cc` *(new)*,
   `src/qt-widgets/FrameStatsSweepWidget.h/.cc` *(new)*, `src/app-logic/AbsoluteFrameStats.h/.cc`,
   `src/qt-widgets/AbsoluteFrameStatsDock.h/.cc`.
@@ -131,7 +131,7 @@ A manually added layer that rasterises the connected continent layers, solves fo
 continental inertia tensor and draws the rotation pole, centre of mass and TPW axis (globe and map
 views), with its own layer options widget.
 
-- Commit: 1de3d7288 (2026-07-21).
+- Commit: 068dbdd8f (2026-07-21).
 - Files: `src/app-logic/TpwLayerParams.h/.cc`, `TpwLayerProxy.h/.cc`, `TpwLayerTask.h/.cc`,
   `TpwParams.h/.cc` *(all new)*, `src/maths/SolveSymmetric3x3.h/.cc` *(new)*,
   `src/presentation/TpwVisualLayerParams.h` *(new)*, `src/qt-widgets/TpwLayerOptionsWidget.h/.cc`
@@ -145,7 +145,7 @@ views), with its own layer options widget.
 Search loaded features by type, name, plate ID, feature ID or description; a click selects the
 feature and moves to a time when it exists; optional "active now" filter.
 
-- Commits: 81536a9d8, 94e10725f (2026-05-21).
+- Commits: a1c96747c, d87e646be (2026-05-21).
 - Files: `src/qt-widgets/FeatureSearchDock.h/.cc` *(new)*, `src/qt-widgets/ViewportWindow.h/.cc`,
   `src/qt-widgets/CMakeLists.txt`.
 
@@ -195,7 +195,7 @@ title shows the project's name. XML projects (`.gprojxml`) are also accepted. Na
 `.gplatesproj` (format value `"gplates-project"`) until 2026-12-17, when it became `.vproj`
 (`"vibeplates-project"`); the old names are no longer opened.
 
-- Commits: fc67b2b5c (2026-07-21); d14d62e66, 0ed55d334 (2026-11-15); 450b5f42a (2026-11-24);
+- Commits: f0b8ef036 (2026-07-21); 039148b8e, 0e07273bb (2026-11-15); cbcbc8c71 (2026-11-24);
   the `.vproj` rename (2026-12-17).
 - Files: `src/presentation/ProjectManifest.h/.cc` *(new)*, `src/gui/FileIOFeedback.h/.cc`,
   `src/gplates_main.cc`, `src/gui/GPlatesQApplication.h/.cc` (Finder open events),
@@ -217,7 +217,7 @@ View > Saved Views keeps named views (time, anchored plate, projection, position
 A searchable list of the project files in one chosen folder and its immediate subfolders; open
 here or in a new window.
 
-- Commit: 52251cf82 (2026-11-27).
+- Commit: e06568c92 (2026-11-27).
 - Files: `src/qt-widgets/QuickOpenProjectDialog.h/.cc` *(new)*, `src/gui/FileIOFeedback.h/.cc`,
   `src/qt-widgets/ViewportWindow.h/.cc`, `src/qt-widgets/CMakeLists.txt`.
 
@@ -225,12 +225,12 @@ here or in a new window.
 Each running instance watches `<AppDataLocation>/agent-commands/<pid>/command.json`; commands
 `info`, `save_project_manifest`, `load_project_manifest`; results in `result.json`.
 
-- Commits: f1e886da0 (2026-11-15); 450b5f42a (2026-11-24).
+- Commits: 5372a2566 (2026-11-15); cbcbc8c71 (2026-11-24).
 - Files: `src/gui/AgentCommandServer.h/.cc` *(new)*, `src/qt-widgets/ViewportWindow.cc`,
   `src/gui/CMakeLists.txt`.
 - **Opt-in and view commands** (2026-12-16): off by default (Window > Allow AI Agents to Control
   This Window); new commands `set_time`, `set_anchor`, `focus`, `get_view`, `reload`,
-  `screenshot`, `link`. Commit d38840215. Files: `src/gui/AgentCommandServer.h/.cc`,
+  `screenshot`, `link`. Commit cceb406c9. Files: `src/gui/AgentCommandServer.h/.cc`,
   `src/gui/AgentViewCommands.h/.cc` *(new)*, `src/gui/InstanceRegistry.h/.cc`.
 
 ### Agents work in the GUI: snapshot, topology tools, visible agent (2026-12-20)
@@ -255,8 +255,8 @@ since 2026-12-18 - before that centre and zoom only), the same across running in
 windows opened later), or only the windows you tick. The setting is shared by all running
 windows; links start off (a setting left from windows that have all closed is cleared). Changes go
 straight to the other windows over a localhost socket (a few ms; the shared files remain as the
-fallback and for windows opened later). The first change is sent at once. Commits d38840215 (2026-12-16, per-window links),
-594cabd82 (links apply to all windows), d52071eaa (Off / All Windows / ticked windows). Files: `src/gui/LinkedWindows.h/.cc` *(new)*,
+fallback and for windows opened later). The first change is sent at once. Commits cceb406c9 (2026-12-16, per-window links),
+f9ab46cc8 (links apply to all windows), 9a021b47e (Off / All Windows / ticked windows). Files: `src/gui/LinkedWindows.h/.cc` *(new)*,
 `src/gui/InstanceRegistry.h/.cc`, `src/qt-widgets/ViewportWindow.cc`. Agent command
 `set_projection` (`src/gui/AgentViewCommands.cc`). Map round-trip threshold for PROJ 9.9's Robinson
 inverse (`src/gui/MapProjection.cc`).
@@ -267,8 +267,8 @@ with `[N/M]` (window N of M running; `[N]` before 2026-12-16); keys 1-9 (and Opt
 workflow tabs); Cmd+` cycles instances; the window title lists the loaded files when no project is
 open.
 
-- Commits: 0f92ec997, 3f6ff7313, 3a841274d (2026-05-20); 7a739d8f8 (2026-05-21); a5b2ce783
-  (2026-07-21, crash fix on quit); 263ff9b4d (2026-11-27).
+- Commits: 5207fe496, 7947de052, 0a6ada6c6 (2026-05-20); 63e4f21d8 (2026-05-21); 861ac7312
+  (2026-07-21, crash fix on quit); 777a83527 (2026-11-27).
 - Files: `src/gui/InstanceRegistry.h/.cc` *(new)*, `src/gui/MacOSWindowUtils.h/.mm` *(new)*,
   `src/qt-widgets/ViewportWindow.h/.cc`, `src/qt-widgets/VisualLayersDialog.h/.cc`,
   `src/qt-widgets/CanvasToolBarDockWidget.cc`, `src/CMakeLists.txt` (AppKit),
@@ -278,7 +278,7 @@ open.
 The Layers window became a docked panel; Layers, Feature Search and Absolute Frame Stats are tabs
 of one right-hand column; panels resize in narrow (tiled) windows and their size is remembered.
 
-- Commit: a4e912291 (2026-12-09).
+- Commit: 5f8b18dfc (2026-12-09).
 - Files: `src/qt-widgets/DockLayout.h/.cc` *(new)*, `src/gui/Dialogs.cc`,
   `src/qt-widgets/ViewportWindow.h/.cc`, `src/qt-widgets/VisualLayersDialog.h/.cc`,
   `src/qt-widgets/ReconstructionViewWidget.cc`, `src/qt-widgets/FeatureSearchDock.cc`,
@@ -286,45 +286,45 @@ of one right-hand column; panels resize in narrow (tiled) windows and their size
 - **Feature panel and bottom panel** (2026-12-16): the Task Panel is the "Feature" tab of the
   right-hand column, opened automatically by tools that need it, so the globe gets the full width;
   the Clicked / Topology Sections panel opens only when needed ("Keep open" toggle). Commit
-  10bf35ccb. Files: `src/qt-widgets/FeaturePanelDock.h/.cc` *(new)*,
+  c0cce87c5. Files: `src/qt-widgets/FeaturePanelDock.h/.cc` *(new)*,
   `src/qt-widgets/BottomPanelAutoShow.h/.cc` *(new)*, `src/qt-widgets/DockLayout.h/.cc`,
   `src/gui/FullScreenMode.cc`, `src/gui/LoadedFileWatcher.h/.cc`, `src/gui/FileIOFeedback.h`,
   `src/qt-widgets/ViewportWindow.cc`.
 - **Dialogs become tabs** (2026-12-16): Style, Rotations, Poles, Properties, Files, Log and Animate
   open as tabs of the right-hand column instead of separate windows (a tiling window manager no
   longer gets extra tiles); the rotation sequence editor is inside the Rotations tab and no longer
-  modal, so time can change while editing. Commits b8acb0ca9, d4315bd83. Files:
+  modal, so time can change while editing. Commits f4d5e74e5, fa6562b8b. Files:
   `src/qt-widgets/SidePanelDialogs.h/.cc` *(new)*, `src/gui/Dialogs.cc`,
   `src/qt-widgets/QtWidgetUtils.cc`, the dialogs' `.h/.cc/.ui` files.
 
 ## Keyboard and fixes
 
 - **Topology tool shortcuts**: `R` (Remove) works, Adjust Pole Estimate moved to `K`, `W` and
-  Cmd+Return apply. Commit df7f7a07d (2026-05-17). Files:
+  Cmd+Return apply. Commit d2f6ca638 (2026-05-17). Files:
   `src/qt-widgets/CanvasToolBarDockWidgetUi.ui`, `src/qt-widgets/TopologyToolsWidget.h/.cc`.
-- **Reconstruction time box**: Return and Escape leave the box. Commits 6755baf15, c65adeb19
+- **Reconstruction time box**: Return and Escape leave the box. Commits 37d02375f, 36afc96df
   (2026-11-27). Files: `src/qt-widgets/TimeControlWidget.h/.cc`,
   `src/qt-widgets/ReconstructionViewWidget.cc`.
-- **`T` = Reconstruct to Time, Cmd+T = Split Feature** (swapped). Commit 449dc1775 (2026-12-09).
+- **`T` = Reconstruct to Time, Cmd+T = Split Feature** (swapped). Commit d433d6473 (2026-12-09).
   Files: `src/qt-widgets/ViewportWindowUi.ui`, `src/qt-widgets/CanvasToolBarDockWidgetUi.ui`.
 - **Map projection switching**: forced map repaint; PROJ failures caught and logged. Commit
-  5fcab53e4 (2026-05-14). Files: `src/qt-widgets/GlobeAndMapWidget.cc`,
+  c99830843 (2026-05-14). Files: `src/qt-widgets/GlobeAndMapWidget.cc`,
   `src/qt-widgets/MapCanvas.cc`.
 
 - **Files changed on disk** (2026-12-16): loaded files edited outside the app reload
   automatically (or ask, if also edited in the app); saving over a file changed on disk asks
   first; "• " in the title while files are unsaved; File > Save All Changed Files (⌥⌘S); Redo
-  also on ⇧⌘Z. Commits df1bffa3e, a9abf42c1. Files: `src/gui/LoadedFileWatcher.h/.cc` *(new)*,
+  also on ⇧⌘Z. Commits 57c13c659, ace2f4a97. Files: `src/gui/LoadedFileWatcher.h/.cc` *(new)*,
   `src/gui/FileIOFeedback.h/.cc`, `src/gui/UnsavedChangesTracker.h/.cc`,
   `src/qt-widgets/ViewportWindow.cc`, `src/gui/CMakeLists.txt`.
 - **Command palette** (Cmd+Shift+P, 2026-12-16): run any menu action, canvas tool, layer toggle
-  or Quick Open project by typing; "t 250", "a 701", "p 101". Commit 4b0779ef2. Files:
+  or Quick Open project by typing; "t 250", "a 701", "p 101". Commit d6f5f7941. Files:
   `src/qt-widgets/CommandPalette.h/.cc` *(new)*, `src/qt-widgets/FeatureSearchDock.h/.cc`,
   `src/qt-widgets/ViewportWindow.cc`, `src/qt-widgets/CMakeLists.txt`.
 - **Rotation navigation** (2026-12-16): `[` / `]` step to the selected plate's pole times, `{` /
   `}` to topology hand-off ages (0.2 Ma on the older side); camera rotation moved to Cmd+[ /
   Cmd+]; the rotation windows follow the selected plate; a Rate column (°/Myr) in the sequence
-  editor flags spikes. Commit 60757f9b6. Files: `src/gui/RotationNavigation.h/.cc`,
+  editor flags spikes. Commit a277fb93a. Files: `src/gui/RotationNavigation.h/.cc`,
   `src/gui/StageRotationRates.h/.cc`, `src/qt-widgets/RotationNavigationActions.h/.cc` *(new)*,
   `src/qt-widgets/TotalReconstructionSequencesDialog.h/.cc`,
   `src/qt-widgets/TotalReconstructionPolesDialog.h/.cc`,
@@ -350,10 +350,10 @@ of one right-hand column; panels resize in narrow (tiled) windows and their size
   made-up plates by dark gaps (sand and blue plates, one white; two boundaries red like
   subduction zones), on a macOS rounded square. The plates are a fixed random layout, not
   Earth's. Before that, a globe with one subduction zone and a "cc" badge (commits b657642fa,
-  2026-04-06; 017a06c7d, 2026-12-05). Files: `cmake/distribution/gplates_desktop_icon.icns`,
+  2026-04-06; dc1c270a2, 2026-12-05). Files: `cmake/distribution/gplates_desktop_icon.icns`,
   `gplates_desktop_icon.ico`, `src/qt-resources/GPlates-icon-160x160-opaque.png`,
   `cmake/distribution/app_icon/icon_1024.png`, `glyph.svg` (one-colour mark) and `make_icon.py`.
-- **macOS bundle identifier**: a valid, stable identifier. Commit 284cc2894 (2026-11-24),
+- **macOS bundle identifier**: a valid, stable identifier. Commit ebdbe08e8 (2026-11-24),
   superseded by the rename above. File: `src/CMakeLists.txt`.
 - **Qt 6** (2026-12-17): built with Homebrew's Qt 6 and Qwt; the fork's code no longer uses
   Qt 5-only APIs (`QRegExp`, `+` in key combinations); Qt 5.15 still builds. Files:
@@ -361,7 +361,7 @@ of one right-hand column; panels resize in narrow (tiled) windows and their size
   `src/qt-widgets/ProblemsDock.cc`, `src/qt-widgets/TopologyToolsWidget.cc`,
   `src/qt-widgets/ViewportWindow.cc`.
 - **Building with current Homebrew**: Qt 5 headers searched before Homebrew's Qt 6. Commit
-  a8d577716 (2026-12-09). File: `src/CMakeLists.txt`.
+  7f98c7962 (2026-12-09). File: `src/CMakeLists.txt`.
 - **`.gitignore`**: `.DS_Store` and the icon build directory. Commit e864c921d (2026-05-05).
 - **Version 1.0.0** (2027-01-01): VibePlates has its own version number, shown in the title, About box, log and
   `--version` next to the GPlates version it is based on. Files: `cmake/modules/VersionRelease.cmake`,

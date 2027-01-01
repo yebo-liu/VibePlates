@@ -37,9 +37,8 @@
 namespace GPlatesAppLogic
 {
 	/**
-	 * Settings of the crust ownership check (the rule of the plate_models topology toolkit's
-	 * own.py / owncheck.py: crust on a host plate polygon whose plate moves more than 2 cm/yr
-	 * relative to the crust's own plate is on the wrong host).
+	 * Settings of the crust ownership check: crust on a host plate polygon whose plate moves more than
+	 * 2 cm/yr relative to the crust's own plate is on the wrong host.
 	 */
 	struct CrustOwnershipSettings
 	{
