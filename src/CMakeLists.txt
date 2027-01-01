@@ -1017,6 +1017,9 @@ if (APPLE)
 	# for Option+N instance switching).
 	target_sources(gplates-lib PRIVATE
 			${CMAKE_CURRENT_SOURCE_DIR}/gui/MacOSWindowUtils.mm)
+	# The pre-compiled header (GPLATES_USE_PRECOMPILED_HEADERS) is C++, which Objective-C++ cannot use.
+	set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/gui/MacOSWindowUtils.mm
+			PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 	# Link AppKit (needed for NSWindow / NSRunningApplication symbols used by the .mm).
 	target_link_libraries(gplates-lib PRIVATE "-framework AppKit")
 endif(APPLE)
@@ -1067,10 +1070,10 @@ if (GPLATES_BUILD_GPLATES)
 				# only in letter case: cfprefsd would keep two domains writing one (case-insensitive)
 				# plist file, each overwriting the other's keys.
 				MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.yebo-liu.VibePlates"
-				MACOSX_BUNDLE_LONG_VERSION_STRING "VibePlates (based on GPlates ${GPLATES_VERSION_PRERELEASE_USER})"
+				MACOSX_BUNDLE_LONG_VERSION_STRING "VibePlates ${VIBEPLATES_VERSION} (based on GPlates ${GPLATES_VERSION_PRERELEASE_USER})"
 				MACOSX_BUNDLE_BUNDLE_NAME "VibePlates"
-				MACOSX_BUNDLE_SHORT_VERSION_STRING "${GPLATES_VERSION}"
-				MACOSX_BUNDLE_BUNDLE_VERSION "${GPLATES_VERSION_PRERELEASE}"
+				MACOSX_BUNDLE_SHORT_VERSION_STRING "${VIBEPLATES_VERSION}"
+				MACOSX_BUNDLE_BUNDLE_VERSION "${VIBEPLATES_VERSION}"
 				MACOSX_BUNDLE_COPYRIGHT "VibePlates: Copyright (C) 2026 Curtin University. Based on GPlates:\n${GPLATES_COPYRIGHT_STRING}")
 	endif()
 

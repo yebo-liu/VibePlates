@@ -2161,12 +2161,8 @@ GPlatesQtWidgets::ViewportWindow::set_window_title(
 
 	QString window_title(GPlatesGui::AppIdentity::APPLICATION_NAME);
 
-	// Append the GPlates version if not an official public release (including pre-release suffix, eg, 2.3.0-dev1).
-	// Otherwise just leave as the application name for official public releases.
-#if !defined(GPLATES_PUBLIC_RELEASE)  // Flag defined by CMake build system (in "global/config.h").
-	const QString FORMAT = " (%1)";
-	window_title.append(FORMAT.arg(GPlatesGlobal::Version::get_GPlates_version()));
-#endif
+	// Append the VibePlates version.
+	window_title.append(QString(" (%1)").arg(GPlatesGlobal::Version::get_VibePlates_version()));
 
 	// Add the project filename if there is one.
 	if (project_filename)

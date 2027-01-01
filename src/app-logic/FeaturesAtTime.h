@@ -4,7 +4,7 @@
  *
  * A full-plate model has thousands of topological features, each for a few million years, and only
  * a few dozen exist at any one time. Visiting all of them at every time step just to find that out
- * took nearly half of a a full-plate model reconstruction.
+ * took nearly half of the reconstruction of a model with about 4,000 of them.
  *
  * Copyright (C) 2026 Curtin University
  *

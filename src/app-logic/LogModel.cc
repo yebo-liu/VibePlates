@@ -7,6 +7,7 @@
  * $Date$ 
  * 
  * Copyright (C) 2011 The University of Sydney, Australia
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2027.
  *
  * This file is part of GPlates.
  *
@@ -130,8 +131,9 @@ GPlatesAppLogic::LogModel::LogModel(
 	d_buffer_timeout->setSingleShot(true);
 	
 	// Start the log with the date and our version.
-	QString logmsg = QObject::tr("Log started at %1 by GPlates %2")
+	QString logmsg = QObject::tr("Log started at %1 by VibePlates %2 (based on GPlates %3)")
 			.arg(QDateTime::currentDateTime().toString())
+			.arg(GPlatesGlobal::Version::get_VibePlates_version())
 			.arg(GPlatesGlobal::Version::get_GPlates_version());
 	append(LogEntry(logmsg, LogEntry::OTHER, LogEntry::META));
 			

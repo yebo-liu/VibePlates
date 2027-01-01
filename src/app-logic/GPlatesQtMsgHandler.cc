@@ -6,6 +6,7 @@
  * $Date$
  * 
  * Copyright (C) 2009, 2011 The University of Sydney, Australia
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2027.
  *
  * This file is part of GPlates.
  *
@@ -261,7 +262,8 @@ GPlatesAppLogic::GPlatesQtMsgHandler::GPlatesQtMsgHandler()
 	}
 	
 	// Print the last message to the console before it gets redirected to log window and log file.
-	const QString console_message = QObject::tr("GPlates %1 started at %2")
+	const QString console_message = QObject::tr("VibePlates %1 (based on GPlates %2) started at %3")
+			.arg(GPlatesGlobal::Version::get_VibePlates_version())
 			.arg(GPlatesGlobal::Version::get_GPlates_version())
 			.arg(QDateTime::currentDateTime().toString());
 	std::cout << console_message.toStdString() << std::endl;

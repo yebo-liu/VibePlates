@@ -6,6 +6,7 @@
  * $Date$
  * 
  * Copyright (C) 2019 The University of Sydney, Australia
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2027.
  *
  * This file is part of GPlates.
  *
@@ -36,6 +37,14 @@ namespace GPlatesGlobal
 		/////////////
 		// GPlates //
 		/////////////
+
+		/**
+		 * The MAJOR.MINOR.PATCH version of VibePlates itself (VIBEPLATES_VERSION in "VersionRelease.cmake").
+		 *
+		 * This is the version shown to users. The GPlates version below is the one VibePlates is based on.
+		 */
+		QString
+		get_VibePlates_version();
 
 		/**
 		 * The MAJOR.MINOR.PATCH[-PRERELEASE] "human-readable" version of GPlates

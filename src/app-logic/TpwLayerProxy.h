@@ -101,8 +101,8 @@ namespace GPlatesAppLogic
 	 * Layer proxy for the True Polar Wander layer.
 	 *
 	 * Computes a per-frame best-fit rigid-body angular velocity (omega) for the
-	 * continental polygons connected via the domain channel(s), using the same
-	 * L = I omega construction as vibeplate/scripts/tpw_orthoversion.py.
+	 * continental polygons connected via the domain channel(s), from
+	 * L = I omega.
 	 *
 	 * Structurally parallel to VelocityFieldCalculatorLayerProxy: input layer
 	 * proxies are tracked via @a LayerProxyUtils::InputLayerProxySequence, and

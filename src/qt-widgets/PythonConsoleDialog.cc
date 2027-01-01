@@ -6,6 +6,7 @@
  * $Date$ 
  * 
  * Copyright (C) 2011 The University of Sydney, Australia
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2027.
  *
  * This file is part of GPlates.
  *
@@ -331,7 +332,9 @@ void
 GPlatesQtWidgets::PythonConsoleDialog::print_banner()
 {
 	QString banner_text;
-	banner_text += GPlatesGlobal::Version::get_GPlates_version();
+	banner_text += tr("VibePlates %1 (based on GPlates %2)").arg(
+			GPlatesGlobal::Version::get_VibePlates_version(),
+			GPlatesGlobal::Version::get_GPlates_version());
 	banner_text += tr(" with Python ");
 	banner_text += Py_GetVersion();
 	banner_text += tr(" on ");

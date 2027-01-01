@@ -56,8 +56,8 @@ namespace GPlatesAppLogic
 		/**
 		 * If empty, every plate ID found in the domain feature collection
 		 * contributes. Otherwise, only features whose reconstruction plate ID
-		 * is in this set contribute (the MyModel default is the 13 Torsvik
-		 * master plates).
+		 * is in this set contribute (the default is the 13 Torsvik master
+		 * plates).
 		 */
 		const plate_id_set_type &
 		get_plate_id_subset() const

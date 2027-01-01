@@ -6,6 +6,7 @@
  * $Date$
  * 
  * Copyright (C) 2011 The University of Sydney, Australia
+ * Modified for VibePlates by Yebo Liu (Curtin University), 2027.
  *
  * This file is part of GPlates.
  *
@@ -124,8 +125,9 @@ GPlatesFileIO::LogToFileHandler::LogToFileHandler(
 	d_log_stream.reset(new QTextStream(&d_log_file));
 
 	// Print message with timestamp and version so we know what made this log.
-	*d_log_stream << "Log file created on " << QDateTime::currentDateTime().toString() << " by GPlates "
-			<< GPlatesGlobal::Version::get_GPlates_version()
+	*d_log_stream << "Log file created on " << QDateTime::currentDateTime().toString() << " by VibePlates "
+			<< GPlatesGlobal::Version::get_VibePlates_version()
+			<< " (based on GPlates " << GPlatesGlobal::Version::get_GPlates_version() << ")"
 #if QT_VERSION >= QT_VERSION_CHECK(5,15,0)
 			<< Qt::endl;
 #else
@@ -146,8 +148,9 @@ GPlatesFileIO::LogToFileHandler::LogToFileHandler(
 	
 	// Logging to stderr doesn't really need to care about what GPLATES_LOGLEVEL is set; that's really just for the log file.
 
-	*d_log_stream << "Logging to console started at " << QDateTime::currentDateTime().toString() << " by GPlates "
-			<< GPlatesGlobal::Version::get_GPlates_version()
+	*d_log_stream << "Logging to console started at " << QDateTime::currentDateTime().toString() << " by VibePlates "
+			<< GPlatesGlobal::Version::get_VibePlates_version()
+			<< " (based on GPlates " << GPlatesGlobal::Version::get_GPlates_version() << ")"
 #if QT_VERSION >= QT_VERSION_CHECK(5,15,0)
 			<< Qt::endl;
 #else

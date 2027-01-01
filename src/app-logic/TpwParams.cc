@@ -24,7 +24,7 @@
 
 namespace
 {
-	// The 13 Torsvik master plates used in the MyModel reference implementation.
+	// The 13 Torsvik master plates.
 	GPlatesAppLogic::TpwParams::plate_id_set_type
 	default_torsvik_13()
 	{
@@ -40,7 +40,7 @@ namespace
 
 GPlatesAppLogic::TpwParams::TpwParams() :
 	d_plate_id_subset(default_torsvik_13()),
-	d_anchor_plate_id_override(4),   // MyModel paleomagnetic frame
+	d_anchor_plate_id_override(4),   // the paleomagnetic frame of models that use plate 4 for it
 	d_delta_time(1.0),
 	d_delta_time_type(VelocityDeltaTime::T_PLUS_DELTA_T_TO_T),
 	d_grid_spacing_degrees(1.0),

@@ -340,8 +340,8 @@ namespace
 		// Print GPlates version if requested.
 		if (GPlatesUtils::CommandLineParser::is_version_requested(vm))
 		{
-			// Specify the major.minor.patch[-prerelease] version.
-			std::cout << GPlatesGlobal::Version::get_GPlates_version().toLatin1().constData() << std::endl;
+			std::cout << "VibePlates " << GPlatesGlobal::Version::get_VibePlates_version().toLatin1().constData()
+					<< " (based on GPlates " << GPlatesGlobal::Version::get_GPlates_version().toLatin1().constData() << ")" << std::endl;
 			exit(0);
 		}
 

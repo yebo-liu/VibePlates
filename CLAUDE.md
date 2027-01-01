@@ -2,15 +2,14 @@
 
 ## Project Overview
 VibePlates is an AI-built, agent-ready fork of GPlates, the open-source plate tectonics
-reconstruction and visualisation application (local checkout folder: `gplates_cc`; GitHub
-`yebo-liu/VibePlates`, renamed from `yebo-liu/GPlates` on 2026-12-16; still private). Most of GPlates' own docs and code
+reconstruction and visualisation application (GitHub `yebo-liu/VibePlates`). Most of GPlates' own docs and code
 say "GPlates" and that is fine - only the app's identity is VibePlates (see "VibePlates identity").
 - Language: C++14, Qt (built with Homebrew Qt 6 since 2026-12-17; Qt 5.15 still builds), OpenGL
 - Build system: CMake 3.16+
 - Key dependencies: Qt 5.15 or 6, Boost, CGAL, GDAL, PROJ, GLEW, Qwt, ZLIB, Python (required)
 
 ## Upstream sync (this is a fork)
-gplates_cc is a fork of GPlates/GPlates (remote `upstream`; fork remote `origin`). Upstream now
+VibePlates is a fork of GPlates/GPlates (remote `upstream`; fork remote `origin`). Upstream now
 develops GPlates and pyGPlates on one branch, `main`; release tags (`PyGPlates-1.1.0`, ...) live
 on `release/*` series branches. **Sync by merging `upstream/main`, never a release tag or series
 branch** - a series branch freezes the other product's version, and `VersionFromGit.cmake` then
@@ -122,7 +121,7 @@ the overriding plate is on the left of the polyline:
 
 Per-sample residual: `r = max(0, -(v_subducting - v_overriding) . n_overriding)`. A plate polygon is
 flagged red if any sample on any of its subduction sub-segments has `r > 0` (i.e. the subducting plate
-is moving away from the overriding plate). This matches vibeplate's convergence convention and removes
+is moving away from the overriding plate). This removes
 the spurious red flagging seen when a subduction polyline is authored "going the wrong way" around the
 overriding plate. Other convergent/divergent feature types (OrogenicBelt, MidOceanRidge, ContinentalRift)
 continue to use the polyline-direction-based `convergence_velocity_orthogonal` test.
@@ -169,10 +168,8 @@ object-graph dumps. Files: `src/presentation/ProjectManifest.h/.cc`; routing in
 `public.json`, registered in `cmake/distribution/MacOSXBundleInfo.plist.in`). All "is this a
 project file?" checks go through `FileIOFeedback::is_project_filename()`. UI: File → Open
 Project / Save Project As (filter "VibePlates project (agent-editable)"; the default
-"Project files" filter lists both `.gproj` and `.vproj`). Renamed 2026-12-17 from `.gplatesproj`
-(and the older `.gproj.json`), format value `"gplates-project"` → `"vibeplates-project"`; the
-old names and value are no longer accepted (the user's files were all converted; nobody else has
-them). Open Project still content-sniffs a file with another extension.
+"Project files" filter lists both `.gproj` and `.vproj`). Open Project
+content-sniffs a file with another extension.
 
 Scope (deliberate): (1) files to load, (2) layer order, (3) per-layer rendering,
 (4) anchor plate.
@@ -193,123 +190,41 @@ session is cleared or another project/session is loaded. It is still not a scrib
 `is_current_session_a_project()` is none, there is no unsaved-session-state tracking, and
 Save Project (Cmd+S) still acts as Save As.
 
-Schema (top-level keys: `format`="vibeplates-project" **required**, `version`=1, `description`,
-`anchor_plate_id`, `plate_velocities` (bool, View > Show Plate Velocity Field), `files`, `layers`, `views` (see
-"Saved views")). The `format` key guards against loading other JSON as a
-project (Open Project on a non-manifest file fails safely without touching the session):
-- `anchor_plate_id`: plate ID (non-negative whole number). Applied on load, written on save.
-  Absent → 0, same as a `.gproj` without one (the session clear resets the anchor to its
-  startup default; the manifest does NOT inherit the previous session's anchor). Invalid →
-  warning, 0.
-- `files`: array of paths, relative to the manifest's directory (absolute and `~/` also OK).
-- `layers`: array in layers-dialog order (**first entry = topmost = drawn on top**). Listed
-  layers move to the top in manifest order; unlisted layers keep relative order below.
-  Entry keys: `file` (path as in `files`, or bare basename), `type`, `name` (custom name;
-  matching key for file-less layers), `visible` (eye icon), `enabled` (layer active),
-  `style`, plus per-type rendering keys:
-  - RECONSTRUCT: `fill_polygons`, `fill_polylines`, `fill_opacity`, `fill_intensity`,
-    `vgp_visibility_setting` (ALWAYS_VISIBLE|TIME_WINDOW|DELTA_T_AROUND_AGE),
-    `vgp_earliest_time`, `vgp_latest_time`, `vgp_delta_t`, `vgp_draw_circular_error`
-  - TOPOLOGY_GEOMETRY_RESOLVER: `fill_polygons`, `fill_opacity`, `fill_intensity`
-  - TOPOLOGY_NETWORK_RESOLVER: `fill_rigid_blocks`, `fill_opacity`, `fill_intensity`,
-    `show_segment_velocity`, `triangulation_colour_mode` (DRAW_STYLE|DILATATION_STRAIN_RATE|
-    SECOND_INVARIANT_STRAIN_RATE|STRAIN_RATE_STYLE), `triangulation_draw_mode` (NONE|MESH|FILL)
-  - VELOCITY_FIELD_CALCULATOR: `arrow_body_scale`, `arrowhead_scale`, `arrow_spacing`
-  - RASTER: `opacity`, `intensity`, `surface_relief_scale`
-  - TRUE_POLAR_WANDER: `pole_point_size`, `axis_line_width`
-  - RECONSTRUCTION: `rotation_files` (all rotation files feeding this one tree; extra files are
-    connected to the entry's layer and their own auto-created tree layers removed),
-    `default_reconstruction_tree` (bool; else the first combined tree becomes default). Needed
-    because `ReconstructGraph::auto_create_layer` gives each .rot its own tree and makes the newest
-    the default - without `rotation_files` a multi-rotation model uses only the last-loaded file.
-    Save writes both keys (`apply_reconstruction_tree_entries()` in ProjectManifest.cc).
-- `style` (colouring): `"Category"`, `"Category/StyleName"`, or
-  `{"category": ..., "name": ..., "config": {...}}`. Category/style/config-item names come
-  from the DrawStyleManager — the reliable way to learn them is to set styles in the GUI and
-  Save Project As `.vproj`, then read the output. Unknown styles/config → warning, style
-  left at default. A requested config with no matching style clones the category template
-  (same mechanism as project restore); styles are applied via the `DrawStyleDialog::reset()`
-  hack (required — the dialog otherwise clobbers styles set directly on visual layer params).
-
-Load semantics: fatal errors (unreadable/parse/format mismatch) abort before touching the
-session; everything else is a warning (missing files skipped, unmatched entries, unknown
-keys/values listed with valid alternatives) shown in one dialog. Round-trip: Save Project As
-`.vproj` emits every supported key for every layer — the schema is self-documenting.
+**The format is documented in [docs/vibeplates/project-format.md](docs/vibeplates/project-format.md)** -
+keep it up to date with `ProjectManifest.cc`. Implementation notes:
+- The anchor is never inherited from the previous session: absent → 0, invalid → warning and 0.
+- `rotation_files` is needed because `ReconstructGraph::auto_create_layer` gives each .rot its own tree and
+  makes the newest the default; the extra files are connected to the entry's layer and their own auto-created
+  tree layers removed (`apply_reconstruction_tree_entries()`).
+- A requested style config with no matching style clones the category template (same mechanism as project
+  restore). Styles are applied via the `DrawStyleDialog::reset()` hack (required - the dialog otherwise clobbers
+  styles set directly on visual layer params).
+- Fatal errors (unreadable/parse/format mismatch) abort before touching the session; everything else is a
+  warning, all shown in one dialog. Save emits every supported key for every layer.
 
 #### Agent command channel (drive a *running* instance from the CLI)
-`src/gui/AgentCommandServer.h/.cc` (view commands in `src/gui/AgentViewCommands.cc`). Each
-instance can watch a per-PID command file, so an agent can ask a running VibePlates to report
-state, move the view, reload, screenshot or save/load a manifest **without GUI automation**.
-
-**Opt-in**: the server runs only if Window > Allow AI Agents to Control This Window is checked
-(QSettings `agent/command_channel_enabled`, default off - public builds must not be remotely
-controllable by default; it applies to that window at once). Off = no `agent-commands/<pid>/` dir
-and `"agent_channel": false` in the registry entry. Turning it on wipes the dir, so commands
-written while off never run.
-
-1. **Discover instances**: read `~/Library/Application Support/VibePlates/VibePlates/instances/<pid>.json`
-   (InstanceRegistry: `pid`, `started_at`, `project_path`, `agent_channel`, `link_time`,
-   `link_view`; written with QSaveFile because other instances delete entries they cannot parse).
-   Skip dead PIDs (`kill -0`). Rank by `started_at` ascending = the N of the `[N/M]` prefix in
-   window titles (M = number of running instances).
-   (Builds before the VibePlates rename used `.../GPlates/GPlates/` and had no `agent_channel`
-   field - the channel was always on.)
-2. **Send a command** (atomic write: temp file in the same dir, then `mv`) to
-   `~/Library/Application Support/VibePlates/VibePlates/agent-commands/<pid>/command.json`:
-   `{"id": "<unique>", "command": "...", ...args}`. All paths must be absolute. Commands:
-   - `info` → `files`, `layer_count`, `reconstruction_trees` (`[{rotation_files, default}]`),
-     `reconstruction_time`, `anchor_plate_id`, `project_path`, plus the `get_view` fields.
-   - `save_project_manifest {path, make_current?}`, `load_project_manifest {path}` (see below).
-   - `set_time {time}` (0-10000 Ma); `set_anchor {plate_id}`.
-   - `focus {feature_id} | {plate_id} | {lat, lon}`, optional `zoom` (100-100000 %) → `centre`,
-     plus `matched` for a plate or `valid_time`/`name` for a feature. Focus and plate search use
-     the rendered geometries, so only visible, enabled layers count.
-   - `get_view` → `reconstruction_time`, `anchor_plate_id`, `view` (globe|map), `projection`,
-     `camera {lat, lon}` (null if the map centre is off the map), `zoom`, `viewport`,
-     `focused_feature_id`.
-   - `reload {path} | {all: true}`, optional `force` → `reloaded`, `warnings` (files that load
-     already marked unsaved are skipped unless `force`).
-   - `save {path, copy_to?} | {all: true}` → `saved` (a loaded feature file over itself or as a copy; `all` = the
-     files edited in this window). Needs agent control; refuses if the file changed on disk since it was loaded.
-   - `adjust_rotation {action, ...}` (see Adjust Rotation panel).
-   - `screenshot {path .png, width?, height?}` → `path`, `width`, `height` (renders the active
-     view with `GlobeAndMapWidget::render_to_qimage` on opaque black, as on screen).
-   - `set_projection {projection}` (orthographic = globe | rectangular | mercator | mollweide |
-     robinson; the projection box's call) → the `get_view` fields.
-   - `link {time?, view?, windows?, pids?, dialog?}` (`dialog: true` opens Window > Link Windows...): `time`/`view` = `true`/`"all"`, `false`/`"off"`, or
-     `"selected"` with `windows` (ranks, the N of `[N/M]`) and/or `pids`; changes the setting for
-     every window → `link_time`/`link_view` (this window linked?), `link_time_mode`/
-     `link_view_mode`, `link_time_windows`/`link_view_windows` (ranks of linked windows; also in
-     `info`). See Linked windows.
-   - `get_issues {begin?, end?, step?, provider?, grid_spacing?, show_overlay?}` → `providers[]`
-     (`name`, `issues[]` with id/category/severity/title/detail/time/lat/lon/feature_id/plate_id/
-     magnitude), `topology_summaries[]` (src/gui/AgentIssueCommands.h/.cc).
-   - `load_review_list {path, show?}` (src/gui/ProblemsAgentCommands.h/.cc; see Problems panel).
-   - `pole_fit {show, plate_id, either_pole, apwp, paleo_positions, max_age, step, select, probe,
-     screenshot, window_screenshot}` (registered by the Pole Fit panel).
-   - `benchmark {from, to, step?, paint?}` → `median_ms`, `mean_ms`, `max_ms` per time step, and `*_with_paint`.
-   - `plate_velocities {show?}` → `plate_velocities` (bool; see Plate velocities).
-   - `views {action: list|save|show|delete, name}` → `views`, `written_to` (see Saved views).
-   - `baseline {action, ...}` → what differs from another version of the model (see Compare with a baseline).
-   - `snapshot {scope?}`, `topology {action, ...}`, `say`, `hand_off`, `control`, `agent_done` - see
-     "Agent GUI editing" below.
-   Panels add commands with `AgentCommandServer::register_command()`. Agent screenshots contain no
-   globe text (labels).
-3. **Poll** `.../agent-commands/<pid>/result.json` until its `id` matches: `{"ok", "error",
-   "warnings", ...}`.
-
-Save is dialog-free and side-effect-free (a snapshot: the window keeps its current project
-name) unless `"make_current": true`, which makes it act like Save Project As - the window title
-and `project_path` switch to the saved file. Load **replaces the session** (current one is saved
-to recent sessions first) — send only when the user explicitly asks. The command file is
-consumed (deleted) as soon as it's read; results are written atomically via QSaveFile.
-User-level skill `~/.claude/skills/gplatesproj/` packages all of this (house style, model-folder
-workflow, rotation-tree rule, `check_manifest.py` / `throwaway.py` / `gplates_cmd.py` scripts).
-Typical agent workflow: "save your project" → `save_project_manifest` → edit the JSON →
-`load_project_manifest` to apply.
+`src/gui/AgentCommandServer.h/.cc` (view commands in `src/gui/AgentViewCommands.cc`). Each instance can watch a
+per-PID command file, so an agent can ask a running VibePlates to report state, move the view, reload,
+screenshot or save/load a manifest **without GUI automation**. **The protocol and the commands are documented
+in [docs/vibeplates/agent-control.md](docs/vibeplates/agent-control.md)** - keep it up to date. Implementation
+notes:
+- **Opt-in**: the server runs only if Window > Allow AI Agents to Control This Window is checked (QSettings
+  `agent/command_channel_enabled`, default off - public builds must not be remotely controllable by default; it
+  applies to that window at once). Off = no `agent-commands/<pid>/` dir and `"agent_channel": false` in the
+  registry entry. Turning it on wipes the dir, so commands written while off never run.
+- InstanceRegistry entries (`instances/<pid>.json`) are written with QSaveFile because other instances delete
+  entries they cannot parse. Extra fields: `link_time`, `link_view`, `link_port`.
+- The command file is deleted as soon as it is read; results are written atomically via QSaveFile.
+- Focus and plate search use the rendered geometries, so only visible, enabled layers count.
+- `screenshot` renders the active view with `GlobeAndMapWidget::render_to_qimage` on opaque black, as on screen;
+  it contains no globe text (labels).
+- Saving a manifest is dialog-free and a snapshot (the window keeps its project name) unless `make_current`.
+  Loading **replaces the session** (the current one is saved to recent sessions first) - send it only when the
+  user explicitly asks.
+- Panels add commands with `AgentCommandServer::register_command()`.
 
 #### Agent GUI editing (snapshot, topology tools, agent presence) - 2026-12-20
-Modelled on agent browsers (ego-browser): a compact snapshot with handles, actions on handles through
+Modelled on agent browsers: a compact snapshot with handles, actions on handles through
 the GUI's own machinery, a visible agent, and explicit control. `src/qt-widgets/AgentTopologyCommands.h/.cc`,
 `src/qt-widgets/AgentPresence.h/.cc` (both installed in the ViewportWindow ctor).
 - **Handles**: one per feature for the life of the window - `@P` plate polygons, `@N` networks, `@S`
@@ -330,7 +245,7 @@ the GUI's own machinery, a visible agent, and explicit control. `src/qt-widgets/
   network; bypasses CreateFeatureDialog: `TopologyTools::create_topological_geometry_property()` +
   `ModelUtils::create_top_level_property`; file defaults to the first section's collection), `cancel`.
   Tool switches go through Choose Feature first (the build tool restores its saved focus on deactivation).
-  Tested on Muller 2019 at 0 Ma: Nazca rebuilt from its 12 section handles, reverse flags identical to
+  Tested on Muller et al. (2019) at 0 Ma: Nazca rebuilt from its 12 section handles, reverse flags identical to
   the original, created, resolved, neighbours correct. No undo (GPlates has none for topology edits).
 - **Presence** (`AgentPresence`): `say {text, lat?, lon?}` shows "Agent: <text>" in a top bar (Stop /
   Take Over) and an orange agent cursor + caption on the globe/map (OVERLAY_LAYER child); topology
@@ -338,8 +253,6 @@ the GUI's own machinery, a visible agent, and explicit control. `src/qt-widgets/
   user (bar shows the message + Hand Back); Stop / Take Over also give it to the user; while the user
   has control, editing commands fail with a reason (`check_agent_has_control()`); `control` reports it;
   `agent_done` hides the bar and cursor. Looking commands always work.
-- Not done yet (planned): a `vibeplates-agent` script runner over a socket (act/wait/observe in one
-  round) and a guide printed by the build itself.
 
 ### Quick Open Project (File menu, Cmd+Shift+O)
 `src/qt-widgets/QuickOpenProjectDialog.h/.cc`, wired in `ViewportWindow::connect_file_menu_actions()`
@@ -374,7 +287,7 @@ Split Feature tooltip text).
 
 ### Layers panel is a dock (not a separate window)
 Upstream's Layers window (`VisualLayersDialog`, a `Qt::Window` dialog) floated independently, so
-with several instances in a tiling window manager (AeroSpace) one instance's Layers window covered
+with several instances in a tiling window manager one instance's Layers window covered
 the others. It is now created with `Qt::Widget` and embedded in a `DockWidget` "Layers"
 (`ViewportWindow::create_layers_dock()`, object name `Dock_Layers`), docked at the right, hidden
 by default (upstream auto-opened it on the first layer; that is removed) - only Window > Show
@@ -386,8 +299,8 @@ scroll area inside the dock, so look for the dock among its ancestors). Dragged 
 the dock is a Qt::Tool window (macOS hides it while the instance is inactive).
 
 ### Side panels: one tabbed column, resizable in narrow (tiled) windows
-Measured cause of "docked panels can't be resized / open at random widths" (2026-12-09): in an
-AeroSpace tile (~780 px) the window was narrower than QMainWindow's minimum width (1077 px: central
+Measured cause of "docked panels can't be resized / open at random widths" (2026-12-09): in a
+narrow tile (~780 px) the window was narrower than QMainWindow's minimum width (1077 px: central
 widget 737 + canvas tool bar 115 + Layers 223), so every part sat at its minimum, the separator
 could not move and `resizeDocks()` was a no-op; a panel's width was whatever was left when it opened.
 Fixes (keep them - re-adding hard minimum widths brings the problem back):
@@ -431,8 +344,7 @@ as the app's own name (GPlates formats such as GPML keep their names).
   `cmake/distribution/app_icon/make_icon.py` draws it from a made-up plate layout (warped,
   weighted spherical Voronoi; `PLATE_SEED` picks it - deliberately not any real model's
   plates) and writes the .icns, .ico, the in-app 160 px PNG, `icon_1024.png` and `glyph.svg`
-  (one-colour mark; the user's SketchyBar font gets it via
-  `~/.config/sketchybar/plugins/add_vibeplates_glyph.py`, which restarts SketchyBar).
+  (one-colour mark).
 
 ### Linked windows (Window > Link Windows...)
 `src/gui/LinkedWindows.h/.cc`, independent of the agent opt-in. Time and view each have one
@@ -461,7 +373,7 @@ one always. Turning a link on adopts the shared state if another running instanc
 link on, otherwise publishes its own (links.json is written after that, so joining windows find
 the leader's time/view). Registry fields `link_time`/`link_view` say whether that window is
 linked; set with `InstanceRegistry::set_self_entry_field()`, they survive `write_self_entry()`.
-Tested globe/map in all directions, incl. a MyModel time scrub (the follower ends on the last time
+Tested globe/map in all directions, incl. a time scrub (the follower ends on the last time
 ~0.5 s after the leader), and selected/all/off with 5 windows incl. clicking the menus. View link (2026-12-18) shares the whole view: projection type and central meridian (applied first, so a
 follower switches globe/map with the leader), zoom, then the globe's orientation or, map to map in the same
 projection, `MapTransform` centre and rotation exactly (lat/lon centre as fallback). Tested in both directions
@@ -475,8 +387,8 @@ localhost UDP sockets (`QUdpSocket` bound to 127.0.0.1, port in the registry fie
 peer ports re-read at most once a second); received datagrams are applied once per event-loop turn,
 newest only (per-sender seq), and their stamp makes the later file notification a no-op. Measured
 send-to-apply latency, two windows: view 3 ms / time 2 ms by socket vs 37 / 73 ms by files (FSEvents).
-Testing: `VIBEPLATES_NO_LINK=1` keeps a window out of all linking (`throwaway.py` sets it, so test
-windows never move the user's); `VIBEPLATES_LINK_NO_SOCKET=1` disables the socket; `VIBEPLATES_LINK_LATENCY_LOG=<file>`
+Testing: `VIBEPLATES_NO_LINK=1` keeps a window out of all linking (use it for test windows, so that
+they never move a window somebody is working in); `VIBEPLATES_LINK_NO_SOCKET=1` disables the socket; `VIBEPLATES_LINK_LATENCY_LOG=<file>`
 appends `channel via latency_ms pid` per applied change.
 
 ### Files changed on disk reload automatically (LoadedFileWatcher)
@@ -529,23 +441,22 @@ written by hand. Not saved when the centre of a map view is off the map.
 in the two topology resolver layer proxies, so resolving visits only the features that exist at the
 time (same test as the resolvers, `ReconstructionFeatureProperties`; `invalidate()` wherever
 `find_topological_*_features()` is called). Before, visiting ~4,000 features twice per step was nearly
-half of a a full-plate model reconstruction. Medians per step, old / new way alternating in one build: a full-plate model
-250-150 Ma 22.5 / 13.1 ms (39 / 30 with repaint), 550-500 Ma 16.5 / 7.4 (31 / 22); Muller 2019 150-50 Ma 51 / 44
-(64 / 57). Plates, sections, failures, gaps identical at 16 + 7 ages. What is left in a full-plate model with repaint: the
+half of the reconstruction of a model of that size; now a step takes 42-55 % less time without repaint (Muller
+et al. 2019 at 150-50 Ma, which has fewer: 51 -> 44 ms). Results are identical. What is left with repaint: the
 native macOS slider and spin boxes ~28 %, filled polygons ~11 %, topologies ~5 %. Measure with the agent command
 `benchmark {from, to, step?, paint?}` (restores the time; nothing else running, `sample` slows it).
 
 ### Command palette (View > Command Palette, Cmd+Shift+P)
 `src/qt-widgets/CommandPalette.h/.cc`, installed by `CommandPalette::install(*this)` in the
 ViewportWindow ctor (action at the top of `menu_View`; created on first use). A `QFrame` child of
-the main window drawn over it (no OS window, so AeroSpace ignores it), max 640 x 420 px; filters
+the main window drawn over it (no OS window, so tiling window managers ignore it), max 640 x 420 px; filters
 application mouse presses only while shown; closes on focus loss or a click outside. Commands are
 gathered at each pop-up: every visible menu-bar action (top-level menus get `aboutToShow` emitted so
 check states are current), canvas tools (letter shortcuts looked up from the dock's shortcut
 actions), layers (toggle visibility), Quick Open projects (`paths/quick_open_project_folder`).
 Number commands (`get_number_commands()`): "t 250" / "250 ma" time, "a 701" anchor, "p 101" →
 `FeatureSearchDock::search_for()`. Recent IDs are in QSettings `gplates_cc/command_palette/
-recent_commands`. The search box has `WA_InputMethodEnabled` off (the user's Pinyin input method
+recent_commands`. The search box has `WA_InputMethodEnabled` off (an input method such as Pinyin
 would otherwise hold letters in composition). Checked commands use a ✓ text column (the macOS
 style draws item checkboxes only on the selected row). Keys are claimed in `ShortcutOverride`.
 After running, focus goes to the globe/map first and the command runs on the next event-loop turn.
@@ -554,7 +465,7 @@ After running, focus goes to the globe/map first and the command runs on the nex
 `[` / `]` jump to the younger/older pole of the selected feature's plate (gpml:reconstructionPlateId)
 in the loaded rotation files (disabled poles skipped); `{` / `}` jump to the younger/older topology
 hand-off age (begin/end of valid time of topological features in visible, active topology layers),
-landing 0.2 Ma on the older side (the user's rule: never probe exactly at a hand-off). Logic in
+landing 0.2 Ma on the older side (at the hand-off itself both topologies can exist). Logic in
 `src/gui/RotationNavigation.h/.cc`, actions in `src/qt-widgets/RotationNavigationActions.h/.cc`.
 Camera rotation (upstream `[` / `]`) is now Cmd+[ / Cmd+]. Total Reconstruction Sequences / Poles
 have "Follow selected plate" (on by default; filters, expands and selects the sequence covering the
@@ -599,14 +510,13 @@ Providers (all run on the GUI thread, cached per time/model state):
 - **Topology** (`src/app-logic/TopologyHealth.h/.cc`, categories "Topology"/"Networks"): topologies
   that did not resolve, with the reason (resolvers record it in `TopologyResolveDiagnostics`, keyed by
   reconstruct handle, ≤ 512 resolves kept); gap/overlap regions of resolved plate polygons on a 1°
-  (or 0.5°) cell-centre grid, vibeplate mece definitions (overlap = Σ area x (count-1)); slab polygons
-  excluded; cells under networks are not gaps (`rigid_gap_km2` keeps vibeplate's number); every
+  (or 0.5°) cell-centre grid (overlap = Σ area x (count-1)); slab polygons
+  excluded; cells under networks are not gaps (`rigid_gap_km2` counts them); every
   enabled topology layer counts, hidden ones too. Matches pygplates exactly (Muller 2019, Merdith 2020).
   Category **"Jumps"** (2026-12-23): places where two lines of a ring do not meet and the resolver
   bridges them with a straight line of at least 50 km (`MIN_JUMP_ISSUE_KM`), one issue per place with
   both lines, how far apart they are, and the polygons that take it - also when both neighbours take the
-  same jump, which leaves no gap or overlap (419 such cases in a full-plate model). Same lengths as vibeplate's
-  `ring_chords` at 12 ages of a full-plate model. `get_issues` summaries have `jumps`.
+  same jump, which leaves no gap or overlap. `get_issues` summaries have `jumps`.
   Overlay: View > Show Gaps and Overlaps (`action_Show_Gaps_And_Overlaps`; gaps red, overlaps orange,
   network overlaps yellow; main layer `TOPOLOGY_HEALTH_LAYER`), View > Fine Gap and Overlap Grid.
 - **Rotation** (`src/app-logic/RotationHealth.h/.cc`, `RotationHealthProvider`): for the default
@@ -620,7 +530,7 @@ Providers (all run on the GUI thread, cached per time/model state):
 - **Crust ownership** and **Kinematics** (`src/app-logic/CrustOwnership.h/.cc`,
   `src/gui/ModelCheckIssueProviders.h/.cc`, `register_model_check_issue_providers()`): crust polygons
   of visible reconstruct layers on a plate polygon moving > 2 cm/yr relative to their own plate over
-  both 1-Myr stages (the own.py rule; ≥ 25 % or ≥ 50,000 km² on a wrong host; one global equal-area
+  both 1-Myr stages (≥ 25 % or ≥ 50,000 km² on a wrong host; one global equal-area
   lattice, ~5,000 km² per point; network points ignored); kinematic rule violations per boundary
   section at the worst sample, using the first visible layer's Kinematic Consistency style rules.
 - **Paleomag** (Pole Fit panel): poles beyond 2 x A95.
@@ -653,9 +563,8 @@ is now** (unsaved edits written to a temp folder first). One submenu, `src/qt-wi
   and removed lines in violet (200 ms after the time stops changing). Cleared when all files are unloaded.
 - Agent: `baseline {action: commit|project|now|compare|clear, revision?, path?, time? | times?, show?,
   show_old_lines?}` → `comparisons[]`; the list is `get_issues {provider: "Baseline"}`.
-- Checked: a full-plate model and Muller 2019 against themselves: no difference at 16 + 7 ages; a full-plate model against 54ab405:
-  changed area to the km² and number of rotated plates as pygplates at 205, 300, 410 Ma. ~2.5 s to read a full-plate model,
-  0.05-0.15 s per age.
+- Checked: models against themselves show no difference; against an earlier commit, the changed area (to the km²)
+  and the number of rotated plates are those of pygplates. 2-3 s to read a large model, 0.05-0.15 s per age.
 
 ### Adjust Rotation panel (Reconstruction > Adjust Rotation of Selected Plate, Cmd+J)
 Try out another position of a plate at the current age before keeping it (2026-12-23). Typed as north / east / clockwise
@@ -668,31 +577,31 @@ about the plate's centre, or as the total pole (each updates the other); Up/Down
   the sequence, and the adjustment ends without touching it. `PlateMove` = north/east/turn <-> rotation (exact).
 - `src/qt-widgets/RotationAdjustDock.h/.cc`: rates on both sides, paleomagnetic poles moved (within A95, mean misfit),
   and new / fixed boundary problems at 13 (25) ages across the range that changes, one age per event-loop turn, with
-  links to the ages. Uses the baseline machinery ("the model as it is now" at Start, ~2.5 s for a full-plate model; a baseline the
+  links to the ages. Uses the baseline machinery ("the model as it is now" at Start, 2-3 s for a large model; a baseline the
   user chose is left alone). Keep restores the original and then goes through
   `TotalReconstructionSequencesDialog::update_sequence()`, which keeps the .rot file's text copy in step; Undo Last.
 - Saving during a try-out writes the model *without* it (`FileIOFeedback::about_to_save_file` / `finished_saving_file`).
 - Agent: `adjust_rotation {action: start|set|state|keep|cancel|undo, plate_id, time?, north?, east?, clockwise? |
   pole: {lat?, lon?, angle?}, scope: this_age|this_age_and_older, check_boundaries?, show?}`; `set` answers after all checks.
-- Checked with pygplates on a copy of a full-plate model (701 at 250 and 255 Ma, 501 at 200, 101 at 100 Ma): position exact at the
-  age, unchanged at the neighbouring poles, crossovers as before; cancel and undo give the same saved file.
+- Checked with pygplates: position exact at the age, unchanged at the neighbouring poles, crossovers as before;
+  cancel and undo give the same saved file.
 
 ### Saves change only what was edited (UnchangedFileText)
 `src/app-logic/UnchangedFileText.h/.cc` (2026-12-23), called by `FeatureCollectionFileIO::save_file()` for `.gpml` and
 `.rot` when the file is already there (GUI, agent and project saves; not pygplates, not `.gpmlz`/`.grot`). Upstream writes
-the whole file in its own layout: an unedited save changed 13,000-18,000 lines of a full-plate model's GPML files and ~1,000 of its .rot.
+the whole file in its own layout: an unedited save could change thousands of lines.
 - GPML: the features on disk are read under the new header (IDs prefixed, as for baselines) and written; a feature whose
   result equals the loaded one's (apart from the revision) keeps its text, an edited one keeps the text of its other
   properties - if reading that gives the loaded feature, else it is written anew. The new header line (version) goes in
   with the first edit. Nothing changed = the file is not touched. Anything unexpected = the usual save.
 - .rot: a line with the same plates, time, comment and pole (to the 4 decimals that are written; antipodes count) keeps its text.
-- Checked: 66 files (a full-plate model, Muller 2019) saved unedited are byte-identical; after rotation and topology edits, pygplates
-  reads the same as from a usual save (coordinates to 1e-14 degrees). One edited pole = 1 line. a full-plate model's 53 MB file: 3 s (was 1).
+- Checked: 66 files saved unedited are byte-identical; after rotation and topology edits, pygplates reads the same
+  as from a usual save (coordinates to 1e-14 degrees). One edited pole = 1 line. A 53 MB file: 3 s (was 1).
 
 ### Pole Fit panel (paleomagnetic poles vs the model)
 `src/app-logic/PoleFit.h/.cc`, `src/gui/PoleFitModel.h/.cc`, `src/qt-widgets/PoleFitDock.h/.cc`;
 Window > Show Pole Fit. Misfit = great-circle distance from the pole, rotated by its plate's rotation at
-its age in the anchor frame (anchor 4 is the user's paleomag frame), to the north pole - or the closer
+its age in the anchor frame (some models use plate 4 for the paleomagnetic frame), to the north pole - or the closer
 geographic pole with "Either pole" (`pole_fit/either_pole`); green ≤ A95, amber ≤ 2 x A95, red beyond.
 Age range from the name prefix "A-B Ma" ("Ga" read as Ma). Recomputed only on anchor / pole layer /
 rotation changes (subject tokens), not time steps (~20 ms for 570 poles). Model APWP of a plate on the
@@ -748,15 +657,20 @@ When `boost-python3` moves to a newer Python, reconfigure for the same Python
 otherwise VibePlates starts with "Python Initialization Failed". GDAL 3.13 made
 `GDALDriver::GetMetadata()` return `CSLConstList` (GdalRasterWriter.cc uses that type).
 
+**The downloadable app** is not built with Homebrew (its libraries need the macOS version of the build machine)
+but with GPlates' conda recipe, by `scripts/vibeplates/package_macos.sh`, which makes a disk image with everything
+inside (macOS 11 or later, Apple Silicon). VibePlates' own version is `VIBEPLATES_VERSION` in
+`cmake/modules/VersionRelease.cmake`; releases are tagged `VibePlates-X.Y.Z`.
+
 **Building with Qt 5.15 instead** (the fork's build until 2026-12-16): pin Qt 5 with `QT_DIR`
 (`find_package(QT NAMES Qt6 Qt5)` picks Qt 6 if it can). Homebrew links Qt 6 headers into
 `/opt/homebrew/include`, an include path for GDAL etc., so `src/CMakeLists.txt` puts the Qt 5 keg's
 `include/` first (`GPLATES_QT5_PREFIX`). Qwt must then be built for Qt 5: Homebrew's `qwt` links
 Qt 6, and linking it loads Qt 5 *and* Qt 6 into the process ("Class ... is implemented in both" at
-startup, crashes). A Qt 5 Qwt is at `~/vibeplates-worktrees/deps/qwt-6.3.0-qt5` (Qwt 6.3.0 source,
-`qmake` from qt@5, designer plugin off, install name made absolute with `install_name_tool -id`).
+startup, crashes). Build Qwt 6.3.0 from source with `qmake` from qt@5 (designer plugin off, install name made
+absolute with `install_name_tool -id`).
 ```
-QWT=~/vibeplates-worktrees/deps/qwt-6.3.0-qt5/lib/qwt.framework
+QWT=<where you built Qwt for Qt 5>/lib/qwt.framework
 cmake -S . -B build-qt5 -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_PREFIX_PATH=/opt/homebrew/opt/qt@5 -DQT_DIR=/opt/homebrew/opt/qt@5/lib/cmake/Qt5 \
   -DPython3_EXECUTABLE=/opt/homebrew/bin/python3.XY \

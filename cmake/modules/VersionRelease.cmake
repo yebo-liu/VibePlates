@@ -1,3 +1,5 @@
+# Modified for VibePlates by Yebo Liu (Curtin University), 2027.
+
 #####################################
 # GPlates/pyGPlates release targets #
 #####################################
@@ -92,3 +94,8 @@ set(GPLATES_RELEASE_VERSION 2.6.0)
 
 # The pyGPlates release target - a restricted PEP 440 version 'X.Y.Z[{a|b|rc}N][.postN]'.
 set(PYGPLATES_RELEASE_VERSION 1.2.0)
+
+# The version of VibePlates itself ('X.Y.Z'), edited by hand for each VibePlates release. Unlike the two
+# above it is not counted from git: it is the version shown to users, next to the GPlates version that
+# VibePlates is based on. Releases are tagged 'VibePlates-X.Y.Z'.
+set(VIBEPLATES_VERSION 1.0.0)

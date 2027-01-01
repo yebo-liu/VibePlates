@@ -54,8 +54,8 @@ GPlatesQtWidgets::AboutDialog::AboutDialog(
 
 	setWindowTitle(tr("About %1").arg(APPLICATION_NAME));
 
-	// Application name, then the GPlates version it is based on and the GPGIM version.
-	label_GPlates->setText(APPLICATION_NAME);
+	// Application name and version, then the GPlates version it is based on and the GPGIM version.
+	label_GPlates->setText(QString("%1 %2").arg(APPLICATION_NAME, GPlatesGlobal::Version::get_VibePlates_version()));
 	const QString gpgim_version_string = GPlatesModel::Gpgim::instance().get_version().get_version_string();
 	label_GPGIM_version->setTextFormat(Qt::RichText);
 	label_GPGIM_version->setText(
