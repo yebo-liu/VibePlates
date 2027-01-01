@@ -371,6 +371,6 @@ of one right-hand column; panels resize in narrow (tiled) windows and their size
 - **Download for macOS** (2027-01-01): `scripts/vibeplates/package_macos.sh` *(new)* makes a disk image with everything
   inside, for macOS 11 or later on Apple Silicon. Pre-compiled headers work on macOS (`src/CMakeLists.txt`).
 - **Documentation** (2027-01-01): `docs/vibeplates/project-format.md`, `docs/vibeplates/agent-control.md` and
-  `docs/images/vibeplates.png` *(new)*.
+  `docs/images/vibeplates.png`, `docs/images/vibeplates-demo.gif` *(new)*.
 - **Developer notes**: `CLAUDE.md` (GPlates' short `CLAUDE.md` replaced by the fork's notes),
   updated with most of the commits above.

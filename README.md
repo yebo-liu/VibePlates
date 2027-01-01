@@ -12,9 +12,9 @@
 
 </div>
 
-<p align="center"><img src="docs/images/vibeplates.png" width="900" alt="The VibePlates window: a globe with continents, plates and plate boundaries at 100 Ma, the geological timeline above it, and live plate-motion statistics on the right"></p>
+<p align="center"><img src="docs/images/vibeplates-demo.gif" width="900" alt="VibePlates in 26 seconds: two plate models compared in linked windows, the command palette switching on plate velocities, South America moved and the overlaps this causes listed, plate-motion statistics charted through time, a model tested with palaeomagnetic poles, and an AI agent building the missing Nazca plate"></p>
 
-<p align="center"><sub>100 Ma in the plate model of <a href="https://doi.org/10.5194/se-13-1127-2022">Müller et al. (2022)</a>, in VibePlates. Model files: <a href="https://doi.org/10.5281/zenodo.13636799">Zenodo</a>, CC BY 4.0.</sub></p>
+<p align="center"><sub>Plate models: <a href="https://doi.org/10.5194/se-13-1127-2022">Müller et al. (2022)</a> (<a href="https://doi.org/10.5281/zenodo.13636799">files</a>) and <a href="https://doi.org/10.1016/j.gsf.2024.101922">Cao et al. (2024)</a> (<a href="https://doi.org/10.5281/zenodo.13628813">files</a>), CC BY 4.0. South America was moved and the Nazca plate removed for the demonstration, and the poles are made up.</sub></p>
 
 **[Download for macOS](https://github.com/yebo-liu/VibePlates/releases/latest)** (Apple Silicon, macOS 11 or later) ·
 [Build from source](#build-from-source-macos-homebrew) · [What it adds](#what-vibeplates-adds-to-gplates) ·
@@ -71,6 +71,10 @@ The full list, with the commits and files of each change, is in
 | Several windows | independent | Numbered `[N/M]`, switch with 1-9, time and view linked across chosen windows |
 | Panels and dialogs | mostly separate windows | Tabs of one right-hand column (works with tiling window managers) |
 | Files edited outside the app | reloaded by hand | Reloaded automatically; unsaved files marked in the title |
+
+<p align="center"><img src="docs/images/vibeplates.png" width="900" alt="The VibePlates window: a globe with continents, plates and plate boundaries at 100 Ma, the geological timeline above it, and live plate-motion statistics on the right"></p>
+
+<p align="center"><sub>100 Ma in the plate model of <a href="https://doi.org/10.5194/se-13-1127-2022">Müller et al. (2022)</a>, in VibePlates. Model files: <a href="https://doi.org/10.5281/zenodo.13636799">Zenodo</a>, CC BY 4.0.</sub></p>
 
 ## Getting started
 
