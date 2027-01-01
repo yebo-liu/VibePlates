@@ -363,5 +363,14 @@ of one right-hand column; panels resize in narrow (tiled) windows and their size
 - **Building with current Homebrew**: Qt 5 headers searched before Homebrew's Qt 6. Commit
   a8d577716 (2026-12-09). File: `src/CMakeLists.txt`.
 - **`.gitignore`**: `.DS_Store` and the icon build directory. Commit e864c921d (2026-05-05).
+- **Version 1.0.0** (2027-01-01): VibePlates has its own version number, shown in the title, About box, log and
+  `--version` next to the GPlates version it is based on. Files: `cmake/modules/VersionRelease.cmake`,
+  `src/global/Version.h`, `src/global/Version.cc.in`, `src/gplates_main.cc`, `src/app-logic/LogModel.cc`,
+  `src/app-logic/GPlatesQtMsgHandler.cc`, `src/file-io/LogToFileHandler.cc`, `src/qt-widgets/AboutDialog.cc`,
+  `src/qt-widgets/PythonConsoleDialog.cc`, `src/qt-widgets/ViewportWindow.cc`, `src/CMakeLists.txt`.
+- **Download for macOS** (2027-01-01): `scripts/vibeplates/package_macos.sh` *(new)* makes a disk image with everything
+  inside, for macOS 11 or later on Apple Silicon. Pre-compiled headers work on macOS (`src/CMakeLists.txt`).
+- **Documentation** (2027-01-01): `docs/vibeplates/project-format.md`, `docs/vibeplates/agent-control.md` and
+  `docs/images/vibeplates.png` *(new)*.
 - **Developer notes**: `CLAUDE.md` (GPlates' short `CLAUDE.md` replaced by the fork's notes),
   updated with most of the commits above.

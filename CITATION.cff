@@ -4,6 +4,8 @@ message: >-
   to cite VibePlates itself, use this entry.
 type: software
 title: VibePlates
+version: 1.0.0
+date-released: 2027-01-01
 abstract: >-
   VibePlates is an AI-built, agent-ready fork of GPlates, the desktop application for the
   interactive visualisation of plate tectonics. It was built largely with Claude Code and is

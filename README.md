@@ -12,9 +12,13 @@
 
 </div>
 
-<!-- Screenshot: add docs/images/vibeplates.png and uncomment.
-<p align="center"><img src="docs/images/vibeplates.png" width="900" alt="VibePlates main window"></p>
--->
+<p align="center"><img src="docs/images/vibeplates.png" width="900" alt="The VibePlates window: a globe with continents, plates and plate boundaries at 100 Ma, the geological timeline above it, and live plate-motion statistics on the right"></p>
+
+<p align="center"><sub>100 Ma in the plate model of <a href="https://doi.org/10.5194/se-13-1127-2022">Müller et al. (2022)</a>, in VibePlates. Model files: <a href="https://doi.org/10.5281/zenodo.13636799">Zenodo</a>, CC BY 4.0.</sub></p>
+
+**[Download for macOS](https://github.com/yebo-liu/VibePlates/releases/latest)** (Apple Silicon, macOS 11 or later) ·
+[Build from source](#build-from-source-macos-homebrew) · [What it adds](#what-vibeplates-adds-to-gplates) ·
+[For AI agents](docs/vibeplates/agent-control.md)
 
 VibePlates is a fork of [GPlates](https://www.gplates.org/), the desktop application for the
 interactive visualisation of plate tectonics. It adds tools for finding what is wrong with a plate
@@ -28,7 +32,7 @@ It is also built *for* AI agents and largely *by* one:
   agent can ask a running VibePlates window what it has loaded, move it in time, check the model
   and take screenshots - without GUI automation, and only if you allow it.
 - **By an agent.** The changes were written with [Claude Code](https://claude.com/claude-code),
-  Anthropic's AI coding agent, directed, tested and used daily by a plate-tectonics researcher.
+  Anthropic's AI coding agent, directed and tested by a plate-tectonics researcher.
 
 > [!IMPORTANT]
 > **VibePlates is unofficial.** It is not made, endorsed or supported by the GPlates team. For
@@ -38,12 +42,10 @@ It is also built *for* AI agents and largely *by* one:
 
 ## Status
 
-- **Research software.** Written for building and checking full-plate reconstructions, and used
-  for that every day - but it has no test suite of its own beyond GPlates' and comes with no
-  warranty. Keep your data under version control.
-- **macOS only, for now.** Built and used on Apple Silicon with Homebrew. The code is GPlates'
-  cross-platform C++/Qt, so other platforms may well build, but nobody has tried. There are no
-  ready-made downloads yet: build it from source (below).
+- **Research software.** Written for building and checking full-plate reconstructions. It has no test
+  suite of its own beyond GPlates' and comes with no warranty. Keep your data under version control.
+- **macOS only, for now.** Built and used on Apple Silicon. The code is GPlates' cross-platform
+  C++/Qt, so other platforms may well build, but nobody has tried.
 - **Follows GPlates.** GPlates `main` is merged in regularly; the last merge was on 2026-12-09
   (GPlates 2.6 pre-release, pyGPlates 1.1.0). Only the desktop application changes - for
   pyGPlates use the official packages.
@@ -58,6 +60,9 @@ The full list, with the commits and files of each change, is in
 | | GPlates | VibePlates |
 |---|---|---|
 | Finding problems in a model | by eye, and messages in the log | Problems panel: failed topologies, gaps and overlaps, rotation-file problems, kinematic rule violations, paleomagnetic misfits |
+| Comparing versions of a model | - | What is new, fixed or moved since a git commit or another project |
+| Moving a plate | pole by pole | Adjust Rotation: type a move, see its effects, then keep or cancel it |
+| Saved `.gpml` and `.rot` files | written anew | Only the edited features and lines change |
 | Kinematics | graphs for one point (Kinematics tool) | also kinematic consistency colouring, boundary kinematics on click, plate and velocity under the mouse |
 | Global frame diagnostics | net rotation export | Live panel: net rotation, RMS velocity, trench migration, spreading rate, with time-sweep charts |
 | Paleomagnetic poles | drawn as VGPs | Pole Fit panel: misfit of every pole to the model, APWPs, paleolatitude probe |
@@ -69,10 +74,22 @@ The full list, with the commits and files of each change, is in
 
 ## Getting started
 
-### Build (macOS, Homebrew)
+### Download (macOS)
+
+1. Get `VibePlates-1.0.0-macOS-arm64.dmg` from the
+   [latest release](https://github.com/yebo-liu/VibePlates/releases/latest), open it and drag VibePlates to
+   Applications. It has everything it needs inside.
+2. The first time, macOS says that it cannot check the app, because it is not signed with a paid Apple
+   developer account. Close the message, open System Settings > Privacy & Security, scroll down and click
+   **Open Anyway** ([Apple's instructions](https://support.apple.com/en-au/102445)).
+
+If you would rather not do that, build it yourself:
+
+### Build from source (macOS, Homebrew)
 
 VibePlates is built with Homebrew and Qt 6. GPlates' own build instructions (`BUILD-*.md`) use
-conda; they still apply to the other platforms.
+conda; they still apply to the other platforms. Use `git clone`, not GitHub's ZIP download: the build
+reads the GPlates version from the git history.
 
 ```sh
 brew install cmake qtbase qtsvg qwt boost boost-python3 cgal gdal proj glew python@3.15
@@ -97,6 +114,7 @@ Notes:
   otherwise VibePlates starts with "Python Initialization Failed".
 - If VibePlates stops starting after a `brew upgrade` ("Library not loaded" in the crash report),
   a Homebrew package was left half-upgraded; running `brew upgrade` again usually fixes it.
+- `scripts/vibeplates/package_macos.sh <work folder>` makes the disk image for the downloadable app.
 - Qt 5.15 also works, but then Qwt has to be built for Qt 5 too (Homebrew's `qwt` uses Qt 6); see
   *Build* in [CLAUDE.md](CLAUDE.md).
 
@@ -129,8 +147,8 @@ this (paths are relative to the project file):
 ```
 
 A saved project lists every setting VibePlates understands for each layer, so the easiest way to
-learn the format is to save one and read it. The full schema is in
-[CLAUDE.md, *JSON Project Manifests*](CLAUDE.md#json-project-manifests-agent-editable-projects).
+learn the format is to save one and read it. The whole format is described in
+[docs/vibeplates/project-format.md](docs/vibeplates/project-format.md).
 
 ## Features in detail
 
@@ -219,10 +237,8 @@ JSON command and reads the JSON result. Commands report what is loaded (`info`),
 `.vproj` project, set the time, anchor plate, projection and view (`set_time`, `set_anchor`,
 `set_projection`, `focus`, `get_view`), reload files, take a screenshot, link windows, list the
 problems the Problems panel finds and hand the user a review list, and report the pole fit. On
-macOS the files live in `~/Library/Application Support/VibePlates/VibePlates/`. The protocol is
-described in
-[CLAUDE.md, *Agent command channel*](CLAUDE.md#agent-command-channel-drive-a-running-instance-from-the-cli)
-and in the header of [src/gui/AgentCommandServer.h](src/gui/AgentCommandServer.h). A typical
+macOS the files live in `~/Library/Application Support/VibePlates/VibePlates/`. The protocol and
+all commands are described in [docs/vibeplates/agent-control.md](docs/vibeplates/agent-control.md). A typical
 workflow: the agent saves the user's project, edits the JSON, and loads it back.
 
 Agents can also work in the window itself, the way agent browsers do: a snapshot lists the plates
